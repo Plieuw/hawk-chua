@@ -52,6 +52,13 @@
   <p class="small"><span data-t="brick"></span>
     <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener">FM-1-transporter</a></p>
 
+  <details id="own" hidden>
+    <summary data-t="ownTitle"></summary>
+    <p class="small" data-t="ownText"></p>
+    <p><label><span data-t="ownFile"></span><br><input id="own-file" type="file" accept=".fwsc"></label></p>
+    <p><button class="sec" id="own-go" disabled data-t="ownGo"></button></p>
+  </details>
+
   <details>
     <summary data-t="stockTitle"></summary>
     <p class="small" data-t="back"></p>
@@ -86,6 +93,10 @@ const TEXT = {
     install: "Installeren",
     risk: "Eigen risico: dit is zelfgemaakte firmware zonder garantie. Volgende versies installeer je op dezelfde manier.",
     brick: "Start de FM-1 na een mislukte installatie niet meer op, dan is herstel mogelijk met",
+    ownTitle: "Een HAWK CHUA-bestand van jezelf (beta)",
+    ownText: "Een beta is niet op een FM-1 getest. Probeer hem op één FM-1, met een Transporter bij de hand als hij niet meer start.",
+    ownFile: "HAWK CHUA .fwsc", ownGo: "Dit bestand installeren", ownValid: "Bestand gecontroleerd: ",
+    ownBad: "Geen HAWK CHUA-bestand (Felucca) voor de FM-1.",
     stockTitle: "Terug naar de officiële firmware (V15)",
     back: "Download de officiële FM-1 V15 bij M-VAVE en kies het ongewijzigde FM-1.fwsc. De browser controleert het bestand op deze computer; het wordt nergens naartoe gestuurd.",
     stockFile: "Officieel FM-1.fwsc", stockGo: "Officiële V15 installeren", stockValid: "Officiële V15 gecontroleerd. ",
@@ -115,6 +126,10 @@ const TEXT = {
     install: "Install",
     risk: "At your own risk: this is home-made firmware with no warranty. Later versions install the same way.",
     brick: "If an install fails and the FM-1 no longer starts, it can be recovered with",
+    ownTitle: "A HAWK CHUA file of your own (beta)",
+    ownText: "A beta is untested on an FM-1. Try it on one FM-1, with a Transporter at hand in case it no longer starts.",
+    ownFile: "HAWK CHUA .fwsc", ownGo: "Install this file", ownValid: "File checked: ",
+    ownBad: "Not a HAWK CHUA (Felucca) file for the FM-1.",
     stockTitle: "Back to the official firmware (V15)",
     back: "Download the official FM-1 V15 from M-VAVE and select the unmodified FM-1.fwsc. The browser checks it on this computer; it is not sent anywhere.",
     stockFile: "Official FM-1.fwsc", stockGo: "Install official V15", stockValid: "Official V15 verified. ",
@@ -154,8 +169,10 @@ const meta = /*META*/;
 $("ver").textContent = "versie / version " + meta.version;
 if (meta.source) $("src").innerHTML = `Source: <a href="${meta.source}" target="_blank" rel="noopener">${meta.source.replace(/^https:\/\//, "")}</a>`;
 
-let writing = false, stock = null;
-const lock = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; };
+let writing = false, stock = null, own = null;
+const lock = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on;
+                       $("own-go").disabled = on || !own; $("own-file").disabled = on; };
+if (new URLSearchParams(location.search).has("beta")) $("own").hidden = false;   /* (?beta: a file of your own) */
 window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
 
 (async () => {
@@ -218,6 +235,30 @@ $("stock-file").addEventListener("change", async () => {
   lock(false);
 });
 $("stock-go").addEventListener("click", () => { if (stock) run(stock.image, stock.product); });
+
+/* a HAWK CHUA package of your own (a beta, the run's artifact): the same identity, Felucca's loader in it (no vendor
+ * files), installed as the page's own */
+const MARK = new TextEncoder().encode("FELUCCA-LOADER-1");
+function hasMark(b) {
+  outer: for (let i = 0; i + MARK.length <= b.length; i++) {
+    for (let j = 0; j < MARK.length; j++) if (b[i + j] !== MARK[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+$("own-file").addEventListener("change", async () => {
+  own = null; lock(false);
+  const file = $("own-file").files[0];
+  if (!file) return;
+  try {
+    const pkg = new Uint8Array(await file.arrayBuffer());
+    if (productOf(pkg) !== meta.product || !hasMark(pkg)) { sayK("ownBad"); return; }
+    own = logicalImage(pkg);
+    sayK("ownValid", file.name);
+  } catch (e) { sayK("ownBad"); }
+  lock(false);
+});
+$("own-go").addEventListener("click", () => { if (own) run(own, meta.product); });
 </script>
 </body>
 </html>
