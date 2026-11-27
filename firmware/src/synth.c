@@ -134,7 +134,7 @@ static struct {
 /* the knobs, smoothed (KNOB 1..4 of HOME: the circuit's CHAOS, SHAPE, OUTPUT and RING; noise.c: X, Y, LEVEL): a knob's
  * step (1/127) glides over ~12 ms in 1/256ths of a step, a block at a time, as a pot does: no zipper noise while it is
  * turned. Per part (MULTI). A preset's change (made in silence: the duck) and a first use take the value at once */
-static struct { int32_t v[4]; uint8_t ep, ok; } ksm[2];
+static struct { int32_t v[5]; uint8_t ep, ok; } ksm[2];   /* (v[4]: the GATE's SUSTAIN) */
 static volatile uint8_t ksm_epoch;               /* (+1 while the output is ducked: everything snaps) */
 static int32_t ksm_glide(int32_t *s, uint32_t knob, int snap)   /* -> Q8 0 .. 127 x 256 */
 {
@@ -144,6 +144,25 @@ static int32_t ksm_glide(int32_t *s, uint32_t knob, int snap)   /* -> Q8 0 .. 12
     else
         *s += d / 16;
     return *s;
+}
+/* a level glided the same way (a mix, a gain: their CCs and knobs, the mod wheel, FREE EG on them): per block 1/8 of
+ * the way (~6 ms), through the block a straight line from where it was (lv_ramp): no step left to click */
+typedef struct { int32_t v, from; uint8_t ep, ok; } lvg_t;
+static int32_t lv_glide(lvg_t *g, int32_t t)     /* -> the value at the block's end; g->from: at its start */
+{
+    int32_t d = t - g->v;
+    if (!g->ok || g->ep != ksm_epoch) {          /* (a first use, a change made in silence: at once) */
+        g->ok = 1;
+        g->ep = ksm_epoch;
+        g->v = t;
+        d = 0;
+    }
+    g->from = g->v;
+    if (d < 64 && d > -64)
+        g->v = t;
+    else
+        g->v += d / 8;
+    return g->v;
 }
 static int ksm_snap(uint32_t part)
 {
@@ -426,7 +445,7 @@ static inline uint8_t rel_of_env(uint32_t v)
     v &= 127u;
     return (uint8_t)(v >= REL_SPAN ? 127u : (v * 127u + REL_SPAN / 2u) / REL_SPAN);
 }
-static void env_params_r(int32_t rq)             /* rq: RING, Q8 */
+static void env_params_r(int32_t rq, int32_t sq)   /* rq: RING, sq: SUSTAIN, Q8 (both smoothed) */
 {
     uint32_t a = sys.attack & 127u;
     if (a < ENV_A_MIN)                           /* (the gate never opens in under ~1.5 ms: no click from the step; a
@@ -442,7 +461,7 @@ static void env_params_r(int32_t rq)             /* rq: RING, Q8 */
     }
     eg.att = ENV_MAX / ENV_FRAMES[a];
     eg.dec = DEC_COEF[sys.decay & 127u];
-    eg.sus = (uint32_t)(sys.sustain & 127u) * (ENV_MAX / 127u);
+    eg.sus = (uint32_t)(((uint64_t)(uint32_t)sq * (ENV_MAX / 127u)) >> 8);
     eg.rel = REL_COEF[sys.release & 127u];
     {   /* (between the table's steps: RING smoothed) */
         uint32_t i = (uint32_t)rq >> 8, f = (uint32_t)rq & 255u, j = i < 127u ? i + 1u : i;
@@ -450,7 +469,7 @@ static void env_params_r(int32_t rq)             /* rq: RING, Q8 */
         eg.comp = (int32_t)LPG_COMP[i] + ((((int32_t)LPG_COMP[j] - (int32_t)LPG_COMP[i]) * (int32_t)f) >> 8);
     }
 }
-static void env_params(void) { env_params_r((int32_t)((sys.ring & 127u) << 8)); }
+static void env_params(void) { env_params_r((int32_t)((sys.ring & 127u) << 8), (int32_t)((sys.sustain & 127u) << 8)); }
 
 /* the duck: a sudden change (a preset, an FX model or preset, a shimmer preset) made in silence: the UI asks, the
  * output fades out in ~3 ms, the change is made, it fades back in ~15 ms; no plop */
@@ -1173,7 +1192,7 @@ static void synth_render_(int32_t *out, uint32_t n)
     {
         int snap = ksm_snap(0);
         chua_params_part(0, snap);
-        env_params_r(ksm_glide(&ksm[0].v[3], sys.ring, snap));
+        env_params_r(ksm_glide(&ksm[0].v[3], sys.ring, snap), ksm_glide(&ksm[0].v[4], sys.sustain, snap));
     }
     inner = chua_regime(cc.chaos) != REG_OUTER;
     memset(rz_bus, 0, sizeof rz_bus);                   /* the voices into the bus of the resonator they feed */
@@ -1219,7 +1238,7 @@ static void synth_render_(int32_t *out, uint32_t n)
         if (pp) {                                       /* (the part's sound; A's: above) */
             int snap = ksm_snap(pp);
             chua_params_part(pp, snap);
-            env_params_r(ksm_glide(&ksm[pp].v[3], sys.ring, snap));
+            env_params_r(ksm_glide(&ksm[pp].v[3], sys.ring, snap), ksm_glide(&ksm[pp].v[4], sys.sustain, snap));
         }
         inner = chua_regime(cc.chaos) != REG_OUTER;
     }
@@ -1300,8 +1319,9 @@ static void synth_render_(int32_t *out, uint32_t n)
         int32_t l[CTL], r[CTL];
         fx_shimmer(sum, l, r, n);                       /* (its tank fed the middle; its dry part panned here) */
         for (i = 0; i < n; i++) {
-            l[i] -= (int32_t)(((int64_t)dl[i] * sh_dry) >> 15);
-            r[i] -= (int32_t)(((int64_t)dr[i] * sh_dry) >> 15);
+            int32_t d = sh_dry0 + shm.ds * (int32_t)(i + 1u);   /* (MIX glided: fx_shimmer) */
+            l[i] -= (int32_t)(((int64_t)dl[i] * d) >> 15);
+            r[i] -= (int32_t)(((int64_t)dr[i] * d) >> 15);
         }
         if (!synth_light)
             spk_bass(l, r, n);
@@ -1324,9 +1344,21 @@ static void synth_render_(int32_t *out, uint32_t n)
             if (duck_low)
                 ksm_epoch++;                     /* (the change is made in silence: the knobs take it at once) */
         }
-        for (i = 0; i < n; i++) {
-            l[i] = soft_clip(l[i]) * ml >> 12;
-            r[i] = soft_clip(r[i]) * mr >> 12;
+        {   /* the level (MASTER, CC 7, 11, 10) glided, a ramp through the block (Q12 x 256) */
+            static lvg_t gl, gr;
+            int32_t al, ar, sl, sr;
+            lv_glide(&gl, ml << 8);
+            lv_glide(&gr, mr << 8);
+            al = gl.from;
+            ar = gr.from;
+            sl = (gl.v - al) / (int32_t)(n ? n : 1u);
+            sr = (gr.v - ar) / (int32_t)(n ? n : 1u);
+            for (i = 0; i < n; i++) {
+                al += sl;
+                ar += sr;
+                l[i] = (int32_t)(((int64_t)soft_clip(l[i]) * (i + 1u == n ? gl.v : al)) >> 20);
+                r[i] = (int32_t)(((int64_t)soft_clip(r[i]) * (i + 1u == n ? gr.v : ar)) >> 20);
+            }
         }
         tape_run(l, r, n);                              /* (the tape: recorded from it, played under it) */
         for (i = 0; i < n; i++) {

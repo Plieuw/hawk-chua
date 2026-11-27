@@ -430,8 +430,13 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
 {
     uint32_t md = sys.fx_model % RZ_COUNT, i, r, run = 0, mine = 0, busy = 0;
     int32_t pl[RZ_POLY], pr[RZ_POLY], basis = 0;
-    int32_t mix = sys.fx_mix > 127u ? 127 : (int32_t)sys.fx_mix;
-    if (!mix) {
+    static lvg_t gmix[2];                        /* MIX glided (each part's; Q8 of 0 .. 128) */
+    lvg_t *G = &gmix[rz_part_mask & 1u ? 0 : 1];
+    int32_t mix = sys.fx_mix > 127u ? 127 : (int32_t)sys.fx_mix, m0, m1, ms;
+    mix += mix >> 6;                             /* 0..128 */
+    m1 = lv_glide(G, mix << 8);
+    m0 = G->from;
+    if (!m1 && !m0) {
         for (r = 0; r < RZ_POLY; r++) {          /* (off: the next use starts from silence) */
             if (!(rz_part_mask >> r & 1u))
                 continue;
@@ -474,7 +479,7 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
         pr[r] = p < 0 ? -p : 0;
         basis |= p;                              /* (all in the middle: nothing to pan) */
     }
-    mix += mix >> 6;                             /* 0..128 */
+    ms = (m1 - m0) / (int32_t)(n ? n : 1u);
     {
         int32_t oct = RZ_OFF[md] - (int32_t)(((int64_t)RZ_SLOPE[md] * (sys.fx_damp & 127u)) / 127);
         int32_t g = (int32_t)(((int64_t)RZ_GAIN[md] * px_exp2(oct)) >> 16), drn[CTL];
@@ -498,11 +503,12 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
                     }
                 }
             wet = rz_knee(px_m(y, g, 20));
-            sum[i] = (sum[i] * (128 - mix) + wet * mix) >> 7;
+            mix = i + 1u == n ? m1 : m0 + ms * (int32_t)(i + 1u);   /* (Q8: the ramp) */
+            sum[i] = (int32_t)(((int64_t)sum[i] * (32768 - mix) + (int64_t)wet * mix) >> 15);
             if (basis) {                         /* the dry's panning faded as the dry, the wet's added */
                 int32_t wl = wet - rz_knee(px_m(y - yl, g, 20)), wr = wet - rz_knee(px_m(y - yr, g, 20));
-                dl[i] = (dl[i] * (128 - mix) + wl * mix) >> 7;
-                dr[i] = (dr[i] * (128 - mix) + wr * mix) >> 7;
+                dl[i] = (int32_t)(((int64_t)dl[i] * (32768 - mix) + (int64_t)wl * mix) >> 15);
+                dr[i] = (int32_t)(((int64_t)dr[i] * (32768 - mix) + (int64_t)wr * mix) >> 15);
             }
             if (i & 1u)
                 rz_view.wave[rz_view.w++ & (RZ_WAVE - 1u)] = (int16_t)clamp(wet, -32767, 32767);

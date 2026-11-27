@@ -298,7 +298,14 @@ static const char *sh_iv_name(uint32_t sp, uint32_t iv)   /* the INTERVAL's name
 }
 static uint32_t sh_dtime(void) { return (sys.sh_size & 127u) * SH_DTIMES / 128u; }
 
-static void fx_delay(const int32_t *in, int32_t *l, int32_t *r, uint32_t n, uint32_t sp, int32_t dry, int32_t wet)
+/* MIX glided (synth.c lv_glide): this block's dry and wet at its start and its end, Q15; a sample's: between them */
+static struct { int32_t d0, d1, w0, w1, ds, ws; } shm;   /* (ds, ws: a sample's step) */
+static void sh_ramp(uint32_t n)
+{
+    shm.ds = (shm.d1 - shm.d0) / (int32_t)(n ? n : 1u);
+    shm.ws = (shm.w1 - shm.w0) / (int32_t)(n ? n : 1u);
+}
+static void fx_delay(const int32_t *in, int32_t *l, int32_t *r, uint32_t n, uint32_t sp)
 {
     const sh_dpat_t *P = &SH_DPAT[sp - SS_DELAY][sys.sh_interval % SI_COUNT];
     static uint32_t key = 0xFFFFFFFFu, loop, tap[10];   /* (the taps and their filters: worked out again only when
@@ -381,8 +388,11 @@ static void fx_delay(const int32_t *in, int32_t *l, int32_t *r, uint32_t n, uint
             y = sh.dprev[1] + (sh.dout[1] - sh.dprev[1]) * (t + 1) / 4;
             sh.dlp[0] += (v - sh.dlp[0]) / 2;    /* (a little smoothing: the steps' edges) */
             sh.dlp[1] += (y - sh.dlp[1]) / 2;
-            l[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)sh.dlp[0] * wet) >> 15);
-            r[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)sh.dlp[1] * wet) >> 15);
+            {
+                int32_t dry = shm.d0 + shm.ds * (int32_t)(i + 1u), wet = shm.w0 + shm.ws * (int32_t)(i + 1u);
+                l[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)sh.dlp[0] * wet) >> 15);
+                r[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)sh.dlp[1] * wet) >> 15);
+            }
             {
                 uint32_t a2 = (uint32_t)(sh.dlp[0] < 0 ? -sh.dlp[0] : sh.dlp[0]) + (uint32_t)(sh.dlp[1] < 0 ? -sh.dlp[1] : sh.dlp[1]);
                 peak = a2 > peak ? a2 : peak;
@@ -393,14 +403,25 @@ static void fx_delay(const int32_t *in, int32_t *l, int32_t *r, uint32_t n, uint
 }
 
 
-static int32_t sh_dry = 32768;                   /* this block's dry level, Q15 (synth.c pans the dry with it) */
+static int32_t sh_dry0 = 32768;                  /* this block's dry level at its start, Q15 (shm.ds its step: synth.c
+                                                  * pans the dry with it) */
+static void sh_mix_of(int32_t mq, int32_t *dry, int32_t *wet)   /* MIX (Q8) -> dry, wet (Q15): dry full to the middle */
+{
+    *dry = mq < 64 * 256 ? 32768 : (127 * 256 - mq) * 128 / 63;
+    *wet = mq > 64 * 256 ? 32768 : mq * 2;
+}
 static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, k, size = sys.sh_size & 127u, iv = sys.sh_interval % SI_COUNT, sp = sys.sh_space % SS_COUNT;
     uint32_t etap[4], rinc;
-    int32_t mix = sys.sh_mix > 127u ? 127 : (int32_t)sys.sh_mix, g[SH_NLINE], damp, fa, fb_, dry, wet;
+    int32_t lmov[SH_NLINE] = {0}, lst[SH_NLINE] = {0};   /* (SIZE: how far each line moves this block, a sample's step Q8) */
+    int32_t mix = sys.sh_mix > 127u ? 127 : (int32_t)sys.sh_mix, g[SH_NLINE], damp, fa, fb_;
     uint32_t inc = SH_INC[iv], peak = 0;
-    sh_dry = 32768;
+    static lvg_t gmix;
+    sh_dry0 = 32768;
+    shm.ds = shm.ws = 0;
+    lv_glide(&gmix, mix << 8);                   /* (MIX glided: off only once it is down) */
+    mix = gmix.v || gmix.from ? 1 : 0;
     if (!mix) {
         if (sh.on)                               /* (off: the next use starts from silence) */
             sh_reset();
@@ -417,10 +438,12 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
         }
     }
     if (SS_IS_DELAY(sp)) {                       /* a delay: in the tempo (above) */
-        int32_t dr = mix < 64 ? 32768 : (127 - mix) * 32768 / 63, wt = mix > 64 ? 32768 : mix * 32768 / 64;
-        sh_dry = dr;
+        sh_mix_of(gmix.from, &shm.d0, &shm.w0);
+        sh_mix_of(gmix.v, &shm.d1, &shm.w1);
+        sh_ramp(n);
+        sh_dry0 = shm.d0;
         sh.on = 1;
-        fx_delay(in, l, r, n, sp, dr, wt);
+        fx_delay(in, l, r, n, sp);
         return;
     }
     if (!sh.on) {
@@ -438,7 +461,10 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
             uint32_t t = (uint32_t)(((uint64_t)SH_LEN[k] * scale) >> 16);
             int32_t d = (int32_t)t - (int32_t)sh.len[k];
             moved |= d != 0;
-            sh.len[k] = (uint32_t)((int32_t)sh.len[k] + (d > 16 ? 16 : d < -16 ? -16 : d));
+            d = d > 8 ? 8 : d < -8 ? -8 : d;
+            lmov[k] = d;                         /* (moved through the block, read between two samples: no jump) */
+            lst[k] = d * 256 / (int32_t)(n ? n : 1u);
+            sh.len[k] = (uint32_t)((int32_t)sh.len[k] + d);
         }
         if (shc.ok && !moved && shc.key == key && shc.sp == sp) {
             for (k = 0; k < SH_NLINE; k++)
@@ -484,9 +510,10 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
         }
         if (sp == SS_MOUTH)
             sh_mouth_set();
-        dry = mix < 64 ? 32768 : (127 - mix) * 32768 / 63;
-        wet = mix > 64 ? 32768 : mix * 32768 / 64;
-        sh_dry = dry;
+        sh_mix_of(gmix.from, &shm.d0, &shm.w0);
+        sh_mix_of(gmix.v, &shm.d1, &shm.w1);
+        sh_ramp(n);
+        sh_dry0 = shm.d0;
     }
     for (i = 0; i < n; i++) {
         int32_t x = in[i] >> 1, o[SH_NLINE], s, ps, v, y, bm = 0, bs = 0;
@@ -553,7 +580,16 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
         /* the tank's outputs, damped */
         for (k = 0; k < SH_NLINE; k++) {
             uint32_t rd = sh.wp[k] + SH_MAXLEN - sh.len[k];
-            int32_t t = sh.line[k][rd >= SH_MAXLEN ? rd - SH_MAXLEN : rd];
+            int32_t t;
+            if (lmov[k] && i + 1u < n) {         /* (SIZE moving: the length between where it was and where it goes) */
+                int32_t lq = ((int32_t)sh.len[k] - lmov[k]) * 256 + lst[k] * (int32_t)(i + 1u), f = lq & 255;
+                uint32_t r0, r1;
+                rd = sh.wp[k] + SH_MAXLEN - (uint32_t)(lq >> 8);
+                r0 = rd >= SH_MAXLEN ? rd - SH_MAXLEN : rd;
+                r1 = r0 ? r0 - 1u : SH_MAXLEN - 1u;
+                t = sh.line[k][r0] + (((int32_t)sh.line[k][r1] - sh.line[k][r0]) * f >> 8);
+            } else
+                t = sh.line[k][rd >= SH_MAXLEN ? rd - SH_MAXLEN : rd];
             sh.lp[k] += (int32_t)(((int64_t)(t - sh.lp[k]) * damp + 16384) >> 15);   /* (rounded: no DC builds) */
             o[k] = sh.lp[k];
         }
@@ -625,8 +661,11 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
             v = sh.dc[0] / 420;                  /* (/ 256, x 0.6: three lines summed come out ~1.6x the dry) */
             y = sh.dc[1] / 420;
         }
-        l[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)v * wet) >> 15);
-        r[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)y * wet) >> 15);
+        {
+            int32_t dry = shm.d0 + shm.ds * (int32_t)(i + 1u), wet = shm.w0 + shm.ws * (int32_t)(i + 1u);
+            l[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)v * wet) >> 15);
+            r[i] = (int32_t)(((int64_t)in[i] * dry + (int64_t)y * wet) >> 15);
+        }
         {
             uint32_t a2 = (uint32_t)(v < 0 ? -v : v) + (uint32_t)(y < 0 ? -y : y);
             peak = a2 > peak ? a2 : peak;

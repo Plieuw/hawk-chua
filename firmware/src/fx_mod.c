@@ -160,7 +160,14 @@ static int mf_gen(uint32_t n, uint32_t pp)
     }
     uint32_t slew = sys.mfx_slew & 127u, ns = 1;
     int32_t hs = 0, ahs = 0, bhs = 0;
-    if (mode == MF_OFF || !mix) {
+    static lvg_t gm[2];                          /* MIX glided (synth.c lv_glide: no step as it is turned, by a CC, the
+                                                  * wheel); off once it is down */
+    lvg_t *G = &gm[pp & 1u];
+    if (mode != MF_OFF && !M->on && !G->v)       /* (coming on: from nothing) */
+        G->ok = 1, G->ep = ksm_epoch;
+    mix = mode == MF_OFF ? 0 : lv_glide(G, mix);
+    if (!mix) {
+        G->v = 0;
         if (M->on)
             mf_reset(M, pp);
         return 0;
