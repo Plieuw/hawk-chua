@@ -1,6 +1,7 @@
 # HAWK CHUA: on every push to main, build the firmware, run the host tests, build the browser version and publish the
-# installer on GitHub Pages (https://<owner>.github.io/<repo>/). A release: Run workflow with a version X.Y.Z (one digit
-# each), or push a tag vX.Y.Z: a release build and a GitHub Release with the .fwsc.
+# installer on GitHub Pages (https://<owner>.github.io/<repo>/: it installs the latest release, never a build of main).
+# A release: Run workflow with a version X.Y.Z (one digit each), or push a tag vX.Y.Z: a release build and a GitHub
+# Release with the .fwsc. A beta: push a branch beta/...: its .fwsc is the run's artifact, not on the install page.
 # One-time setup in a fork: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 # (A CRASH screen's addresses to code: debug.yml.)
 name: firmware
@@ -129,7 +130,20 @@ jobs:
       - name: Installer site
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: python3 web/make_site.py build/hawk-chua.fwsc "${{ steps.ver.outputs.label }}" site
+          GH_TOKEN: ${{ github.token }}
+        # The install page offers only a release: a build of main (untested on an FM-1) is not installed from it
+        # (CLAUDE.md); main's own .fwsc is the run's artifact. The browser version and the editor are main's.
+        run: |
+          set -e
+          if [ -n "${{ steps.ver.outputs.release }}" ]; then
+            python3 web/make_site.py build/hawk-chua.fwsc "${{ steps.ver.outputs.label }}" site
+          else
+            api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/latest"
+            tag=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$api" | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+            curl -fsSL -o build/latest-release.fwsc "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/hawk-chua.fwsc"
+            echo "install page: the latest release, $tag"
+            python3 web/make_site.py build/latest-release.fwsc "$tag" site
+          fi
 
       - name: HAWK CHUA on FM1 Open (withdrawn; the page says so) and the rescue helper (/open/rescue/)
         run: |
