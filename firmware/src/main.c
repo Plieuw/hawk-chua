@@ -54,7 +54,7 @@ void fm1_timer5_irq(void)
     if (owed & 2u)
         uart_midi_poll();
 #endif
-#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
     if (usb_due)
         ble_app_poll();
 #endif
@@ -200,6 +200,21 @@ static void uboot_combo(void)
 }
 
 static uint32_t crash_seen __attribute__((section(".noinit")));   /* fm1_crash.count at the last boot */
+
+#if FELUCCA_BLE_RUNTIME
+/* FOMA's short RF-start pause: stop ALNK0, clear both halves, then resume DMA. */
+static void ble_app_audio_hold(int hold)
+{
+    uint32_t i;
+    if (hold) {
+        fm1_audio_stop();
+    } else {
+        for (i = 0; i < 2u * HALF_WORDS; i++)
+            abuf[i] = 0;
+        fm1_audio_resume();
+    }
+}
+#endif
 
 static void fm1_main(void)
 {
