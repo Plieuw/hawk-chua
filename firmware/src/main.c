@@ -54,6 +54,10 @@ void fm1_timer5_irq(void)
     if (owed & 2u)
         uart_midi_poll();
 #endif
+#if FELUCCA_BLE_STUB
+    if (usb_due)
+        ble_app_poll();
+#endif
     owed = 0;
 }
 extern void isr_timer5(void);
