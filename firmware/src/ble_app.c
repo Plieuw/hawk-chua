@@ -5,12 +5,12 @@
  * copy fixed-size events into bounded single-producer/single-consumer rings.
  * TIMER5 routes channel events to Felucca's MIDI queue and realtime clock events
  * to a separate bounded sample-timeline queue.
- * This adapter is compiled only for the no-radio CI stub at this stage.
+ * This adapter is included in the stub and hardware compile checks; radio lifecycle is still deferred.
  */
 #include "ble/ble.h"
 #include "ble_clock.h"
 
-#define BAQ 64u
+#define BAQ 32u                    /* 32 MIDI events each way: bounded burst room within the FM-1 RAM budget */
 #define BA_RX_PER_POLL 8u
 #define BA_RELEASE_SCAN_PER_POLL 32u
 #define BA_RELEASE_NOTES_PER_POLL 8u
