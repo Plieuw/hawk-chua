@@ -86,3 +86,33 @@ The FOMA reference keeps the radio-independent Optimist stack separate from the 
 The reference's radio bring-up is deliberately deferred until Bluetooth is first enabled; it pauses audio around the timed RF startup sequence. The accompanying FM1 HAL notes explicitly mark the window-D read-back/calibration sequence as incomplete or unverified on hardware, and report that some RF initialization paths have hung during testing. The RF calibration header also says nothing else may drive the radio while calibration runs. Therefore the WL82 driver and RF initialization must not be copied into an enabled build yet.
 
 Next hardware gate: verify the RF analog initialization and calibration sequence on a real FM1 with recovery firmware available; confirm IRQ vector availability, priority nesting, register ownership, startup timing, and audio restart behavior; then measure audio underruns and timer lateness during advertising and MIDI traffic. Until these gates pass, keep this branch compile-only and keep BLE disabled in the user-facing firmware.
+
+
+## Baud Girl FM-1+VA: host-role reference
+
+Reviewed the public Version 102 manual (the current release shown on the author's site). This is a useful product/behavior reference, not source code to copy: the FM-1+VA firmware is distributed as a closed-source build.
+
+Important distinction: **Bluetooth Host** here means the FM-1 acts as the BLE Central and initiates a connection to a BLE MIDI Peripheral (for example a Bluetooth MIDI keyboard or another FM-1). It does not mean USB Host. Baud Girl's separate MIDI Hub product description mentions USB MIDI Host, but that is a different device/project.
+
+The FM-1+VA manual describes three BT Mode choices: Off, Device and Host. Device advertises BLE MIDI so a phone/computer can connect. Host stops advertising, scans for BLE MIDI devices, lists nearby devices, connects to a selected/remembered peripheral and reconnects when it is in range. The manual describes one role at a time, so Host and Device are mutually exclusive. In Host mode the firmware receives notes, note-offs, pressure, CC, Program Change, pitch bend and transport; with Sync enabled it follows incoming MIDI clock. It also transmits its own notes, CC, pitch bend and Program Change to the connected device, and sends clock/Start/Stop/Continue according to Clock Out settings. Version 97 introduced FM-1-to-FM-1 peer clock sync; Version 102 adds broader MIDI output in Host mode.
+
+### What this means for Hawk-Chua
+
+The target should support the same role model, not just BLE peripheral mode:
+
+- **Off**: radio fully off; default after install and after a fault.
+- **Device**: advertise BLE MIDI; phone/tablet/computer connects to Hawk-Chua.
+- **Host**: scan for BLE MIDI peripherals, show a bounded list, connect to one, remember the selected peer, and reconnect safely.
+- Keep Device and Host mutually exclusive initially. Do not attempt simultaneous central + peripheral operation until the radio driver and stack are proven stable.
+- Route incoming Host-mode MIDI into the same source-aware MIDI input path as USB/TRS, including notes, velocity, note-off, CC, pressure, program change, pitch bend and transport.
+- Route Hawk-Chua's outgoing MIDI to the connected peer through a separate bounded TX queue. Respect channel/output settings and avoid MIDI echo loops.
+- For clock sync, use timestamped clock events end-to-end. Baud Girl's documented behavior makes clear that clock input and clock output must coordinate: when externally slaved, do not send an independent clock back to the source; when the external clock disappears, define a controlled timeout/fallback to the internal tempo.
+- On disconnect, release all notes owned by that BLE peer and clear its controller/clock state.
+- Perform scanning, peer selection, connection setup and reconnect policy in the main/control context, never in the audio ISR. Keep BLE radio interrupt work bounded.
+- Add a small status UI: Off / Advertising / Scanning / Connecting / Connected / Not MIDI / Not paired / Error, with explicit disconnect/forget action.
+
+### FOMA stack feasibility
+
+The FOMA reference already contains the central-role building blocks in addition to peripheral advertising: BLE_CENTRAL, ble_scan, ble_central_connect, ble_gattc.c, and ble_central.c. Its platform/bt.c documents a central role that can connect to a controller or another FM-1, with one link at a time and no pairing. The stack source includes the scan parser/table and GATT client. This is strong evidence that the protocol stack direction can support a Host mode, but it does not validate the WL82 radio initialization or prove compatibility with every paired/secured BLE MIDI peripheral.
+
+**Implementation choice:** first finish and test the peripheral-only path and timestamp-aware MIDI clock. Then enable central scanning/connection as a separate phase using the existing FOMA central components, with one peer and no simultaneous roles. Pairing/bonding and multiple peers remain out of scope until the no-pairing central mode works reliably on real FM1 hardware.
