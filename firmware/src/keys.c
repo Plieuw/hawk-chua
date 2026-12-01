@@ -468,7 +468,25 @@ static void keys_block_(void)
         uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
                                                BLE_CLOCK_MAX_BLOCK_EVENTS);
         if (sys.clk_int) {
-            /* Drain stale external events without splitting the internal clock. */
+            /* Preserve legacy USB/TRS transport handling in Internal mode;
+               never split the internally timed ARP block. */
+            uint32_t i;
+            for (i = 0; i < count; i++) {
+                uint8_t accepted = 0u;
+                if (events[i].status == 0xF8u) {
+                    accepted = (uint8_t)midi_clock_owner_accept(
+                        &midi_clock_owner, events[i].source,
+                        audio_sample_clock + events[i].offset, 22050u);
+                } else if (!midi_clock_owner.have_pulse &&
+                           (events[i].status == 0xFAu || events[i].status == 0xFBu)) {
+                    accepted = 1u; /* MIDI Start commonly precedes the first F8. */
+                } else if (midi_clock_owner.have_pulse &&
+                           midi_clock_owner.source == events[i].source) {
+                    accepted = 1u;
+                }
+                if (accepted)
+                    arp_midi_rt(events[i].status);
+            }
             arp_block(CTL);
         } else {
             uint32_t pos = 0u, i;
@@ -485,15 +503,18 @@ static void keys_block_(void)
                         accepted = (uint8_t)midi_clock_owner_accept(
                             &midi_clock_owner, events[i].source,
                             audio_sample_clock + at, 22050u);
+                    } else if (!midi_clock_owner.have_pulse &&
+                               (events[i].status == 0xFAu || events[i].status == 0xFBu)) {
+                        accepted = 1u; /* MIDI Start commonly precedes the first F8. */
                     } else if (midi_clock_owner.have_pulse &&
                                midi_clock_owner.source == events[i].source) {
                         accepted = 1u;
                     }
                     if (accepted) {
-                        if (sys.autoplay &&
+                        if (!sys.clk_int && sys.autoplay &&
                             (events[i].status == 0xFAu || events[i].status == 0xFBu))
                             rt_auto = 1u;
-                        else if (sys.autoplay && events[i].status == 0xFCu)
+                        else if (!sys.clk_int && sys.autoplay && events[i].status == 0xFCu)
                             rt_auto = 2u;
                         arp_midi_rt(events[i].status);
                     }
