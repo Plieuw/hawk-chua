@@ -13,8 +13,8 @@ static int check(const char *name, int ok)
 
 int main(void)
 {
-    ble_clock_t c;
-    ble_clock_due_t due[8];
+    ble_clock_t c, sources[3];
+    ble_clock_due_t due[8], merged[8];
     uint32_t n, bad = 0u;
 
     ble_clock_init(&c);
@@ -48,6 +48,25 @@ int main(void)
         n == 2u && due[0].source == 1u && due[0].status == 0xF8u &&
         due[1].source == 3u && due[1].status == 0xFAu &&
         due[1].offset == 17u);
+
+    for (uint32_t s = 0; s < 3u; ++s)
+        ble_clock_init(&sources[s]);
+    for (uint32_t i = 0; i < 4u; ++i) {
+        ble_clock_push_sample_source(&sources[0], 1u, 0xF8u, 5000u + i * 3u);
+        ble_clock_push_sample_source(&sources[1], 2u, 0xF8u, 5001u + i * 3u);
+        ble_clock_push_sample_source(&sources[2], 3u, 0xF8u, 5002u + i * 3u);
+    }
+    n = ble_clock_collect_merge(sources, 3u, 5000u, 32u, merged, 8u);
+    bad += (uint32_t)check("multi-source merge returns earliest eight events in timestamp order",
+        n == 8u && merged[0].offset == 0u && merged[0].source == 1u &&
+        merged[1].offset == 1u && merged[1].source == 2u &&
+        merged[2].offset == 2u && merged[2].source == 3u &&
+        merged[7].offset == 7u && merged[7].source == 2u);
+    n = ble_clock_collect_merge(sources, 3u, 5000u, 32u, merged, 8u);
+    bad += (uint32_t)check("multi-source merge retains the remaining four events without loss",
+        n == 4u && merged[0].offset == 8u && merged[1].offset == 9u &&
+        merged[2].offset == 10u && merged[3].offset == 11u &&
+        merged[0].source == 3u && merged[3].source == 3u);
 
     ble_clock_init(&c);
     ble_clock_push(&c, 0xF8u, 200u, 44100u);
