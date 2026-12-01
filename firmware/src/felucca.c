@@ -27,6 +27,9 @@
 #ifndef FELUCCA_UART
 #define FELUCCA_UART 1           /* TRS MIDI IN on UART1 / PH8 */
 #endif
+#ifndef FELUCCA_BLE_STUB
+#define FELUCCA_BLE_STUB 0       /* compile-only BLE protocol stack; no radio or advertising */
+#endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_007"    /* package identity (build.py: the .fwsc marker string) */
 #endif
@@ -72,6 +75,9 @@
 #include "usb.c"                 /* USB-MIDI (+ USB audio input), the update SysEx; shared with the loader */
 #if FELUCCA_UART
 #include "midi_uart.c"
+#endif
+#if FELUCCA_BLE_STUB
+#include "ble/ble_stack.c"       /* protocol-stack compile test with a no-radio backend */
 #endif
 #include "panel.c"
 
