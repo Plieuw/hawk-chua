@@ -472,18 +472,9 @@ static void keys_block_(void)
                never split the internally timed ARP block. */
             uint32_t i;
             for (i = 0; i < count; i++) {
-                uint8_t accepted = 0u;
-                if (events[i].status == 0xF8u) {
-                    accepted = (uint8_t)midi_clock_owner_accept(
-                        &midi_clock_owner, events[i].source,
-                        audio_sample_clock + events[i].offset, 22050u);
-                } else if (!midi_clock_owner.have_pulse &&
-                           (events[i].status == 0xFAu || events[i].status == 0xFBu)) {
-                    accepted = 1u; /* MIDI Start commonly precedes the first F8. */
-                } else if (midi_clock_owner.have_pulse &&
-                           midi_clock_owner.source == events[i].source) {
-                    accepted = 1u;
-                }
+                uint8_t accepted = (uint8_t)midi_clock_event_accept(
+                    &midi_clock_owner, events[i].source, events[i].status,
+                    audio_sample_clock + events[i].offset, 22050u);
                 if (accepted)
                     arp_midi_rt(events[i].status);
             }
@@ -498,18 +489,9 @@ static void keys_block_(void)
                     bar_now |= arp.bar_now;
                 }
                 {
-                    uint8_t accepted = 0u;
-                    if (events[i].status == 0xF8u) {
-                        accepted = (uint8_t)midi_clock_owner_accept(
-                            &midi_clock_owner, events[i].source,
-                            audio_sample_clock + at, 22050u);
-                    } else if (!midi_clock_owner.have_pulse &&
-                               (events[i].status == 0xFAu || events[i].status == 0xFBu)) {
-                        accepted = 1u; /* MIDI Start commonly precedes the first F8. */
-                    } else if (midi_clock_owner.have_pulse &&
-                               midi_clock_owner.source == events[i].source) {
-                        accepted = 1u;
-                    }
+                    uint8_t accepted = (uint8_t)midi_clock_event_accept(
+                        &midi_clock_owner, events[i].source, events[i].status,
+                        audio_sample_clock + at, 22050u);
                     if (accepted) {
                         if (!sys.clk_int && sys.autoplay &&
                             (events[i].status == 0xFAu || events[i].status == 0xFBu))
