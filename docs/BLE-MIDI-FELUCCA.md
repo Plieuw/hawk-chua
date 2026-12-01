@@ -323,3 +323,10 @@ The implementation is deliberately split into stages. A compile-only success mus
 - No internal-clock fallback is added. A disconnected BLE owner remains owner until its pulse timeout expires; a new source can then acquire on its next F8. Immediate disconnect release is intentionally not wired because it would require a separately ordered disconnect event in the same timeline.
 - This remains behind FELUCCA_BLE_STUB; the ordinary firmware build and USB/TRS behavior are unchanged. The queue is produced in TIMER5 context and consumed in audio context; target-level concurrency, wrap and interrupt-priority validation remains required.
 - The scheduler's existing unit tests still need a source-preservation regression and the latest full host/build CI run. No physical FM1 clock comparison has been performed.
+
+
+### Realtime transport ownership regression coverage (2026-12-01)
+
+- Centralized realtime-event acceptance in `midi_clock_event_accept()`, shared by both internal- and external-clock processing paths. F8 alone acquires or refreshes clock ownership; Start/Continue are allowed before the first clock pulse, and thereafter only from the current owner. Stop is accepted only from an established owner.
+- Added host regressions for pre-clock Start/Continue, pre-owner Stop rejection, non-owner transport rejection, owner transport acceptance, and the rule that transport messages do not refresh the F8 timeout.
+- This is a deterministic policy test, not a hardware timing test. The next verification still needs the complete host suite, the BLE-stub firmware compile and a review of queue concurrency on the target.
