@@ -28,7 +28,13 @@
 #define FELUCCA_UART 1           /* TRS MIDI IN on UART1 / PH8 */
 #endif
 #ifndef FELUCCA_BLE_STUB
-#define FELUCCA_BLE_STUB 0       /* compile-only BLE protocol stack; no radio or advertising */
+#define FELUCCA_BLE_STUB 0       /* compile-only BLE stack with no-radio stub */
+#endif
+#ifndef FELUCCA_BLE_HW_CHECK
+#define FELUCCA_BLE_HW_CHECK 0   /* compile-only WL82 backend check; never starts the radio */
+#endif
+#if FELUCCA_BLE_STUB && FELUCCA_BLE_HW_CHECK
+#error "Choose either the BLE stub or the WL82 hardware compile check"
 #endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_007"    /* package identity (build.py: the .fwsc marker string) */
@@ -76,10 +82,10 @@
 #if FELUCCA_UART
 #include "midi_uart.c"
 #endif
-#if FELUCCA_BLE_STUB
-#define FELUCCA_BLE_DIAG 0       /* keep the compile-only build free of diagnostics/console glue */
-#include "ble/ble_stack.c"       /* protocol-stack compile test with a no-radio backend */
-#include "ble_app.c"             /* bounded MIDI rings; radio remains stubbed */
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
+#define FELUCCA_BLE_DIAG 0       /* compile checks omit diagnostics/console glue */
+#include "ble/ble_stack.c"       /* stub backend, or the real WL82 backend for compile-only validation */
+#include "ble_app.c"             /* bounded MIDI rings; no BLE lifecycle is started by either check */
 #endif
 #include "panel.c"
 
