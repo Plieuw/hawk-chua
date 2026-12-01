@@ -62,7 +62,7 @@ The Optimist stack and Felucca-BSP radio drivers are documented by the reference
 
 ## Current state
 
-This branch currently contains research and an integration plan only. No BLE radio code has been imported, no BLE option is enabled, and no BLE firmware has been built or tested. The next safe coding step is to port and compile the protocol stack against a stub radio backend first; real RF initialization remains gated on hardware validation.
+The branch contains the imported Optimist protocol stack, a no-radio stub backend, and a firmware-side MIDI adapter. CI has passed the BLE stub compile check and the ordinary Felucca build for the adapter commit; the full workflow's host tests and packaging were still running at the last status check. This validates compilation only: there is no real BLE radio backend, no advertising or pairing, and no hardware test. The normal firmware still defaults to BLE OFF.
 
 
 ## Application adapter (compile/test stage)
@@ -76,4 +76,13 @@ This branch currently contains research and an integration plan only. No BLE rad
 
 The adapter is currently included only in the `FELUCCA_BLE_STUB=1` build. It is not enabled in the normal firmware and cannot receive or transmit real BLE packets until the WL82 radio backend, IRQ routing, initialization and user enable control have been validated and integrated.
 
-The timestamp mapping is retained in `midi_in_ms` on the shared queue. The current Hawk-Chua arpeggiator consumes realtime messages in its existing path; end-to-end clock phase validation remains a later hardware/integration test.
+The adapter maps incoming 13-bit BLE timestamps and stores the mapped millisecond value in `midi_in_ms`. However, `keys.c` currently consumes realtime messages through `arp_midi_rt(status)` and does not read `midi_in_ms`. Thus MIDI Clock / Start / Continue / Stop are routed, but the original BLE event timing is not yet applied to the arpeggiator. Do not describe BLE clock as phase-accurate until a timestamp-aware clock hand-off is implemented and tested. The FOMA reference uses a hardware-tick timestamp and a dedicated `clock_in(...)` path; Hawk-Chua does not currently have that same timestamp-aware clock API.
+
+
+## WL82 hardware review (not yet ported)
+
+The FOMA reference keeps the radio-independent Optimist stack separate from the WL82 baseband driver. The driver owns two hardware interrupt paths: BLE event IRQ 45 and BLE RX IRQ 29. FOMA attaches both at priority 2, below audio and TIMER5, and services TX from the RX interrupt path. This priority and ownership model must be checked against Hawk-Chua's existing IRQ table before any vectors are attached.
+
+The reference's radio bring-up is deliberately deferred until Bluetooth is first enabled; it pauses audio around the timed RF startup sequence. The accompanying FM1 HAL notes explicitly mark the window-D read-back/calibration sequence as incomplete or unverified on hardware, and report that some RF initialization paths have hung during testing. The RF calibration header also says nothing else may drive the radio while calibration runs. Therefore the WL82 driver and RF initialization must not be copied into an enabled build yet.
+
+Next hardware gate: verify the RF analog initialization and calibration sequence on a real FM1 with recovery firmware available; confirm IRQ vector availability, priority nesting, register ownership, startup timing, and audio restart behavior; then measure audio underruns and timer lateness during advertising and MIDI traffic. Until these gates pass, keep this branch compile-only and keep BLE disabled in the user-facing firmware.
