@@ -116,3 +116,80 @@ The target should support the same role model, not just BLE peripheral mode:
 The FOMA reference already contains the central-role building blocks in addition to peripheral advertising: BLE_CENTRAL, ble_scan, ble_central_connect, ble_gattc.c, and ble_central.c. Its platform/bt.c documents a central role that can connect to a controller or another FM-1, with one link at a time and no pairing. The stack source includes the scan parser/table and GATT client. This is strong evidence that the protocol stack direction can support a Host mode, but it does not validate the WL82 radio initialization or prove compatibility with every paired/secured BLE MIDI peripheral.
 
 **Implementation choice:** first finish and test the peripheral-only path and timestamp-aware MIDI clock. Then enable central scanning/connection as a separate phase using the existing FOMA central components, with one peer and no simultaneous roles. Pairing/bonding and multiple peers remain out of scope until the no-pairing central mode works reliably on real FM1 hardware.
+
+
+## Implementation plan and acceptance gates (updated 2026-12-01)
+
+The implementation is deliberately split into stages. A compile-only success must never be presented as working Bluetooth on the physical FM1.
+
+### Stage 0 — keep the experiment isolated
+- [x] Work on `feature/ble-midi-felucca`, not `main`.
+- [x] Keep the draft PR open; do not merge without explicit approval.
+- [x] Default normal firmware to BLE disabled.
+- [x] Import the Optimist protocol stack with upstream license headers.
+- [x] Add a no-radio stub so the protocol stack can be compile-checked without touching WL82 hardware.
+
+**Exit condition:** normal Felucca build remains unchanged when the BLE flag is off; stub build compiles; no claim of radio functionality.
+
+### Stage 1 — harden the firmware MIDI adapter
+- [x] Verify the adapter callback signatures against FOMA's `platform/bt.c` and Optimist `ble_midi.h`: `ble_app_midi_peek`, `ble_app_midi_pop`, `ble_app_midi_in`, and `ble_app_state`.
+- [x] Keep BLE RX/TX in fixed-size 64-entry rings and preserve the decoded USB-MIDI packet representation.
+- [x] Bound TIMER5 RX work to eight MIDI events per poll.
+- [x] Spread disconnect note-offs across polls: at most 32 note slots scanned and eight note-offs queued per poll. This avoids a 2,048-note worst-case burst in one higher-priority interrupt.
+- [ ] Verify the SPSC memory-ordering assumptions on the target compiler/CPU and check the queue counters for wraparound behavior.
+- [ ] Add host-side tests for packet routing, ring full/empty, timestamp wrap at 8191 -> 0, note-on velocity zero, and disconnect release over multiple polls.
+- [ ] Confirm the shared MIDI queue overflow path safely clears notes without corrupting other MIDI sources.
+
+**Important source audit:** FOMA's reference uses a hardware-tick timestamp and calls a dedicated timestamp-aware `clock_in(...)` path for BLE clock. Hawk-Chua currently stores mapped milliseconds in `midi_in_ms`, but `keys.c` calls `arp_midi_rt(status)` without consuming that timestamp. Clock/Start/Continue/Stop are therefore routed but are not yet phase-accurate. Do not mark clock sync complete until the timestamp-aware clock API is implemented and measured.
+
+### Stage 2 — complete the peripheral protocol path (still no physical radio)
+- [ ] Confirm the Optimist peripheral configuration and BLE-MIDI service/characteristic setup used by the exact imported stack revision.
+- [ ] Connect the stack's notification/indication output to the bounded TX ring and verify packet timestamp ordering.
+- [ ] Test decoded incoming notes, note-offs, velocity, CC, channel pressure, poly pressure, program change, pitch bend, and realtime transport.
+- [ ] Test outgoing notes and controller events; prevent MIDI echo loops and ensure the source/channel routing policy is explicit.
+- [ ] Implement timestamp-aware clock handoff, external-clock ownership, timeout, and internal-clock fallback.
+- [ ] Add a testable connection-state transition model: Off, Advertising, Connected, Disconnecting, Error.
+
+**Exit condition:** protocol-level tests pass with a deterministic fake radio backend. This is still not a flashable BLE feature.
+
+### Stage 3 — WL82 hardware feasibility and safe bring-up
+- [ ] Audit Hawk-Chua's interrupt vector table and top-vector guard for IRQ 45 and IRQ 29.
+- [ ] Confirm exact interrupt priorities and nesting against audio and TIMER5; keep radio handlers lower priority and strictly bounded.
+- [ ] Reconcile the FOMA radio driver and calibration source revisions, preserving all license notices.
+- [ ] Resolve the documented RF window-D read-back/calibration gap and unknown trim behavior before using those routines.
+- [ ] Establish a known-good Felucca recovery path and a tested USB/TRS-only firmware image before first radio initialization.
+- [ ] Bring up the radio in a diagnostic-only test build with audio stopped/restarted under watchdog supervision; measure startup time and failure modes.
+- [ ] Measure RF receive/transmit reliability, TIMER5 lateness, audio underruns, RAM use, stack use, and linker-map code size.
+
+**Exit condition:** repeatable cold boot, radio startup, shutdown/restart, and sustained BLE traffic on real FM1 hardware without audio or watchdog regressions. Until then, do not enable the radio in a user-facing build.
+
+### Stage 4 — BLE MIDI Device mode
+- [ ] Add an explicit user setting for Off / Device, default Off.
+- [ ] Advertise the standard BLE-MIDI service and verify discovery/connection from iOS, Android, macOS, and Windows where available.
+- [ ] Validate incoming and outgoing MIDI, disconnect note release, repeated reconnect, and coexistence with USB/TRS.
+- [ ] Ensure radio failure returns safely to Off and never blocks normal firmware boot.
+
+**Exit condition:** stable peripheral mode on the physical FM1, with a known recovery image and no regression to existing USB/TRS MIDI.
+
+### Stage 5 — BLE MIDI Host mode (Central)
+- [ ] Enable the existing FOMA/Optimist central components only after Device mode is stable.
+- [ ] Initially support one connection, one role at a time, and no pairing/bonding.
+- [ ] Scan and filter for the BLE-MIDI service UUID; show a bounded list of discovered peripherals.
+- [ ] Add explicit connect, disconnect, forget, and safe reconnect behavior; do not reconnect-loop on a device that requires pairing.
+- [ ] Route received and transmitted MIDI through the same source-aware queues as Device mode.
+- [ ] Verify controller interoperability; document that no-pairing mode cannot connect to every secured peripheral.
+
+**Exit condition:** tested central mode with a supported controller/peripheral, with reliable reconnect and no effect on audio timing.
+
+### Stage 6 — panel/UI and release
+- [ ] Add a compact Bluetooth page/status indicator using the existing panel workflow; keep the default Off state obvious.
+- [ ] Show role and state (Off, Advertising, Scanning, Connecting, Connected, Not MIDI, Not paired, Error), plus peer name and signal information when available.
+- [ ] Add a clear disconnect/forget action and avoid automatic radio startup during boot unless the user explicitly enables it.
+- [ ] Build and test the installer/update package only after the hardware gates pass.
+- [ ] Publish a beta with release notes, checksum, recovery instructions, and a matching known-good non-BLE fallback.
+- [ ] Keep the PR draft until code review, CI, and physical-device tests are complete.
+
+### Current verification status
+- The latest workflow run for commit `1634ad17bee14087f418b98a92486957b470184b` had the BLE protocol stack compile-only check and ordinary firmware build completed successfully; host tests were still running when inspected.
+- The adapter hardening changes in this plan are being committed now and require a fresh CI run.
+- No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. The branch is not a user-ready BLE firmware.
