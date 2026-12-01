@@ -44,7 +44,7 @@ static struct {
 #endif
     uint32_t leave_t;
     struct ble_peer peer;
-} bcen;
+} bcen BLE_POOL;
 
 BLE_API uint8_t ble_central_state(void) { return bcen.st; }
 BLE_API uint8_t ble_central_fail(void) { return bcen.fail; }

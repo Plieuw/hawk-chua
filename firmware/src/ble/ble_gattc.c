@@ -37,7 +37,7 @@ static struct {
     uint32_t t_req;                            /* when it went (the 30 s timeout) */
     uint16_t svc_s, svc_e, val, end, cccd, next;   /* the service, the value, the characteristic's end, its CCCD, the
                                                 * next handle to look from */
-} bgc;
+} bgc BLE_POOL;
 
 static void gc_send(void)
 {

@@ -20,14 +20,14 @@ typedef struct {
     uint32_t when_ms;
 } ble_app_event_t;
 
-static ble_app_event_t ba_in[BAQ];
+static ble_app_event_t ba_in[BAQ] BLE_POOL;
 static volatile uint32_t bai_w, bai_r;
-static ble_app_event_t ba_out[BAQ];
+static ble_app_event_t ba_out[BAQ] BLE_POOL;
 static volatile uint32_t bao_w, bao_r;
 static volatile uint8_t ba_live;
-static uint8_t ba_held[16][16];
+static uint8_t ba_held[16][16] BLE_POOL;
 static volatile uint32_t ba_rx_drop, ba_tx_drop;
-static ble_clock_t ba_clock;
+static ble_clock_t ba_clock BLE_POOL;
 
 static uint32_t ble_app_when(uint16_t ts)
 {

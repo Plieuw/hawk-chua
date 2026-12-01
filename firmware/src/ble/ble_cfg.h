@@ -7,6 +7,12 @@
 #ifndef BLE_CFG_H
 #define BLE_CFG_H
 
+/* Large zero-initialized BLE state belongs in Felucca's shared .pool SRAM, not the
+ * 72 KiB ISR-critical .bss budget. main.c clears both regions at boot. */
+#ifndef BLE_POOL
+#define BLE_POOL __attribute__((section(".pool"), aligned(4)))
+#endif
+
 #ifndef BLE_API
 #define BLE_API                          /* the stack's functions: extern; static in the firmware's unity build */
 #endif
