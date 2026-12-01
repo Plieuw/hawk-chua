@@ -470,10 +470,13 @@ static void keys_block_(void)
             arp_block(CTL);
         } else {
             uint32_t pos = 0u, i;
+            uint8_t bar_now = 0u;
             for (i = 0; i < count; i++) {
                 uint32_t at = events[i].offset;
-                if (at > pos)
+                if (at > pos) {
                     arp_block(at - pos);
+                    bar_now |= arp.bar_now;
+                }
                 if (sys.autoplay &&
                     (events[i].status == 0xFAu || events[i].status == 0xFBu))
                     rt_auto = 1u;
@@ -482,8 +485,13 @@ static void keys_block_(void)
                 arp_midi_rt(events[i].status);
                 pos = at;
             }
-            if (pos < CTL)
+            if (pos < CTL) {
                 arp_block(CTL - pos);
+                bar_now |= arp.bar_now;
+            }
+            /* arp_block resets this per call; preserve a bar boundary across
+               segmented calls so KARMA sees it once after the complete block. */
+            arp.bar_now = bar_now;
         }
     }
 #else
