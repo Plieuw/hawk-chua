@@ -104,6 +104,8 @@ static inline uint32_t ble_clock_collect(ble_clock_t *c, uint32_t block_start,
     uint32_t n = 0u;
     if (capacity > BLE_CLOCK_MAX_BLOCK_EVENTS)
         capacity = BLE_CLOCK_MAX_BLOCK_EVENTS;
+    /* Acquire the producer's published slot contents before reading them. */
+    RING_PUBLISH();
     while (c->r != c->w && n < capacity) {
         ble_clock_event_t *e = &c->q[c->r % BLE_CLOCK_Q];
         int32_t rel = (int32_t)(e->sample - block_start);
