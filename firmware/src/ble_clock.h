@@ -121,37 +121,79 @@ static inline int ble_clock_push(ble_clock_t *c, uint8_t status, uint32_t ms, ui
     return ble_clock_push_sample(c, status, ble_clock_ms_to_sample(ms, rate));
 }
 
-/* Single consumer at an audio-block boundary. block_start is the absolute
-   first sample in this block. Events at block_end belong to the next block.
-   A bounded number are returned; late events are clamped to offset zero. */
+/* Peek at the next event without consuming it. This lets several
+   per-source SPSC queues be merged without losing events beyond capacity. */
+static inline int ble_clock_peek_due(ble_clock_t *c, uint32_t block_start,
+                                     uint32_t frames, ble_clock_due_t *out)
+{
+    ble_clock_event_t *e;
+    int32_t rel;
+    RING_PUBLISH();
+    if (c->r == c->w)
+        return 0;
+    e = &c->q[c->r % BLE_CLOCK_Q];
+    rel = (int32_t)(e->sample - block_start);
+    if (rel >= (int32_t)frames)
+        return 0;
+    out->status = e->status;
+    out->source = e->source;
+    out->late = (uint8_t)(rel < 0);
+    out->offset = (uint16_t)(rel < 0 ? 0 : rel);
+    return 1;
+}
+
+/* Consume the head previously returned by ble_clock_peek_due(). */
+static inline void ble_clock_pop_due(ble_clock_t *c, uint32_t block_start)
+{
+    ble_clock_event_t *e = &c->q[c->r % BLE_CLOCK_Q];
+    int32_t rel = (int32_t)(e->sample - block_start);
+    if (rel < 0) {
+        uint32_t age = (uint32_t)(-(int64_t)rel);
+        c->late++;
+        if (age > c->max_late_samples)
+            c->max_late_samples = age;
+    }
+    c->r++;
+}
+
+/* Merge up to three independent source queues by sample offset. Equal-offset
+   events use queue order as a deterministic tie-break. Events not returned
+   because capacity was reached remain queued for the next audio block. */
+#define BLE_CLOCK_MAX_SOURCES 3u
+static inline uint32_t ble_clock_collect_merge(ble_clock_t *queues,
+                                               uint32_t queue_count,
+                                               uint32_t block_start,
+                                               uint32_t frames,
+                                               ble_clock_due_t *out,
+                                               uint32_t capacity)
+{
+    ble_clock_due_t head[BLE_CLOCK_MAX_SOURCES];
+    uint32_t n = 0u, i;
+    if (queue_count > BLE_CLOCK_MAX_SOURCES)
+        queue_count = BLE_CLOCK_MAX_SOURCES;
+    if (capacity > BLE_CLOCK_MAX_BLOCK_EVENTS)
+        capacity = BLE_CLOCK_MAX_BLOCK_EVENTS;
+    while (n < capacity) {
+        uint32_t best = BLE_CLOCK_MAX_SOURCES;
+        for (i = 0; i < queue_count; i++)
+            if (ble_clock_peek_due(&queues[i], block_start, frames, &head[i]) &&
+                (best == BLE_CLOCK_MAX_SOURCES || head[i].offset < head[best].offset))
+                best = i;
+        if (best == BLE_CLOCK_MAX_SOURCES)
+            break;
+        out[n++] = head[best];
+        ble_clock_pop_due(&queues[best], block_start);
+    }
+    return n;
+}
+
+/* Single-source convenience wrapper. Events at block_end belong to the next
+   block; late events are clamped to offset zero. */
 static inline uint32_t ble_clock_collect(ble_clock_t *c, uint32_t block_start,
                                          uint32_t frames, ble_clock_due_t *out,
                                          uint32_t capacity)
 {
-    uint32_t n = 0u;
-    if (capacity > BLE_CLOCK_MAX_BLOCK_EVENTS)
-        capacity = BLE_CLOCK_MAX_BLOCK_EVENTS;
-    /* Acquire the producer's published slot contents before reading them. */
-    RING_PUBLISH();
-    while (c->r != c->w && n < capacity) {
-        ble_clock_event_t *e = &c->q[c->r % BLE_CLOCK_Q];
-        int32_t rel = (int32_t)(e->sample - block_start);
-        if (rel >= (int32_t)frames)
-            break;
-        out[n].status = e->status;
-        out[n].source = e->source;
-        out[n].late = (uint8_t)(rel < 0);
-        out[n].offset = (uint16_t)(rel < 0 ? 0 : rel);
-        if (rel < 0) {
-            uint32_t age = (uint32_t)(-(int64_t)rel);
-            c->late++;
-            if (age > c->max_late_samples)
-                c->max_late_samples = age;
-        }
-        n++;
-        c->r++;
-    }
-    return n;
+    return ble_clock_collect_merge(c, 1u, block_start, frames, out, capacity);
 }
 
 /* Diagnostic only: this never changes clock mode or starts an internal clock. */
