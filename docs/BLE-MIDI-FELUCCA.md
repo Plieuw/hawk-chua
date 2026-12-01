@@ -252,3 +252,12 @@ The implementation is deliberately split into stages. A compile-only success mus
 - Tests cover sample-domain conversion, 32-bit sample-counter wrap, ordered FA/F8/FC delivery with offsets, out-of-order timestamp clamping, late-event delivery at offset zero, block-end deferral, future-block delivery and queue overflow.
 - This is the scheduler primitive only. It is not yet connected to `keys.c` or `arp.c`; therefore BLE does not yet gain phase-accurate ARP clock behavior. The caller must provide a correctly anchored absolute sample timeline. Millisecond timestamp quantization and the measured I2S rate discrepancy remain explicit integration concerns.
 - The module intentionally does not interpret START/CONTINUE/STOP or change existing USB/TRS behavior. That policy belongs in the later ARP integration after source ownership and transport semantics are tested.
+
+
+### BLE realtime clock connected to the ARP block timeline (2026-12-01)
+
+- Added an absolute audio sample counter advanced once per `keys_block_()` audio block. The BLE adapter maps each reconstructed local-millisecond timestamp to that sample timeline using the current `(fm1_ms, audio_sample_clock)` anchor and the nominal `FS` sample rate.
+- BLE F8/FA/FB/FC events now enter the bounded `ble_clock_t` queue rather than the ordinary MIDI queue. At the audio block, Hawk-Chua collects at most eight events and splits the ARP block at each event's sample offset: process samples up to the event, apply the realtime status through the existing `arp_midi_rt()` logic, then process the remainder. USB/TRS realtime handling remains on its original path.
+- BLE Start/Continue/Stop also preserve the existing Autoplay request behavior. If internal clock is selected, queued BLE events are drained without splitting the internal ARP block, so they cannot perturb internal-clock timing.
+- The scheduler's existing host tests now include direct sample-domain enqueue and intra-block offset delivery.
+- **Limitations:** this is compiled only in the `FELUCCA_BLE_STUB` experiment. No physical BLE radio is active. The anchor uses 1 ms local timestamp resolution and nominal `FS=44100` while the hardware I2S rate is approximately 44,117.6 Hz; it is therefore block/sample-offset scheduling, not guaranteed sample-accurate BLE clock. The scheduler is single-producer/single-consumer and still needs target interrupt/ring validation. The segmented ARP path needs build/host regression and then physical USB/TRS/BLE comparison before it can be enabled in normal firmware.
