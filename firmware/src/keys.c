@@ -15,6 +15,8 @@
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
 #if FELUCCA_BLE_STUB
+#include "midi_clock_owner.h"
+static midi_clock_owner_t midi_clock_owner;
 static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
                                       ble_clock_due_t *out, uint32_t capacity);
 #endif
@@ -477,12 +479,25 @@ static void keys_block_(void)
                     arp_block(at - pos);
                     bar_now |= arp.bar_now;
                 }
-                if (sys.autoplay &&
-                    (events[i].status == 0xFAu || events[i].status == 0xFBu))
-                    rt_auto = 1u;
-                else if (sys.autoplay && events[i].status == 0xFCu)
-                    rt_auto = 2u;
-                arp_midi_rt(events[i].status);
+                {
+                    uint8_t accepted = 0u;
+                    if (events[i].status == 0xF8u) {
+                        accepted = (uint8_t)midi_clock_owner_accept(
+                            &midi_clock_owner, events[i].source,
+                            audio_sample_clock + at, 22050u);
+                    } else if (midi_clock_owner.have_pulse &&
+                               midi_clock_owner.source == events[i].source) {
+                        accepted = 1u;
+                    }
+                    if (accepted) {
+                        if (sys.autoplay &&
+                            (events[i].status == 0xFAu || events[i].status == 0xFBu))
+                            rt_auto = 1u;
+                        else if (sys.autoplay && events[i].status == 0xFCu)
+                            rt_auto = 2u;
+                        arp_midi_rt(events[i].status);
+                    }
+                }
                 pos = at;
             }
             if (pos < CTL) {
