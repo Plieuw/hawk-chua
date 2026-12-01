@@ -48,6 +48,7 @@ typedef struct {
     uint8_t source;
     uint8_t late;
     uint16_t offset;
+    uint32_t sample;
 } ble_clock_due_t;
 
 static inline void ble_clock_init(ble_clock_t *c)
@@ -139,6 +140,7 @@ static inline int ble_clock_peek_due(ble_clock_t *c, uint32_t block_start,
     out->source = e->source;
     out->late = (uint8_t)(rel < 0);
     out->offset = (uint16_t)(rel < 0 ? 0 : rel);
+    out->sample = e->sample;
     return 1;
 }
 
