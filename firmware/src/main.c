@@ -213,6 +213,7 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 { (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
 void ble_app_disconnect(void) {}
+void ble_app_task(void) {}
 #endif
 
 #if FELUCCA_BLE_RUNTIME
@@ -313,6 +314,7 @@ static void fm1_main(void)
                 sys.batt_raw = sys.batt_raw ? sys.batt_raw + (b - sys.batt_raw) / 32 : b;
         }
         master_poll();
+        ble_app_task();                  /* BLE scanning / reconnect policy: main context, not TIMER5 */
         uboot_combo();
 #if FELUCCA_CPU2
         if (*(volatile uint8_t *)&fm1_c1_gave_up && !c1_told) {   /* (the audio ISR's) */
