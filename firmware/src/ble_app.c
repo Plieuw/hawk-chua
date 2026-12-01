@@ -3,12 +3,16 @@
  *
  * The stack callbacks run from the BLE radio interrupt context. They only
  * copy fixed-size events into bounded single-producer/single-consumer rings.
- * TIMER5 moves received events into Felucca's shared MIDI input queue.
+ * TIMER5 moves a bounded batch into Felucca's shared MIDI input queue.
  * This adapter is compiled only for the no-radio CI stub at this stage.
  */
 #include "ble/ble.h"
 
 #define BAQ 64u
+#define BA_RX_PER_POLL 8u
+#define BA_RELEASE_SCAN_PER_POLL 32u
+#define BA_RELEASE_NOTES_PER_POLL 8u
+
 typedef struct {
     uint32_t pkt;
     uint32_t when_ms;
@@ -99,13 +103,16 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
     bao_w++;
 }
 
-/* TIMER5: transfer BLE events to the shared input queue and release peer-held
-   notes after disconnect. Source 3 is reserved for BLE MIDI. */
+/* TIMER5: bounded transfer to source 3. Disconnect note releases are spread
+   over multiple polls so one lost BLE link cannot monopolize an interrupt. */
 static void ble_app_poll(void)
 {
-    static uint8_t was_live;
+    static uint8_t was_live, release_pending;
+    static uint16_t release_cursor;
     uint8_t live = ba_live;
-    while (bai_r != bai_w) {
+    uint32_t budget = BA_RX_PER_POLL;
+
+    while (bai_r != bai_w && budget--) {
         uint32_t at = bai_r % BAQ;
         uint32_t pkt = ba_in[at].pkt;
         uint32_t when_ms = ba_in[at].when_ms;
@@ -126,19 +133,32 @@ static void ble_app_poll(void)
                 midi_in_overflow = 1;
         }
     }
+
     if (was_live && !live) {
-        uint32_t ch, note;
-        for (ch = 0; ch < 16u; ch++) {
-            for (note = 0; note < 128u; note++) {
-                if ((ba_held[ch][note >> 3] >> (note & 7u)) & 1u) {
-                    uint32_t pkt = 8u | (0x80u | ch) << 8 | note << 16;
-                    if (!midi_enqueue_at(pkt, 3u, fm1_ms))
-                        midi_in_overflow = 1;
-                }
-            }
-            for (note = 0; note < 16u; note++)
-                ba_held[ch][note] = 0;
-        }
+        release_pending = 1u;
+        release_cursor = 0u;
     }
     was_live = live;
+
+    if (release_pending) {
+        uint32_t scanned = 0, released = 0;
+        while (release_cursor < 2048u &&
+               scanned < BA_RELEASE_SCAN_PER_POLL &&
+               released < BA_RELEASE_NOTES_PER_POLL) {
+            uint32_t ch = release_cursor >> 7;
+            uint32_t note = release_cursor & 127u;
+            uint8_t mask = (uint8_t)(1u << (note & 7u));
+            scanned++;
+            release_cursor++;
+            if (ba_held[ch][note >> 3] & mask) {
+                uint32_t pkt = 8u | (0x80u | ch) << 8 | note << 16;
+                ba_held[ch][note >> 3] &= (uint8_t)~mask;
+                if (!midi_enqueue_at(pkt, 3u, fm1_ms))
+                    midi_in_overflow = 1;
+                released++;
+            }
+        }
+        if (release_cursor >= 2048u)
+            release_pending = 0u;
+    }
 }
