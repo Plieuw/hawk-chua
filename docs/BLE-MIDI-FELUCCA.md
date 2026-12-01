@@ -190,8 +190,8 @@ The implementation is deliberately split into stages. A compile-only success mus
 - [ ] Keep the PR draft until code review, CI, and physical-device tests are complete.
 
 ### Current verification status (checked 2026-12-01)
-- Latest PR head checked: `5584b9502e51d8a3cd3b8b88416d4fc4c0e1af84`.
-- Its GitHub Actions run `46685091268` was still in progress at the time of this update. Do not mark the latest revision green until that run completes.
+- Latest PR head checked: `755b4e13414e7922ae73ecd77669e645e485aa98`.
+- GitHub Actions run `46686175446` was in progress at the time of this update. Do not mark the latest revision green until that run completes.
 - The preceding run `46684480555` completed the BLE stub compile check, ordinary firmware build, host tests and browser build successfully. The overall run was cancelled during a later VIBE FM build step; Pages/release jobs were cancelled as a consequence.
 - No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. This branch is not a user-ready BLE firmware.
 
@@ -229,3 +229,18 @@ The implementation is deliberately split into stages. A compile-only success mus
   4. Add deterministic tests for jitter, out-of-order timestamps, 13-bit wrap, late events, clock timeout and internal-clock fallback.
   5. Compare phase/tempo behavior against USB and TRS clock on hardware before advertising BLE clock sync as supported.
 - This remains a design step only. No `arp.c`/`keys.c` timing behavior was changed in this commit; phase-accurate BLE clock is still unsupported.
+
+
+### Realtime transport semantics audit (2026-12-01)
+- The realtime branch in `keys.c` forwards F8, FA, FB and FC to `arp_midi_rt()`, but the current implementation in `arp.c` only handles F8 (clock) and FA (Start). FB (Continue) and FC (Stop) do not directly alter the arpeggiator clock state.
+- With Autoplay enabled and external clock selected, `keys.c` separately maps FA/FB to the existing start automation and FC to stop automation (turning ARP/KARMA off). With Autoplay disabled, FB/FC are currently effectively ignored by the ARP clock routine. This is existing behavior; do not silently change USB/TRS semantics as part of the BLE timestamp work.
+- The current external-clock timeout is sample-domain (`ARP_EXT_TIMEOUT = 22050`, approximately 0.5 s at 44.1 kHz). `arp_block(n)` advances `arp.ext_age` and `arp.tick_t` once per audio block. Timestamped events must be inserted into that same sample timeline, not treated as a second independent clock.
+- Proposed compatibility boundary:
+  1. Keep the existing `arp_midi_rt(status)` entry point for USB/TRS until tests establish a safe migration.
+  2. Add a distinct timestamped-event entry point or small event queue for BLE; do not call the legacy function and the new path for the same BLE event.
+  3. Give each event an explicit source identifier and monotonically extended event time. The 13-bit BLE timestamp is only a transport timestamp; extend it across wrap before calculating sample offsets.
+  4. At each audio block, consume only events belonging to that block, preserving FIFO order. Events already late at block entry are clamped to offset zero and counted; future events remain queued. Bound the number consumed per block.
+  5. Advance the clock state from block start to each event offset, apply F8/FA/FB/FC there, then advance through the remaining samples. This preserves tempo estimation and phase while avoiding work in the BLE IRQ/TIMER5 context.
+  6. Define transport behavior explicitly: FA resets position and starts on the next clock; FB resumes without resetting position; FC stops clock-following and clears or freezes pending step/gate state according to the existing ARP design. Confirm these choices against the current USB/TRS behavior before enabling them globally.
+  7. External clock ownership must be tracked by source. A BLE disconnect or timeout must not leave the ARP waiting forever, nor should a BLE source's loss cancel a still-active USB/TRS clock. Define a deterministic priority/ownership rule before mixing clock sources.
+- No production timing code was changed by this audit. BLE phase-accurate clock remains unimplemented.
