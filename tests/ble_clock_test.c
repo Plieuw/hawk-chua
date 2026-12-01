@@ -40,6 +40,16 @@ int main(void)
         due[2].status == 0xFCu && due[2].offset == 88u);
 
     ble_clock_init(&c);
+    bad += (uint32_t)check("shared scheduler accepts distinct USB and BLE sources",
+        ble_clock_push_sample_source(&c, 1u, 0xF8u, 5000u) &&
+        ble_clock_push_sample_source(&c, 3u, 0xFAu, 5017u));
+    n = ble_clock_collect(&c, 5000u, 32u, due, 8u);
+    bad += (uint32_t)check("shared scheduler preserves source IDs and event offsets",
+        n == 2u && due[0].source == 1u && due[0].status == 0xF8u &&
+        due[1].source == 3u && due[1].status == 0xFAu &&
+        due[1].offset == 17u);
+
+    ble_clock_init(&c);
     ble_clock_push(&c, 0xF8u, 200u, 44100u);
     ble_clock_push(&c, 0xFAu, 199u, 44100u); /* timestamp went backwards */
     n = ble_clock_collect(&c, ble_clock_ms_to_sample(200u, 44100u), 64u, due, 8u);
