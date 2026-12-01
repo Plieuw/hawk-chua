@@ -185,7 +185,7 @@ static int midi_enqueue_at(uint32_t pkt, uint32_t source, uint32_t when_ms)
        timestamped queue with BLE. Channel MIDI remains on the normal ring. */
     {
         uint32_t st = (pkt >> 8) & 255u;
-        if ((pkt & 15u) == 15u &&
+        if (!midi_in_overflow && (pkt & 15u) == 15u &&
             (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu))
             return ble_app_clock_enqueue(pkt, source, when_ms);
     }
