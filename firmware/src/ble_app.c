@@ -44,6 +44,9 @@ static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
 static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
+static struct ble_peer ba_peer BLE_POOL; /* last peer selected by the user; RAM-only */
+static uint8_t ba_peer_valid, ba_reconnect;
+static uint32_t ba_reconnect_at;
 #endif
 #endif
 
@@ -59,6 +62,11 @@ void ble_app_init(void)
 #if FELUCCA_BLE_RUNTIME
     ba_up = ba_on = ba_mode = ba_scan_pending = 0u;
     ba_adv_at = ba_aged = 0u;
+#if BLE_CENTRAL
+    ble_zero((uint8_t *)&ba_peer, sizeof ba_peer);
+    ba_peer_valid = ba_reconnect = 0u;
+    ba_reconnect_at = 0u;
+#endif
 #endif
 }
 
@@ -307,6 +315,10 @@ static int ble_app_set_role(uint8_t mode)
     ba_adv_at = fm1_ms;
     /* Host scanning is started synchronously by ll_idle() above. */
     ba_scan_pending = 0u;
+#if BLE_CENTRAL
+    ba_reconnect = (uint8_t)(mode == BLE_APP_HOST && ba_peer_valid);
+    ba_reconnect_at = fm1_ms;
+#endif
     return 0;
 }
 
@@ -315,6 +327,9 @@ int ble_app_set_mode(uint8_t mode)
     if (mode > BLE_APP_HOST)
         return -1;
     if (mode == BLE_APP_OFF) {
+#if BLE_CENTRAL
+        ba_reconnect = 0u;
+#endif
         if (ba_up) {
             fm1_ble_irqs_hold(1);
 #if BLE_CENTRAL
@@ -431,9 +446,14 @@ int ble_app_connect(uint8_t index)
     peer.addr_rand = ba_scan.e[idx[index]].addr_rand;
     fm1_ble_irqs_hold(1);
     ok = ble_central_connect(&peer);
-    ble_ll_scan(0);
     fm1_ble_irqs_hold(0);
     ba_adv_at = fm1_ms;
+    if (ok) {
+        ba_peer = peer;
+        ba_peer_valid = 1u;
+        ba_reconnect = 1u;
+        ba_reconnect_at = fm1_ms;
+    }
     return ok ? 0 : -2;
 #else
     (void)index;
@@ -443,6 +463,11 @@ int ble_app_connect(uint8_t index)
 
 void ble_app_disconnect(void)
 {
+#if BLE_CENTRAL
+    /* An explicit user disconnect must not trigger the automatic reconnect. */
+    ba_reconnect = 0u;
+    ba_peer_valid = 0u;
+#endif
     if (!ba_up)
         return;
     fm1_ble_irqs_hold(1);
@@ -456,6 +481,34 @@ void ble_app_disconnect(void)
     ba_adv_at = fm1_ms;
     ba_scan_pending = (uint8_t)(ba_mode == BLE_APP_HOST);
 }
+
+#if BLE_CENTRAL
+/* Reconnect only to the peer explicitly selected by the user. Wait for a
+   fresh advertisement after a drop and back off between failed attempts. */
+static void ble_app_reconnect_task(void)
+{
+    uint8_t idx[BLE_SCAN_N];
+    uint32_t n, i;
+    if (!ba_peer_valid || !ba_reconnect || !ba_on ||
+        ba_mode != BLE_APP_HOST || ble_connected() ||
+        ble_central_state() != BLE_CS_IDLE || !ble_ll_scanning() ||
+        fm1_ms - ba_reconnect_at < 1000u)
+        return;
+    n = ble_scan_list(&ba_scan, idx);
+    for (i = 0; i < n; i++) {
+        const struct ble_found *e = &ba_scan.e[idx[i]];
+        if (e->addr_rand != ba_peer.addr_rand ||
+            fm1_ms - e->seen_ms > 2000u ||
+            !ble_eq(e->addr, ba_peer.addr, 6u))
+            continue;
+        fm1_ble_irqs_hold(1);
+        if (ble_central_connect(&ba_peer))
+            ba_reconnect_at = fm1_ms;
+        fm1_ble_irqs_hold(0);
+        return;
+    }
+}
+#endif
 
 static void ble_app_service(void)
 {
@@ -485,6 +538,7 @@ static void ble_app_service(void)
         !ble_connected() && !ble_ll_scanning() &&
         ble_central_state() == BLE_CS_IDLE && fm1_ms - ba_adv_at >= 250u)
         ba_scan_pending = 1u;
+    ble_app_reconnect_task();
 #endif
 }
 
