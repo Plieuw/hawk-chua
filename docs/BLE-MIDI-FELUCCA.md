@@ -297,3 +297,17 @@ The implementation is deliberately split into stages. A compile-only success mus
 - PR #7 remains open, draft and unmerged. The work remains on `feature/ble-midi-felucca`; `main` is unchanged.
 - No physical FM1 radio, BLE connection or timing test has been performed. This remains experimental code and is not a flash-ready BLE release.
 
+
+
+### External MIDI clock source ownership prototype (2026-12-01)
+
+- Added `firmware/src/midi_clock_owner.h`, a small allocation-free policy helper with source IDs USB=1, TRS=2 and BLE=3.
+- Policy: the first accepted F8 pulse acquires ownership. The same source can continue refreshing ownership. Other sources are ignored until the owner has been silent for the supplied timeout (the intended ARP timeout is 22,050 samples, approximately 0.5 seconds at nominal 44.1 kHz). After timeout, the next valid source can acquire ownership.
+- Releasing a source only clears ownership when that source is the current owner. Disconnecting a non-owner cannot interrupt the active clock.
+- Added `tests/midi_clock_owner_test.c` and wired it into `tests/run_tests.sh`. Cases cover initial acquisition, same-source continuation, rejection of competing clocks, non-owner disconnect, timeout handoff, old-owner disconnect after handoff, owner disconnect and invalid source IDs.
+- **This is a tested-by-design policy primitive, not yet wired into `keys.c` or `arp.c`.** The current runtime still has separate BLE timestamped realtime events and legacy USB/TRS realtime handling. Therefore simultaneous-source arbitration is not yet active in firmware.
+- Integration must happen in one chronological audio/control context. USB and TRS realtime events need their source and timestamp preserved into the same bounded event stream as BLE; then ownership is applied before calling `arp_midi_rt()`. Do not call the owner helper from the BLE IRQ or TIMER5 producer.
+- USB/TRS timestamps currently use `fm1_ms` at enqueue time (1 ms resolution); BLE timestamps are reconstructed from the BLE-MIDI timestamp. A shared event queue needs a consistent sample-domain mapping and ordering rule for equal/late timestamps. Keep non-clock channel messages and note routing unchanged.
+- Start/Continue/Stop policy is intentionally not changed by this helper. Only F8 should acquire/refresh clock ownership. Transport events should be accepted only from the current clock owner (or handled under a separately documented transport policy).
+- No automatic internal-clock fallback is introduced. If the owner times out and no other source appears, External Sync remains selected and the ARP waits for another external clock source or user intervention.
+
