@@ -79,6 +79,7 @@
 #if FELUCCA_BLE_STUB
 #define FELUCCA_BLE_DIAG 0       /* keep the compile-only build free of diagnostics/console glue */
 #include "ble/ble_stack.c"       /* protocol-stack compile test with a no-radio backend */
+#include "ble_app.c"             /* bounded MIDI rings; radio remains stubbed */
 #endif
 #include "panel.c"
 
