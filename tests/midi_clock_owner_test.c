@@ -57,9 +57,13 @@ int main(void)
         midi_clock_event_accept(&o, MIDI_CLOCK_USB, 0xFCu, 203u, 22050u));
     bad += (uint32_t)check("transport messages do not refresh clock timeout",
         o.last_sample == 200u);
-    bad += (uint32_t)check("another source can send Start after owner timeout",
-        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 22250u, 22050u));
-    bad += (uint32_t)check("transport alone does not steal ownership after timeout",
+    bad += (uint32_t)check("Start alone cannot steal ownership after owner timeout",
+        !midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 22250u, 22050u) &&
         o.source == MIDI_CLOCK_USB);
+    bad += (uint32_t)check("new source acquires only when its own F8 arrives",
+        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xF8u, 22250u, 22050u) &&
+        o.source == MIDI_CLOCK_BLE);
+    bad += (uint32_t)check("new owner transport is accepted after its F8",
+        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 22251u, 22050u));
     return (int)bad;
 }
