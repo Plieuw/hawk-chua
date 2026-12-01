@@ -275,7 +275,7 @@ static int ble_app_set_role(uint8_t mode)
     ble_central_cancel();
     ble_ll_scan(0);
 #endif
-    if (ble_connected())
+    if (ble_connected() && !ble_ll_central())
         ble_ll_disconnect(BLE_ERR_REMOTE_USER);
     ble_enable(1);
     fm1_ble_irqs_hold(0);
@@ -299,7 +299,7 @@ int ble_app_set_mode(uint8_t mode)
             ble_central_cancel();
             ble_ll_scan(0);
 #endif
-            if (ble_connected())
+            if (ble_connected() && !ble_ll_central())
                 ble_ll_disconnect(BLE_ERR_REMOTE_USER);
             ble_enable(0);
             fm1_ble_irqs_hold(0);
@@ -431,7 +431,7 @@ void ble_app_disconnect(void)
     ble_central_cancel();
     ble_ll_scan(0);
 #endif
-    if (ble_connected())
+    if (ble_connected() && !ble_ll_central())
         ble_ll_disconnect(BLE_ERR_REMOTE_USER);
     fm1_ble_irqs_hold(0);
     ba_scan_end = 0u;
