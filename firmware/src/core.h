@@ -12,6 +12,7 @@
 enum { BLE_APP_OFF = 0, BLE_APP_DEVICE = 1, BLE_APP_HOST = 2 };
 enum { BLE_APP_ST_OFF = 0, BLE_APP_ST_ADVERTISING, BLE_APP_ST_SCANNING,
        BLE_APP_ST_CONNECTING, BLE_APP_ST_CONNECTED, BLE_APP_ST_READY, BLE_APP_ST_ERROR };
+void ble_app_init(void);
 int ble_app_set_mode(uint8_t mode);
 uint8_t ble_app_mode(void);
 uint8_t ble_app_status(void);

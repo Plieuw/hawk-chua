@@ -203,6 +203,7 @@ static uint32_t crash_seen __attribute__((section(".noinit")));   /* fm1_crash.c
 
 #if !FELUCCA_BLE_STUB && !FELUCCA_BLE_HW_CHECK && !FELUCCA_BLE_RUNTIME
 /* Ordinary builds expose the same UI API, but have no BLE stack or radio code. */
+void ble_app_init(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
@@ -255,6 +256,7 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     keys_init();
+    ble_app_init();                         /* reset per-source MIDI clock queues before audio/IRQs */
     tape_init();
     master_boot();
     kb_boot_hold = 1;                               /* no notes from the keys under the splash */
