@@ -37,12 +37,21 @@ static inline int midi_clock_owner_accept(midi_clock_owner_t *o, uint8_t source,
 {
     if (source < MIDI_CLOCK_USB || source > MIDI_CLOCK_BLE)
         return 0;
-    if (!o->have_pulse ||
-        (uint32_t)(sample - o->last_sample) >= timeout_samples) {
+    if (!o->have_pulse) {
         o->source = source;
         o->last_sample = sample;
         o->have_pulse = 1u;
         return 1;
+    }
+    {
+        int32_t age = (int32_t)(sample - o->last_sample);
+        if (age < 0)
+            return 0; /* A late pulse cannot steal ownership or move time back. */
+        if ((uint32_t)age >= timeout_samples) {
+            o->source = source;
+            o->last_sample = sample;
+            return 1;
+        }
     }
     if (o->source != source)
         return 0;
