@@ -190,7 +190,7 @@ The implementation is deliberately split into stages. A compile-only success mus
 - [ ] Keep the PR draft until code review, CI, and physical-device tests are complete.
 
 ### Current verification status (checked 2026-12-01)
-- Latest PR head checked: `c61f70b19280b258819d34a4330e0be7cab059d0`.
+- Latest PR head checked before the ARP clock integration: `a01d2a546bc153681d402f909b03c73f31510d40`.
 - No PR-triggered workflow run was returned for this head at the time of this update. The new scheduler host test is therefore not yet confirmed by CI.
 - The preceding run `46684480555` completed the BLE stub compile check, ordinary firmware build, host tests and browser build successfully. The overall run was cancelled during a later VIBE FM build step; Pages/release jobs were cancelled as a consequence.
 - No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. This branch is not a user-ready BLE firmware.
@@ -261,3 +261,10 @@ The implementation is deliberately split into stages. A compile-only success mus
 - BLE Start/Continue/Stop also preserve the existing Autoplay request behavior. If internal clock is selected, queued BLE events are drained without splitting the internal ARP block, so they cannot perturb internal-clock timing.
 - The scheduler's existing host tests now include direct sample-domain enqueue and intra-block offset delivery.
 - **Limitations:** this is compiled only in the `FELUCCA_BLE_STUB` experiment. No physical BLE radio is active. The anchor uses 1 ms local timestamp resolution and nominal `FS=44100` while the hardware I2S rate is approximately 44,117.6 Hz; it is therefore block/sample-offset scheduling, not guaranteed sample-accurate BLE clock. The scheduler is single-producer/single-consumer and still needs target interrupt/ring validation. The segmented ARP path needs build/host regression and then physical USB/TRS/BLE comparison before it can be enabled in normal firmware.
+
+
+### Verification after ARP clock integration (2026-12-01)
+- The BLE realtime scheduler is now connected to `keys_block_()` and the existing `arp_midi_rt()` entry point. The integration is isolated behind `FELUCCA_BLE_STUB`; the default firmware build does not compile it.
+- The scheduler host test now also covers direct audio-sample-domain enqueue and an intra-block offset. The standard test runner includes the test.
+- No workflow run has yet been returned for the latest PR head, so neither the new host test nor the BLE-stub firmware compile is marked passed. No physical-device test has been performed.
+- The PR remains draft and unmerged. Continue with CI/build validation and review of audio/TIMER5 concurrency before any hardware activation.
