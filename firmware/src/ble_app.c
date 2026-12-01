@@ -8,6 +8,7 @@
  * This adapter is included in the stub and hardware compile checks; radio lifecycle is still deferred.
  */
 #include "ble/ble.h"
+#include "ble/ble_util.h"
 #include "ble_clock.h"
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
