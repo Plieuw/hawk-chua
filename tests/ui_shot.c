@@ -83,20 +83,20 @@ static void midi_out_event(uint32_t pkt) { (void)pkt; }   /* (usb.c: not in this
 
 /* The screen test does not run a radio. Keep the new BLE MIDI page linkable
    while exercising its Off / Device / Host drawing and input paths. */
-static int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
-static uint8_t ble_app_mode(void) { return 0u; }
-static uint8_t ble_app_status(void) { return 0u; }
-static int ble_app_scan_start(void) { return -1; }
-static uint8_t ble_app_scan_count(void) { return 0u; }
-static int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
+uint8_t ble_app_mode(void) { return 0u; }
+uint8_t ble_app_status(void) { return 0u; }
+int ble_app_scan_start(void) { return -1; }
+uint8_t ble_app_scan_count(void) { return 0u; }
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 {
     (void)index;
     if (name) name[0] = 0;
     if (rssi) *rssi = 0;
     return -1;
 }
-static int ble_app_connect(uint8_t index) { (void)index; return -1; }
-static void ble_app_disconnect(void) {}
+int ble_app_connect(uint8_t index) { (void)index; return -1; }
+void ble_app_disconnect(void) {}
 static volatile uint8_t keys_panic_req;   /* (keys.c: not in this test) */
 static volatile uint16_t keys_prog_req, keys_prog_req_b;
 #include "../firmware/src/ui.c"
