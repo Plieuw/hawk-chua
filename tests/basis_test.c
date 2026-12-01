@@ -19,7 +19,13 @@
 #undef memcmp
 static struct { volatile uint32_t notes, buttons; } fm1_in;
 
+#define FELUCCA_BLE_STUB 1
+#include "../firmware/src/ble_clock.h"
 #include "../firmware/src/core.h"
+
+/* Injected timestamped realtime events for the BLE clock-path regression below. */
+static ble_clock_due_t test_clock_due[BLE_CLOCK_MAX_BLOCK_EVENTS];
+static uint32_t test_clock_due_count;
 
 /* the USB-MIDI rings of usb.c */
 #define MQ 64u
@@ -65,6 +71,29 @@ static int c1_wait(void)
 #define C1_WAIT() c1_wait()
 #include "../firmware/src/synth.c"
 #include "../firmware/src/keys.c"
+
+/* Stand in for ble_app_clock_collect(): tests exercise the real keys_block()
+   consumer and ARP clock path without needing the radio adapter. */
+static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
+                                      ble_clock_due_t *out, uint32_t capacity)
+{
+    uint32_t i, n = test_clock_due_count < capacity ? test_clock_due_count : capacity;
+    (void)block_start;
+    (void)frames;
+    for (i = 0; i < n; ++i)
+        out[i] = test_clock_due[i];
+    test_clock_due_count = 0u;
+    return n;
+}
+
+static void test_clock_event(uint8_t status, uint8_t source, uint16_t offset)
+{
+    test_clock_due[0].status = status;
+    test_clock_due[0].source = source;
+    test_clock_due[0].late = 0u;
+    test_clock_due[0].offset = offset;
+    test_clock_due_count = 1u;
+}
 
 static int bad;
 static void check(const char *what, int ok)
@@ -3024,6 +3053,36 @@ int main(int argc, char **argv)
         sys.clk_int = 1; sys.arp_hold = hold0; sys.k_latch = latch0; sys.k_logic = logic0;
         synth_kill(); keys_all_off(); arp_reset(); karma_reset();
         run_ms(20);
+    }
+    {   /* BLE timestamped realtime: the clock event is applied at its sample offset,
+           and a competing source cannot steal a live USB clock owner. */
+        int okk = 1;
+        uint32_t t0;
+        synth_kill(); keys_all_off(); arp_reset(); karma_reset();
+        sys.arp_on = 0; sys.k_on = 0; sys.k_logic = 0;
+        sys.clk_int = 0; sys.autoplay = 0;
+        arp.tick_t = 0u; arp.ticks = 0u; arp.ext_age = 0u;
+        midi_clock_owner_init(&midi_clock_owner);
+        audio_sample_clock = 0u;
+        t0 = audio_sample_clock;
+        test_clock_event(0xF8u, 1u, 17u);       /* USB owns at sample 17 */
+        keys_block();
+        okk &= arp.ticks == 1u && arp.tick_t == CTL - 17u;
+        okk &= audio_sample_clock == t0 + CTL;
+
+        test_clock_event(0xF8u, 3u, 5u);        /* BLE cannot take over mid-clock */
+        keys_block();
+        okk &= arp.ticks == 1u && arp.tick_t == (CTL - 17u) + CTL;
+
+        test_clock_event(0xF8u, 1u, 7u);        /* owner pulse resets phase at sample 7 */
+        keys_block();
+        okk &= arp.ticks == 2u && arp.tick_t == CTL - 7u;
+        check("BLE clock path: sample-offset scheduling and live-source ownership", okk);
+
+        test_clock_due_count = 0u;
+        arp_reset(); karma_reset();
+        midi_clock_owner_init(&midi_clock_owner);
+        sys.clk_int = 1; sys.autoplay = 1;
     }
     if (argc > 1 && (wav = fopen(argv[1], "wb")) != 0) {
         static const uint8_t ARP[] = {48, 55, 60, 63, 67, 72, 67, 63};
