@@ -1,7 +1,7 @@
 # BLE MIDI for the standalone Felucca build
 
-Status: experimental MIDI-clock integration plus compile-only BLE stack. This branch is intentionally separate from `main`.
-The real WL82 radio path is not enabled. The protocol stack and adapter are compiled only with `FELUCCA_BLE_STUB=1`; this is not a BLE-capable firmware build.
+Status: experimental WL82 BLE backend, BLE-MIDI protocol stack, Device/Host lifecycle and UI are present on this branch. The real-radio and runtime configurations compile in CI, but the RF analog startup sequence and complete MIDI behavior have not yet passed physical FM1 validation. This branch is intentionally separate from `main`.
+The runtime build defaults to BLE Off; radio initialization is deferred until the user explicitly selects Device or Host. Historical notes below are retained for design traceability; the authoritative status and remaining gates are at the end of this document.
 
 ## Target
 
@@ -369,3 +369,32 @@ This section supersedes earlier historical status notes above where they describ
 6. Keep the branch and PR draft isolated; do not merge to `main` without explicit approval.
 
 The latest CI success proves the experiment's MIDI clock integration and the no-radio stack compile. It does not prove BLE radio operation. No flashable BLE release is available yet.
+
+## Current authoritative status — 2026-12-01 (supersedes older status notes)
+
+### Integrated in the current branch
+
+- The Optimist BLE-MIDI stack and clean-room WL82 baseband backend are present, including `firmware/src/ble/ble_hw_wl82.c`, `firmware/hal/fm1_ble.h`, `firmware/hal/fm1_ble_rf.h` and the captured RF table dependency.
+- The UI exposes Off / Device / Host. Host mode uses the central scanner and GATT client; CI selects `BLE_CENTRAL=3` (minimal/no-pairing).
+- Runtime startup is deferred until explicit user enable. It attaches IRQ 45 / 29 at priority 2, initializes the stack and radio, and pauses/resumes audio during RF startup. BLE remains Off at boot.
+- USB, TRS and BLE realtime events use the shared timestamped clock queue in the runtime build. Host tests exercise intra-block F8 scheduling and clock-source ownership.
+- Commit `a2c00ca00325c4b924bf0fc268f69babdde230b7` compiled the stub, WL82/Host check, runtime configuration and ordinary firmware. The host test suite then found missing BLE API stubs in `tests/ui_shot.c`; those stubs have been added in the next commit. The full rerun is pending.
+
+### Still required before BLE is flash-ready
+
+- **Physical RF bring-up is not validated.** `fm1_ble_rf.h` explicitly leaves the window-D read-back/calibration loop out and documents unknown RF-die trim effects, BT TX trim values and timing assumptions. Runtime startup currently uses fallback trims. Compilation does not prove reliable radio startup on this FM1 revision.
+- No physical test has verified cold boot, Device advertising, Host scanning/connection, disconnect/reconnect, MIDI RX/TX, clock timing, audio continuity or recovery after a failed radio start.
+- Host mode is built with `BLE_CENTRAL=3`: it does not pair or encrypt. Peripherals that require pairing/security will not connect.
+- Selecting Device or Host invokes the unvalidated RF initialization. Do not enable either mode on the only/valuable FM1 until RF startup has been tested with a known-good recovery path.
+- The 1 ms timestamp reconstruction and nominal 44.1 kHz sample anchor do not guarantee sample-accurate BLE clock. Compare long-run tempo/phase against USB and TRS on hardware.
+
+### Next implementation gates
+
+1. Keep the ordinary Felucca image and BLE runtime image as separate artifacts. The runtime package must be labelled experimental and must never replace the normal installer/release package.
+2. Complete the host-test rerun and retain separate CI checks for stub, WL82/Host compile and runtime builds.
+3. Audit the RF startup path against the exact FM1 hardware revision and resolve or explicitly bound the documented RF calibration gaps before routine use.
+4. Validate normal boot with BLE left Off using a known-good Felucca recovery image before attempting radio startup.
+5. Test Device mode first, then Host mode, followed by MIDI input/output, disconnect note release, clock arbitration, reconnect and audio-underrun behavior.
+6. Keep this branch and PR draft isolated; do not merge to `main` without explicit approval.
+
+A separate runtime `.fwsc` artifact is being added to CI so it can be inspected without replacing the normal firmware package. Even after it is produced, it is an experimental hardware-test image, not a validated BLE release, until the physical FM1 gates above pass.
