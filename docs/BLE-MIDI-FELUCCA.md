@@ -313,3 +313,13 @@ The implementation is deliberately split into stages. A compile-only success mus
 
 - Follow-up review: timeout comparison uses signed modular sample age, so a delayed pulse with an earlier timestamp cannot appear as a huge unsigned elapsed interval and steal the clock. Added a regression test for that case.
 - Local verification: compiled `tests/midi_clock_owner_test.c` with `cc -std=c99 -Wall -Wextra -Werror` against the new helper and ran all nine assertions successfully. This verifies the isolated ownership helper only; it is not a full repository build or CI result.
+
+
+### Unified USB/TRS/BLE MIDI clock source arbitration (2026-12-01)
+
+- In the compile-only experiment, USB, TRS and BLE F8/FA/FB/FC events now enter the same bounded timestamped scheduler. USB/TRS events are intercepted at the existing midi_enqueue_at() boundary; BLE events enter through the adapter poll. Channel voice messages continue through the existing MIDI input ring unchanged.
+- Scheduler events retain source ID (USB=1, TRS=2, BLE=3) alongside status and sample position. This removes the previous split where USB/TRS clocks used the legacy direct ARP path while BLE used a separate timeline.
+- keys_block_() applies midi_clock_owner_accept() in audio context. The first accepted F8 owns the clock; other sources are ignored until the current owner has been silent for 22,050 nominal samples (~0.5 s). Late/out-of-order pulses cannot take ownership. FA/FB/FC are acted on only when they come from the current owner.
+- No internal-clock fallback is added. A disconnected BLE owner remains owner until its pulse timeout expires; a new source can then acquire on its next F8. Immediate disconnect release is intentionally not wired because it would require a separately ordered disconnect event in the same timeline.
+- This remains behind FELUCCA_BLE_STUB; the ordinary firmware build and USB/TRS behavior are unchanged. The queue is produced in TIMER5 context and consumed in audio context; target-level concurrency, wrap and interrupt-priority validation remains required.
+- The scheduler's existing unit tests still need a source-preservation regression and the latest full host/build CI run. No physical FM1 clock comparison has been performed.
