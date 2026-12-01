@@ -40,5 +40,26 @@ int main(void)
         !o.have_pulse && o.source == MIDI_CLOCK_NONE);
     bad += (uint32_t)check("unknown source cannot acquire ownership",
         !midi_clock_owner_accept(&o, 9u, 30000u, 22050u));
+    midi_clock_owner_init(&o);
+    bad += (uint32_t)check("Start is accepted before the first clock pulse",
+        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 100u, 22050u));
+    bad += (uint32_t)check("Continue is accepted before the first clock pulse",
+        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFBu, 101u, 22050u));
+    bad += (uint32_t)check("Stop is ignored before a source owns the clock",
+        !midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFCu, 102u, 22050u));
+    bad += (uint32_t)check("first clock pulse establishes the transport owner",
+        midi_clock_event_accept(&o, MIDI_CLOCK_USB, 0xF8u, 200u, 22050u));
+    bad += (uint32_t)check("non-owner Start and Stop are rejected",
+        !midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 201u, 22050u) &&
+        !midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFCu, 201u, 22050u));
+    bad += (uint32_t)check("owner Continue and Stop are accepted",
+        midi_clock_event_accept(&o, MIDI_CLOCK_USB, 0xFBu, 202u, 22050u) &&
+        midi_clock_event_accept(&o, MIDI_CLOCK_USB, 0xFCu, 203u, 22050u));
+    bad += (uint32_t)check("transport messages do not refresh clock timeout",
+        o.last_sample == 200u);
+    bad += (uint32_t)check("another source can send Start after owner timeout",
+        midi_clock_event_accept(&o, MIDI_CLOCK_BLE, 0xFAu, 22250u, 22050u));
+    bad += (uint32_t)check("transport alone does not steal ownership after timeout",
+        o.source == MIDI_CLOCK_USB);
     return (int)bad;
 }
