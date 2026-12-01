@@ -32,7 +32,7 @@ static volatile uint32_t bao_w, bao_r;
 static volatile uint8_t ba_live;
 static uint8_t ba_held[16][16] BLE_POOL;
 static volatile uint32_t ba_rx_drop, ba_tx_drop;
-static ble_clock_t ba_clock BLE_POOL;
+static ble_clock_t ba_clock[3] BLE_POOL;
 
 #if FELUCCA_BLE_RUNTIME
 /* The radio stays initialized after first use, but every boot starts Off.
@@ -42,11 +42,25 @@ static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
 static uint32_t ba_adv_at, ba_aged;
-static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
 #endif
 #endif
+
+void ble_app_init(void)
+{
+    uint32_t i;
+    for (i = 0; i < 3u; i++)
+        ble_clock_init(&ba_clock[i]);
+    bai_w = bai_r = bao_w = bao_r = 0u;
+    ba_live = 0u;
+    ba_rx_drop = ba_tx_drop = 0u;
+    ble_zero((uint8_t *)ba_held, sizeof ba_held);
+#if FELUCCA_BLE_RUNTIME
+    ba_up = ba_on = ba_mode = ba_scan_pending = 0u;
+    ba_adv_at = ba_aged = 0u;
+#endif
+}
 
 static uint32_t ble_app_when(uint16_t ts)
 {
@@ -127,24 +141,45 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
 
 static uint32_t ble_app_clock_sample(uint32_t when_ms);
 
-/* TIMER5 producer: route all transports' realtime messages into one
-   timestamped queue. Source arbitration happens only in the audio ISR. */
+/* One SPSC clock queue per transport: USB IRQ, TRS IRQ and the BLE poller
+   never contend as producers. The audio ISR is the sole consumer of all three. */
 static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms)
 {
-    uint32_t status = (pkt >> 8) & 255u;
+    uint32_t status = (pkt >> 8) & 255u, slot;
     if (status != 0xF8u && status != 0xFAu &&
         status != 0xFBu && status != 0xFCu)
         return 0;
-    return ble_clock_push_sample_source(&ba_clock, (uint8_t)source,
+    if (source == 1u) slot = 0u;          /* USB */
+    else if (source == 2u) slot = 1u;     /* TRS */
+    else if (source == 3u) slot = 2u;     /* BLE */
+    else return 0;
+    return ble_clock_push_sample_source(&ba_clock[slot], (uint8_t)source,
                                         (uint8_t)status,
                                         ble_app_clock_sample(when_ms));
 }
 
-/* Audio ISR: collect timestamped realtime events for this exact block. */
+/* Audio ISR: collect each source independently, then merge by sample offset.
+   Equal-offset ties remain deterministic: USB, TRS, then BLE. */
 static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
                                       ble_clock_due_t *out, uint32_t capacity)
 {
-    return ble_clock_collect(&ba_clock, block_start, frames, out, capacity);
+    ble_clock_due_t tmp[3][BLE_CLOCK_MAX_BLOCK_EVENTS];
+    uint8_t count[3], pos[3] = {0u, 0u, 0u};
+    uint32_t i, n = 0u;
+    for (i = 0; i < 3u; i++)
+        count[i] = (uint8_t)ble_clock_collect(&ba_clock[i], block_start, frames,
+                                              tmp[i], BLE_CLOCK_MAX_BLOCK_EVENTS);
+    while (n < capacity) {
+        uint32_t best = 3u, s;
+        for (s = 0; s < 3u; s++)
+            if (pos[s] < count[s] &&
+                (best == 3u || tmp[s][pos[s]].offset < tmp[best][pos[best]].offset))
+                best = s;
+        if (best == 3u)
+            break;
+        out[n++] = tmp[best][pos[best]++];
+    }
+    return n;
 }
 
 static uint32_t ble_app_clock_sample(uint32_t when_ms)
@@ -156,7 +191,7 @@ static uint32_t ble_app_clock_sample(uint32_t when_ms)
     return audio_sample_clock + (uint32_t)delta_samples;
 }
 
-/* TIMER5: bounded transfer to source 3. Disconnect note releases are spread
+/* Main-loop poll: bounded transfer to source 3. Disconnect note releases are spread
    over multiple polls so one lost BLE link cannot monopolize an interrupt. */
 static void ble_app_poll(void)
 {
@@ -259,7 +294,6 @@ static void ble_app_radio_start(void)
     ble_hw_wl82_start(&ba_trims);
     ble_app_audio_hold(0);
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
-    ble_clock_init(&ba_clock);
     ba_up = 1u;
 }
 
