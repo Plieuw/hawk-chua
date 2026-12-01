@@ -11,26 +11,27 @@ Add optional Bluetooth Low Energy MIDI to the standalone Felucca build of Hawk-C
 
 - `firmware/src/felucca.c` is the unity-build entry point. It includes `core.h`, `usb.c`, optional `midi_uart.c`, `keys.c`, `audio.c` and `main.c` in a deliberate order.
 - `usb.c` services USB-MIDI from `usb_poll()`, called by the TIMER5 ISR.
-- `midi_uart.c` parses TRS MIDI and calls the same `midi_enqueue()` path as USB. It is also polled from TIMER5.
-- `keys.c` consumes the common MIDI input queue in the audio-block path. This is the right place to preserve Hawk-Chua's existing channel filtering, note ownership, sustain, ARP/KARMA and MIDI clock behavior.
-- `main.c` currently schedules USB polling at 2 kHz and TRS polling at 2 kHz, deferring both while the audio interrupt is active. BLE must not add lengthy work to this ISR.
+- `midi_uart.c` parses TRS MIDI. Both transports write USB-MIDI-style packets to the common `midi_in_q` ring, with a source/cable marker. `keys.c` drains this ring once per audio block.
+- The common input queue is the correct integration boundary for BLE notes and channel messages. However, MIDI realtime clock is currently consumed by `keys.c` as an untimed event; BLE-MIDI timestamps need a separate timing hand-off if clock jitter is to be preserved.
+- `main.c` schedules USB and TRS service from TIMER5 and defers the polling while audio is active. The BLE stack must not add lengthy work to TIMER5 or the audio ISR.
+- The FM1 interrupt HAL currently names ALNK0 (audio) and TIMER5, but does not yet expose the BLE radio IRQ 45 / 29. Adding those vectors must preserve the fatal-vector setup and top-vector write guard.
 
 ## Reference implementation findings
 
 ### FOMA
 
 FOMA's Felucca platform implementation is the closest integration example:
-- `platform/bt.c` contains the BLE MIDI queues, timestamp handling, connection-state handling and transfer into the platform MIDI queue.
+- `platform/bt.c` contains BLE MIDI queues, timestamp handling, connection-state handling and transfer into its platform MIDI queue.
 - `platform/ble/ble_stack.c` is the unity-build wrapper for the Optimist BLE stack.
 - `platform/ble/ble_hw_wl82.c` is the WL82 baseband driver.
 - `platform/hal/fm1_ble.h`, `fm1_ble_rf.h`, `fm1_rf_cal.h` and the RF start-up tables provide the chip-specific radio interface and initialization.
 - FOMA documents a roughly 30 KiB code / 6 KiB RAM cost for its Bluetooth option. This is a reference estimate, not a measured Hawk-Chua cost.
 
-FOMA's model is useful, but its API/platform glue is not drop-in code for Hawk-Chua.
+**Critical hardware caveat:** the fetched FOMA source itself says the radio analog-side initialization has not been validated on a real FM1. Its RF startup notes explicitly list hardware TODOs, including an omitted window-D read-back/calibration sequence and unknown trim effects. The FOMA glue also pauses audio around radio startup because its timed initialization can otherwise conflict with audio. Its comments describe prior startup failures / hangs with some calibration paths. Therefore FOMA is a valuable code and architecture reference, but not proof that its radio driver is safe or reliable on Hawk-Chua hardware.
 
 ### fm1-base
 
-`device/bt_own.c` uses the Optimist stack with the Felucca-BSP radio interface. Its documented design runs the link layer in the radio event/RX interrupts and communicates with the rest of the firmware through single-producer rings. Its BLE stack documentation describes the driver contract, peripheral operation, MIDI packet handling and optional central role.
+`device/bt_own.c` uses the Optimist stack with the Felucca-BSP radio interface. Its documented design runs the link layer in the radio event/RX interrupts and communicates with the rest of the firmware through single-producer rings. It is a useful reference for the stack API and queue design, not a substitute for validating the radio analog initialization.
 
 ### Licensing
 
@@ -39,23 +40,26 @@ The Optimist stack and Felucca-BSP radio drivers are documented by the reference
 ## Proposed architecture
 
 1. Keep BLE optional behind a build flag (initially `FELUCCA_BLE=0` by default).
-2. Add the BLE stack and WL82 driver as a separately included unity-build component. Keep all register access in `firmware/hal/`, consistent with Hawk-Chua's house rules.
-3. Give the BLE interrupt handlers a priority below the audio and TIMER5 interrupts. Do not run scans, connection management, flash writes or blocking work in the audio ISR.
-4. Have the BLE IRQ side write incoming MIDI events to a bounded single-producer ring. Transfer a bounded number of events into Hawk-Chua's existing `midi_enqueue()` queue from the normal TIMER5 service path.
-5. Preserve BLE-MIDI timestamps for MIDI Clock / Start / Continue / Stop. Avoid treating timestamped clock events as ordinary untimed note messages.
-6. Add outgoing MIDI from Hawk-Chua's existing MIDI output path to a separate BLE TX ring. BLE sends are drained by the BLE stack, not by the audio renderer.
-7. Track notes held by the BLE peer. On disconnect, enqueue note-offs (or an equivalent source-specific release) so a lost link cannot leave notes sounding.
-8. Add a visible enable/connection setting only after the transport is stable. Default must remain OFF; radio initialization can affect audio timing.
-9. Keep the existing USB and TRS routes unchanged and test the no-BLE build for regression.
+2. Add the Optimist protocol stack separately from the WL82 radio driver. Do not enable the real radio driver until its analog initialization is validated on real FM1 hardware.
+3. Keep all register access in `firmware/hal/`, consistent with Hawk-Chua's house rules.
+4. Give BLE interrupt handlers a priority below the audio and TIMER5 interrupts. Confirm exact vector priorities and interrupt-controller behavior before enabling IRQ 45 / 29.
+5. Have BLE IRQ handlers write to bounded single-producer rings. Transfer a bounded number of events into the existing MIDI input queue from a safe TIMER5 service point.
+6. Preserve BLE-MIDI timestamps for MIDI Clock / Start / Continue / Stop. The existing untimed realtime path is insufficient for accurate BLE clock; add a separate timestamped clock hand-off rather than silently discarding timing data.
+7. Add outgoing MIDI from Hawk-Chua's existing MIDI output path to a separate BLE TX ring. BLE sends are drained by the BLE stack, not by the audio renderer.
+8. Track notes held by the BLE peer. On disconnect, enqueue note-offs or a source-specific release so a lost link cannot leave notes sounding.
+9. Do not write flash, perform scans, or run connection management in audio or radio interrupt context.
+10. Add a visible enable/connection setting only after the transport is stable. Default must remain OFF.
+11. Keep USB and TRS routes unchanged and test the no-BLE build for regression.
 
 ## Implementation gates
 
+- Validate the radio analog startup and calibration on real FM1 hardware before making BLE available in a user-facing build. Emulator results and a successful compile are not sufficient.
 - Verify the exact radio register/HAL definitions and interrupt-vector ownership in this Hawk-Chua checkout before importing the driver.
-- Verify RAM, code-size and stack usage with the actual Hawk-Chua linker map. FOMA's published cost is only an estimate.
-- Verify RF startup and calibration on real FM-1 hardware; a successful compile is not proof of radio operation.
+- Verify RAM, code-size and stack usage with the actual Hawk-Chua linker map. FOMA's published cost is only a reference estimate.
 - Test BLE connect/disconnect, repeated reconnect, MIDI notes, velocity, channels, CC, pitch bend, clock/transport, outbound MIDI, queue overflow and note release.
 - Run the existing host tests and firmware build with BLE both OFF and ON. Check audio underruns and timer lateness under BLE traffic.
+- Keep a known-good USB/TRS-only firmware package available for recovery.
 
 ## Current state
 
-This commit records the source comparison and integration boundary only. It does not claim that BLE works yet and does not change the default firmware build.
+This branch currently contains research and an integration plan only. No BLE radio code has been imported, no BLE option is enabled, and no BLE firmware has been built or tested. The next safe coding step is to port and compile the protocol stack against a stub radio backend first; real RF initialization remains gated on hardware validation.
