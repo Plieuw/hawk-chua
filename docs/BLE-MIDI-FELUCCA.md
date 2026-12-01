@@ -1,7 +1,7 @@
 # BLE MIDI for the standalone Felucca build
 
-Status: integration research / implementation plan. This branch is intentionally separate from `main`.
-No BLE code is enabled yet.
+Status: integration research / compile-only implementation plan. This branch is intentionally separate from `main`.
+The real WL82 radio path is not enabled; the protocol stack and adapter are currently compiled only with `FELUCCA_BLE_STUB=1`.
 
 ## Target
 
@@ -189,7 +189,17 @@ The implementation is deliberately split into stages. A compile-only success mus
 - [ ] Publish a beta with release notes, checksum, recovery instructions, and a matching known-good non-BLE fallback.
 - [ ] Keep the PR draft until code review, CI, and physical-device tests are complete.
 
-### Current verification status
-- The latest workflow run for commit `1634ad17bee14087f418b98a92486957b470184b` had the BLE protocol stack compile-only check and ordinary firmware build completed successfully; host tests were still running when inspected.
-- The adapter hardening changes in this plan are being committed now and require a fresh CI run.
-- No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. The branch is not a user-ready BLE firmware.
+### Current verification status (checked 2026-12-01)
+- Latest PR head checked: `5584b9502e51d8a3cd3b8b88416d4fc4c0e1af84`.
+- Its GitHub Actions run `46685091268` was still in progress at the time of this update. Do not mark the latest revision green until that run completes.
+- The preceding run `46684480555` completed the BLE stub compile check, ordinary firmware build, host tests and browser build successfully. The overall run was cancelled during a later VIBE FM build step; Pages/release jobs were cancelled as a consequence.
+- No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. This branch is not a user-ready BLE firmware.
+
+### TIMER5 and ring audit update (2026-12-01)
+- The suspected USB dependency was checked against `fm1_timer5_irq()`: `usb_due` is a TIMER5 cadence flag (`sub % 5 == 0`, 2 kHz), not a test of whether a USB device is connected or USB MIDI is enabled. The BLE adapter poll is therefore not gated on USB being connected.
+- The BLE adapter poll currently runs on that 2 kHz cadence after the USB/TRS service calls, when TIMER5 is not nested inside audio rendering. It drains at most eight RX events per call and limits disconnect release work to 32 note slots scanned / eight note-offs queued. If audio is active, TIMER5 defers the service until a later eligible tick.
+- `RING_PUBLISH()` in `core.h` is a compiler memory barrier (`asm volatile("" ::: "memory")`) before publishing ring indices. This confirms compiler reordering is fenced at the publish point; it does not by itself prove every producer/consumer pairing, counter wrap assumption, or interrupt nesting scenario. Keep target-level SPSC/wrap tests open.
+- The Optimist `ble.h` declarations and FOMA `platform/bt.c` expose the same adapter callback names and signatures. The app callbacks match those declarations. This is interface-level verification, not runtime verification of radio callbacks.
+- The imported BLE stack wrapper is only included under `FELUCCA_BLE_STUB`; the normal build remains outside that include path. The no-radio stub is used for compile validation only. Do not mistake the stack wrapper's real-driver fallback code for an integrated or tested WL82 backend.
+- Timestamp caveat remains: BLE packet timestamps are mapped and stored in `midi_in_ms`, but `keys.c` does not consume that timestamp for arpeggiator clock. Phase-accurate BLE clock is not implemented.
+- Next code-quality tasks: add host tests for BLE packet routing and timestamp wrap; inspect shared queue overflow/recovery with mixed USB/TRS/BLE sources; then implement a dedicated timestamp-aware clock handoff before any claim of sync support.
