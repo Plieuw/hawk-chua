@@ -287,3 +287,13 @@ The implementation is deliberately split into stages. A compile-only success mus
 - Proposed safe first policy: first valid external F8 acquires clock ownership; keep that owner until it has been silent for the existing 0.5-second timeout; then allow a new source to acquire ownership at a clean clock boundary. A disconnect from a non-owner must not disturb the owner. If the owner disappears, keep external sync selected and hold the ARP clock (no internal fallback) until another source acquires it or the user selects Internal. This policy still needs implementation and mixed-source tests.
 - Sample-rate note: the current BLE mapping uses nominal 44.1 kHz and 1 ms local timestamp resolution. Lateness metrics are meaningful within that same nominal sample domain, but do not imply hardware sample accuracy.
 
+
+
+### Verification after clock diagnostics (2026-12-01)
+
+- Added scheduler counters and a MIDI-F8-specific silence detector. Start, Continue and Stop do not refresh the clock-pulse timer.
+- Added host-test assertions for late-event maximum, queue occupancy and the external-clock silence threshold.
+- GitHub Actions currently returns no workflow runs for the latest branch head. The new tests and compile-only build are therefore **not yet verified by CI**.
+- PR #7 remains open, draft and unmerged. The work remains on `feature/ble-midi-felucca`; `main` is unchanged.
+- No physical FM1 radio, BLE connection or timing test has been performed. This remains experimental code and is not a flash-ready BLE release.
+
