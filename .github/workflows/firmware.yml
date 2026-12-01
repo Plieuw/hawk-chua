@@ -106,6 +106,13 @@ jobs:
           FELUCCA_BLE_HW_CHECK=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-hw-check" ./build.sh 2>&1 | tee ble-hw-check-build-log.txt
           grep -E "^  (ok|FAIL) " ble-hw-check-build-log.txt | sed 's/^/::notice title=BLE WL82 compile check::/' || true
 
+      - name: BLE runtime build (Off by default; Device and Host enabled by the UI)
+        shell: bash
+        run: |
+          set -o pipefail
+          FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-runtime" ./build.sh 2>&1 | tee ble-runtime-build-log.txt
+          grep -E "^  (ok|FAIL) " ble-runtime-build-log.txt | sed 's/^/::notice title=BLE runtime build check::/' || true
+
       - name: Build
         shell: bash
         run: |
