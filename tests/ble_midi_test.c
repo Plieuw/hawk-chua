@@ -61,7 +61,7 @@ int main(void)
 
     /* A real-time message may be interleaved without cancelling running status. */
     {
-        static const uint8_t p[] = {0x80, 0x81, 0x90, 60, 0x81, 0xF8, 0x81, 61, 110};
+        static const uint8_t p[] = {0x80, 0x81, 0x90, 60, 100, 0x81, 0xF8, 0x81, 61, 110};
         memset(&got, 0, sizeof got);
         ble_midi_dec_reset(&dec);
         (void)ble_midi_dec(&dec, p, sizeof p, capture, &got);
