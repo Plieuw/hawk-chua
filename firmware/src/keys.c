@@ -14,6 +14,13 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
+#include "midi_clock_owner.h"
+static midi_clock_owner_t midi_clock_owner;
+static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
+                                      ble_clock_due_t *out, uint32_t capacity);
+#endif
+
 #define KB_SILENT 0xFFu
 #define KEY_VEL 100u                             /* the keys have no velocity: a fixed one */
 
@@ -455,7 +462,60 @@ static void keys_block_(void)
     }
     keyboard_block();
     midi_in_block();
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
+    {
+        ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
+        uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
+                                               BLE_CLOCK_MAX_BLOCK_EVENTS);
+        if (sys.clk_int) {
+            /* Preserve legacy USB/TRS transport handling in Internal mode;
+               never split the internally timed ARP block. */
+            uint32_t i;
+            for (i = 0; i < count; i++) {
+                uint8_t accepted = (uint8_t)midi_clock_event_accept(
+                    &midi_clock_owner, events[i].source, events[i].status,
+                    events[i].sample, 22050u);
+                if (accepted)
+                    arp_midi_rt(events[i].status);
+            }
+            arp_block(CTL);
+        } else {
+            uint32_t pos = 0u, i;
+            uint8_t bar_now = 0u;
+            for (i = 0; i < count; i++) {
+                uint32_t at = events[i].offset;
+                if (at > pos) {
+                    arp_block(at - pos);
+                    bar_now |= arp.bar_now;
+                }
+                {
+                    uint8_t accepted = (uint8_t)midi_clock_event_accept(
+                        &midi_clock_owner, events[i].source, events[i].status,
+                        events[i].sample, 22050u);
+                    if (accepted) {
+                        if (!sys.clk_int && sys.autoplay &&
+                            (events[i].status == 0xFAu || events[i].status == 0xFBu))
+                            rt_auto = 1u;
+                        else if (!sys.clk_int && sys.autoplay && events[i].status == 0xFCu)
+                            rt_auto = 2u;
+                        arp_midi_rt(events[i].status);
+                    }
+                }
+                pos = at;
+            }
+            if (pos < CTL) {
+                arp_block(CTL - pos);
+                bar_now |= arp.bar_now;
+            }
+            /* arp_block resets this per call; preserve a bar boundary across
+               segmented calls so KARMA sees it once after the complete block. */
+            arp.bar_now = bar_now;
+        }
+    }
+#else
     arp_block(CTL);
+#endif
+    audio_sample_clock += CTL;
     karma_block(CTL);
     {   /* GATE FIT (synth.c): a quarter of the ARP's gate, of KARMA's step */
         uint32_t c = 0;

@@ -1778,6 +1778,7 @@ static int settings_save(void)     /* 0 = saved */
 enum { T_HEAD, T_C1, T_C2, T_C3, T_C4, T_STATUS, NTEXT };
 static char ui_shown[NTEXT][48];
 static uint8_t ui_force = 1;       /* redraw everything (after the splash, the update screen) */
+static uint8_t ble_sel;            /* selected nearby BLE-MIDI peripheral on the BLE page */
 static char ui_event[24];
 static uint32_t ui_event_ms, ui_hot_ms;
 static uint8_t ui_hot = 0xFF;      /* the cell whose knob turned last (its value in the accent colour, 1 s) */
@@ -3137,7 +3138,7 @@ static void ui_draw(void)
     uint32_t note = sys.last_note, reg = chua_regime(sys.chaos);
     style_frame();                               /* (the UI STYLE's moving colours) */
     {   /* the GLO pages (MIDI, MULTI, SOUND, UI STYLE) keep the plain ground; the others the style's, all over */
-        uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u;
+        uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u || sys.page == 21u;
         if (off != cv_style_off) {
             cv_style_off = off;
             ui_force = 1;
@@ -3145,7 +3146,7 @@ static void ui_draw(void)
     }
     if (ui_force)
         lcd_fill(0, 0, 240, 240, T_BG);
-    if (sys.page == 0u || sys.page == 14u || sys.page > 20u) {   /* HOME (and its BANK): the preset; elsewhere the page */
+    if (sys.page == 0u || sys.page == 14u || sys.page > 21u) {   /* HOME (and its BANK): the preset; elsewhere the page */
         str_cpy(a, sys.multi ? (part_edit ? "2 " : "1 ") : "", sizeof a);   /* (MULTI: the part the knobs edit) */
         ui_cat(a, sizeof a, preset_name(sys.preset));
         if (preset_edited())
@@ -3153,9 +3154,9 @@ static void ui_draw(void)
         if (part_mono[sys.multi ? part_edit : 0u])
             ui_cat(a, sizeof a, " MONO");
     } else {
-        static const char *const TITLE[21] = {"", "LPG", "RESONATORS", "REVERB", "", "PITCH MOD", "ARPEGGIATOR", "MIDI",
+        static const char *const TITLE[22] = {"", "LPG", "RESONATORS", "REVERB", "", "PITCH MOD", "ARPEGGIATOR", "MIDI",
                                               "LFO FREE EG", "SEQUENCER", "PANNING", "EDIT", "TAPE", "TAPE SPEED", "",
-                                              "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX"};
+                                              "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX", "BLE MIDI"};
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
     if (note < 128u && sys.voices) {
@@ -3347,6 +3348,25 @@ static void ui_draw(void)
         ui_cell(T_C3, "3 B CH", sys.ch_b ? v : "OMNI");
         fmt_int(v, (int32_t)(sys.midi_tx & 15u) + 1);
         ui_cell(T_C4, "4 OUT CH", v);
+        } else if (sys.page == 21u) {
+        static const char *const MODE[3] = {"OFF", "DEVICE", "HOST"};
+        static const char *const STATE[7] = {"OFF", "ADVERTISING", "SCANNING", "CONNECTING",
+                                             "CONNECTED", "MIDI READY", "ERROR"};
+        char dev[24];
+        uint8_t count = ble_app_scan_count(), mode = ble_app_mode(), st = ble_app_status();
+        int rssi = 0;
+        if (mode > BLE_APP_HOST) mode = BLE_APP_OFF;
+        if (st > BLE_APP_ST_ERROR) st = BLE_APP_ST_ERROR;
+        ui_cell(T_C1, "1 BLE MODE", MODE[mode]);
+        ui_cell(T_C2, "2 SCAN", st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
+        if (count) {
+            if (ble_sel >= count) ble_sel = 0u;
+            if (ble_app_scan_device(ble_sel, dev, &rssi) != 0)
+                str_cpy(dev, "UNKNOWN", sizeof dev);
+        } else
+            str_cpy(dev, "NO DEVICE", sizeof dev);
+        ui_cell(T_C3, "3 DEVICE", dev);
+        ui_cell(T_C4, "4 LINK", STATE[st]);
     } else if (sys.page == 6u) {
         uint32_t bpm = arp_bpm_now();
         if (arp_ext()) {                         /* (CLOCK EXTERNAL: the knob does nothing; the tempo coming in) */
@@ -4433,7 +4453,7 @@ static void ui_input(void)
             ui_force = 1;
             break;
         case B_GLO:                                     /* the MIDI page, the SOUND page, UI STYLE, back */
-            sys.page = sys.page == 7u ? 16u : sys.page == 16u ? 19u : sys.page == 19u ? 0u : 7u;   /* (MULTI: on BANK) */
+            sys.page = sys.page == 7u ? 16u : sys.page == 16u ? 19u : sys.page == 19u ? 21u : sys.page == 21u ? 0u : 7u;   /* (MULTI: on BANK) */
             ui_force = 1;
             break;
         default:
@@ -4602,6 +4622,41 @@ static void ui_input(void)
         }
         if ((s = ui_enc(EN_K4)) != 0) {
             part_b_load((part_preset(1) & ~127u) + (uint32_t)(((int32_t)(part_preset(1) & 127u) + 128 * 8 + s) % 128));
+            ui_hot = 3; ui_hot_ms = fm1_ms;
+        }
+    } else if (sys.page == 21u) {               /* BLE MIDI: radio mode, scan, select and link */
+        if ((s = ui_enc(EN_K1)) != 0) {
+            int32_t mode = clamp((int32_t)ble_app_mode() + s, BLE_APP_OFF, BLE_APP_HOST);
+            int r = ble_app_set_mode((uint8_t)mode);
+            ui_say(r ? "BLE MODE UNAVAILABLE" : mode == BLE_APP_OFF ? "BLE OFF" :
+                   mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
+            ui_hot = 0; ui_hot_ms = fm1_ms; ui_force = 1;
+        }
+        if ((s = ui_enc(EN_K2)) != 0) {
+            int r = ble_app_scan_start();
+            ui_say(r == 0 ? "BLE SCANNING" : r == -2 ? "BLE: WAIT" :
+                   r == -3 ? "BLE: DISCONNECT FIRST" : "BLE: SELECT HOST");
+            ui_hot = 1; ui_hot_ms = fm1_ms;
+        }
+        if ((s = ui_enc(EN_K3)) != 0) {
+            uint8_t count = ble_app_scan_count();
+            if (count) {
+                ble_sel = (uint8_t)(((int32_t)ble_sel + s + 6 * count) % count);
+                ui_say("BLE DEVICE SELECTED");
+            } else
+                ui_say("BLE: SCAN FIRST");
+            ui_hot = 2; ui_hot_ms = fm1_ms;
+        }
+        if ((s = ui_enc(EN_K4)) != 0) {
+            uint8_t st = ble_app_status();
+            if (st == BLE_APP_ST_CONNECTED || st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTING) {
+                ble_app_disconnect();
+                ui_say("BLE DISCONNECT");
+            } else {
+                int r = ble_app_connect(ble_sel);
+                ui_say(r == 0 ? "BLE CONNECTING" : r == -2 ? "BLE: WAIT" :
+                       r == -3 ? "BLE: ALREADY CONNECTED" : "BLE: NO DEVICE");
+            }
             ui_hot = 3; ui_hot_ms = fm1_ms;
         }
     } else if (sys.page == 7u) {                /* MIDI: an input changed: what it held let go (no note hangs) */

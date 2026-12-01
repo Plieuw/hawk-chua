@@ -7,6 +7,22 @@
 /* ------------------------------------------------------------ audio --- */
 #define FS 44100                 /* nominal sample rate (the I2S clock runs at ~44,117.6 Hz) */
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms; one audio interrupt renders one half */
+/* BLE-MIDI lifecycle exposed to the GLO/BLE page. Mode is deliberately not persisted:
+   * every boot starts Off until the user explicitly enables the radio. */
+enum { BLE_APP_OFF = 0, BLE_APP_DEVICE = 1, BLE_APP_HOST = 2 };
+enum { BLE_APP_ST_OFF = 0, BLE_APP_ST_ADVERTISING, BLE_APP_ST_SCANNING,
+       BLE_APP_ST_CONNECTING, BLE_APP_ST_CONNECTED, BLE_APP_ST_READY, BLE_APP_ST_ERROR };
+void ble_app_init(void);
+int ble_app_set_mode(uint8_t mode);
+uint8_t ble_app_mode(void);
+uint8_t ble_app_status(void);
+int ble_app_scan_start(void);
+uint8_t ble_app_scan_count(void);
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi);
+int ble_app_connect(uint8_t index);
+void ble_app_disconnect(void);
+void ble_app_task(void);
+
 #define CTL 32                   /* frames per block: keys and MIDI are handled once a block (~0.7 ms) */
 #define NVOICE 4                 /* synth voices (synth.c): 4, as the FX resonators / waveguides (one a note): the CPU */
 
@@ -19,6 +35,7 @@
 /* ----------------------------------------------------------- system --- */
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")   /* slot store before the index update */
 static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIMER5 ISR in main.c) */
+static volatile uint32_t audio_sample_clock; /* absolute CTL-block sample position, advanced by keys_block_ */
 
 /* boot-loop guard (main.c): two boots in a row that die in the first 30 s -> UBOOT */
 #define BOOTGUARD_MAGIC 0x42475244u
