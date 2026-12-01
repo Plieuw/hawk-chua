@@ -54,6 +54,10 @@ void fm1_timer5_irq(void)
     if (owed & 2u)
         uart_midi_poll();
 #endif
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
+    if (usb_due)
+        ble_app_poll();
+#endif
     owed = 0;
 }
 extern void isr_timer5(void);
@@ -197,6 +201,36 @@ static void uboot_combo(void)
 
 static uint32_t crash_seen __attribute__((section(".noinit")));   /* fm1_crash.count at the last boot */
 
+#if !FELUCCA_BLE_STUB && !FELUCCA_BLE_HW_CHECK && !FELUCCA_BLE_RUNTIME
+/* Ordinary builds expose the same UI API, but have no BLE stack or radio code. */
+void ble_app_init(void) {}
+int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
+uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
+uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
+int ble_app_scan_start(void) { return -1; }
+uint8_t ble_app_scan_count(void) { return 0u; }
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+{ (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
+int ble_app_connect(uint8_t index) { (void)index; return -1; }
+void ble_app_disconnect(void) {}
+void ble_app_task(void) {}
+#endif
+
+#if FELUCCA_BLE_RUNTIME
+/* FOMA's short RF-start pause: stop ALNK0, clear both halves, then resume DMA. */
+static void ble_app_audio_hold(int hold)
+{
+    uint32_t i;
+    if (hold) {
+        fm1_audio_stop();
+    } else {
+        for (i = 0; i < 2u * HALF_WORDS; i++)
+            abuf[i] = 0;
+        fm1_audio_resume();
+    }
+}
+#endif
+
 static void fm1_main(void)
 {
     uint32_t ms, boot_clean;
@@ -223,6 +257,7 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     keys_init();
+    ble_app_init();                         /* reset per-source MIDI clock queues before audio/IRQs */
     tape_init();
     master_boot();
     kb_boot_hold = 1;                               /* no notes from the keys under the splash */
@@ -279,6 +314,7 @@ static void fm1_main(void)
                 sys.batt_raw = sys.batt_raw ? sys.batt_raw + (b - sys.batt_raw) / 32 : b;
         }
         master_poll();
+        ble_app_task();                  /* BLE scanning / reconnect policy: main context, not TIMER5 */
         uboot_combo();
 #if FELUCCA_CPU2
         if (*(volatile uint8_t *)&fm1_c1_gave_up && !c1_told) {   /* (the audio ISR's) */

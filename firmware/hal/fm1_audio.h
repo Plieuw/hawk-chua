@@ -88,3 +88,4 @@ FM1_INLINE uint32_t fm1_audio_free_half(void) { return ((FM1_ALNK_CON0 >> 15) & 
 FM1_INLINE void fm1_audio_ack_half(void) { FM1_ALNK_CON2 |= 0x08u; }
 FM1_INLINE void fm1_audio_fence(void) { __asm__ volatile("csync" ::: "memory"); }   /* the half written before the DMA reads it */
 FM1_INLINE void fm1_audio_stop(void) { FM1_ALNK_CON0 &= ~0x800u; }
+FM1_INLINE void fm1_audio_resume(void) { FM1_ALNK_CON0 |= 0x800u; }
