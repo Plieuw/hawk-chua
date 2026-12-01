@@ -13,6 +13,10 @@
 
 #include <stdint.h>
 
+#ifndef RING_PUBLISH
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#endif
+
 #define BLE_CLOCK_Q 32u
 #define BLE_CLOCK_MAX_BLOCK_EVENTS 8u
 
