@@ -23,10 +23,10 @@ int main(void)
 
     /* 32-bit millisecond wrap is represented in the modular sample domain. */
     bad += (uint32_t)check("enqueue event before sample-counter wrap",
-        ble_clock_push(&c, 0xF8u, 97391u, 44100u));
-    n = ble_clock_collect(&c, ble_clock_ms_to_sample(97391u, 44100u), 32u, due, 8u);
-    bad += (uint32_t)check("event at block start has offset zero",
-        n == 1u && due[0].status == 0xF8u && due[0].offset == 0u && !due[0].late);
+        ble_clock_push(&c, 0xF8u, 97391549u, 44100u));
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(97391548u, 44100u), 64u, due, 8u);
+    bad += (uint32_t)check("sample-counter wrap keeps event at the correct offset",
+        n == 1u && due[0].status == 0xF8u && due[0].offset == 44u && !due[0].late);
 
     ble_clock_init(&c);
     bad += (uint32_t)check("queue accepts Start, Clock and Stop",
