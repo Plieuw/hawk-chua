@@ -9,6 +9,11 @@
  */
 #include "ble/ble.h"
 #include "ble_clock.h"
+#if FELUCCA_BLE_RUNTIME
+#include "ble/ble_scan.h"
+static void ble_app_audio_hold(int hold); /* implemented after audio.c in main.c */
+static void ble_app_service(void);
+#endif
 
 #define BAQ 32u                    /* 32 MIDI events each way: bounded burst room within the FM-1 RAM budget */
 #define BA_RX_PER_POLL 8u
@@ -28,6 +33,19 @@ static volatile uint8_t ba_live;
 static uint8_t ba_held[16][16] BLE_POOL;
 static volatile uint32_t ba_rx_drop, ba_tx_drop;
 static ble_clock_t ba_clock BLE_POOL;
+
+#if FELUCCA_BLE_RUNTIME
+/* The radio stays initialized after first use, but every boot starts Off.
+   These are the Felucca/FOMA fallback trims; the full vendor RF calibration
+   routine is deliberately not run (its startup path is not hardware-safe). */
+static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
+static uint8_t ba_addr[6];
+static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
+static uint32_t ba_adv_at, ba_scan_end, ba_aged;
+#if BLE_CENTRAL
+static struct ble_scan_tab ba_scan BLE_POOL;
+#endif
+#endif
 
 static uint32_t ble_app_when(uint16_t ts)
 {
@@ -141,6 +159,9 @@ static uint32_t ble_app_clock_sample(uint32_t when_ms)
    over multiple polls so one lost BLE link cannot monopolize an interrupt. */
 static void ble_app_poll(void)
 {
+#if FELUCCA_BLE_RUNTIME
+    ble_app_service();
+#endif
     static uint8_t was_live, release_pending;
     static uint16_t release_cursor;
     uint8_t live = ba_live;
@@ -196,3 +217,268 @@ static void ble_app_poll(void)
             release_pending = 0u;
     }
 }
+
+
+#if FELUCCA_BLE_RUNTIME
+static void ble_app_make_addr(void)
+{
+    /* A per-boot static-random address. The FM-1 HAL exposes no portable
+       unique-ID API; the address is regenerated only when radio starts. */
+    uint32_t a = fm1_ticks() ^ (fm1_ms * 2654435761u);
+    uint32_t b = (fm1_ticks() + 0x9E3779B9u) * 2246822519u;
+    uint32_t i;
+    for (i = 0; i < 5u; i++) {
+        a = (a ^ (b >> 13)) * 16777619u;
+        b = (b ^ (a >> 11)) * 2246822519u;
+        ba_addr[i] = (uint8_t)(a ^ (b >> 16));
+    }
+    ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
+}
+
+static void ble_app_radio_start(void)
+{
+    uint32_t icfg;
+    ble_app_make_addr();
+
+    /* Attach the two WL82 vectors only on first explicit enable. FOMA found
+       attaching them during boot could crash the FM-1. */
+    icfg = fm1_icfg();
+    fm1_irq_off();
+    fm1_guard_unlock_top();
+    ble_hw_wl82_attach();
+    fm1_guard_lock_top();
+    fm1_icfg_set(icfg);
+    if (icfg & 0x100u)
+        fm1_irq_on();
+
+    ble_init(ba_addr, 1u);
+    fm1_rf_cal_on = 2u;              /* captured 187 fields; do not run the unstable full calibration */
+    fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
+    ble_app_audio_hold(1);
+    ble_hw_wl82_start(&ba_trims);
+    ble_app_audio_hold(0);
+    fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
+    ble_clock_init(&ba_clock);
+    ba_up = 1u;
+}
+
+static int ble_app_set_role(uint8_t mode)
+{
+    if (!ba_up)
+        ble_app_radio_start();
+    if (!ba_up)
+        return -1;
+
+    fm1_ble_irqs_hold(1);
+#if BLE_CENTRAL
+    /* Switching roles tears down the old link and scan before advertising again. */
+    ble_central_cancel();
+    ble_ll_scan(0);
+#endif
+    if (ble_connected())
+        ble_ll_disconnect(BLE_ERR_REMOTE_USER);
+    ble_enable(1);
+    fm1_ble_irqs_hold(0);
+
+    ba_mode = mode;
+    ba_on = 1u;
+    ba_adv_at = fm1_ms;
+    ba_scan_end = 0u;
+    ba_scan_pending = (uint8_t)(mode == BLE_APP_HOST);
+    return 0;
+}
+
+int ble_app_set_mode(uint8_t mode)
+{
+    if (mode > BLE_APP_HOST)
+        return -1;
+    if (mode == BLE_APP_OFF) {
+        if (ba_up) {
+            fm1_ble_irqs_hold(1);
+#if BLE_CENTRAL
+            ble_central_cancel();
+            ble_ll_scan(0);
+#endif
+            if (ble_connected())
+                ble_ll_disconnect(BLE_ERR_REMOTE_USER);
+            ble_enable(0);
+            fm1_ble_irqs_hold(0);
+        }
+        ba_mode = BLE_APP_OFF;
+        ba_on = 0u;
+        ba_scan_pending = 0u;
+        ba_scan_end = 0u;
+        return 0;
+    }
+#if !BLE_CENTRAL
+    if (mode == BLE_APP_HOST)
+        return -1;
+#endif
+    if (mode == ba_mode && ba_on)
+        return 0;
+    return ble_app_set_role(mode);
+}
+
+uint8_t ble_app_mode(void) { return ba_mode; }
+
+uint8_t ble_app_status(void)
+{
+    if (!ba_on || ba_mode == BLE_APP_OFF)
+        return BLE_APP_ST_OFF;
+    if (ba_live)
+        return BLE_APP_ST_READY;
+    if (ble_connected())
+        return BLE_APP_ST_CONNECTED;
+#if BLE_CENTRAL
+    if (ble_central_state() == BLE_CS_CONNECTING || ble_central_state() == BLE_CS_SETUP)
+        return BLE_APP_ST_CONNECTING;
+    if (ba_scan_end && ble_ll_scanning())
+        return BLE_APP_ST_SCANNING;
+    if (ble_central_fail() != 0u)
+        return BLE_APP_ST_ERROR;
+#endif
+    return BLE_APP_ST_ADVERTISING;
+}
+
+int ble_app_scan_start(void)
+{
+#if BLE_CENTRAL
+    if (!ba_up || !ba_on || ba_mode != BLE_APP_HOST)
+        return -1;
+    if (fm1_ms - ba_adv_at < 250u)
+        return -2;
+    if (ble_connected())
+        return -3;
+    ble_scan_clear(&ba_scan);
+    ba_scan_end = (fm1_ms + 15000u) | 1u;
+    fm1_ble_irqs_hold(1);
+    ble_ll_scan(1);
+    fm1_ble_irqs_hold(0);
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+uint8_t ble_app_scan_count(void)
+{
+#if BLE_CENTRAL
+    uint8_t idx[BLE_SCAN_N];
+    return (uint8_t)(ba_up ? ble_scan_list(&ba_scan, idx) : 0u);
+#else
+    return 0u;
+#endif
+}
+
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+{
+#if BLE_CENTRAL
+    uint8_t idx[BLE_SCAN_N];
+    uint32_t n = ba_up ? ble_scan_list(&ba_scan, idx) : 0u, k;
+    const struct ble_found *e;
+    if (index >= n)
+        return -1;
+    e = &ba_scan.e[idx[index]];
+    if (name) {
+        for (k = 0; k < 23u && e->name[k]; k++)
+            name[k] = e->name[k];
+        name[k] = 0;
+    }
+    if (rssi)
+        *rssi = -100 + 20 * (int)ble_scan_bars(&ba_scan, idx[index]);
+    return 0;
+#else
+    (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0;
+    return -1;
+#endif
+}
+
+int ble_app_connect(uint8_t index)
+{
+#if BLE_CENTRAL
+    uint8_t idx[BLE_SCAN_N];
+    uint32_t n = ba_up && ba_on ? ble_scan_list(&ba_scan, idx) : 0u;
+    struct ble_peer peer;
+    int ok;
+    if (ba_mode != BLE_APP_HOST || index >= n)
+        return -1;
+    if (fm1_ms - ba_adv_at < 250u)
+        return -2;
+    if (ble_connected())
+        return -3;
+    ble_zero((uint8_t *)&peer, sizeof peer);
+    ble_cpy(peer.addr, ba_scan.e[idx[index]].addr, 6u);
+    peer.addr_rand = ba_scan.e[idx[index]].addr_rand;
+    ba_scan_end = 0u;
+    fm1_ble_irqs_hold(1);
+    ok = ble_central_connect(&peer);
+    ble_ll_scan(0);
+    fm1_ble_irqs_hold(0);
+    ba_adv_at = fm1_ms;
+    return ok ? 0 : -2;
+#else
+    (void)index;
+    return -1;
+#endif
+}
+
+void ble_app_disconnect(void)
+{
+    if (!ba_up)
+        return;
+    fm1_ble_irqs_hold(1);
+#if BLE_CENTRAL
+    ble_central_cancel();
+    ble_ll_scan(0);
+#endif
+    if (ble_connected())
+        ble_ll_disconnect(BLE_ERR_REMOTE_USER);
+    fm1_ble_irqs_hold(0);
+    ba_scan_end = 0u;
+    ba_adv_at = fm1_ms;
+    ba_scan_pending = (uint8_t)(ba_mode == BLE_APP_HOST);
+}
+
+static void ble_app_service(void)
+{
+#if BLE_CENTRAL
+    uint8_t pdu[40];
+    uint16_t rssi;
+    uint8_t n;
+    if (!ba_up)
+        return;
+    while ((n = ble_ll_scan_take(pdu, &rssi)) != 0u)
+        ble_scan_add(&ba_scan, pdu, n, rssi, fm1_ms);
+    if (fm1_ms - ba_aged > 1000u) {
+        ba_aged = fm1_ms;
+        ble_scan_age(&ba_scan, fm1_ms);
+    }
+    if (ba_scan_pending && ba_mode == BLE_APP_HOST && ba_on) {
+        if (ble_connected())
+            ba_scan_pending = 0u;
+        else if (fm1_ms - ba_adv_at >= 250u) {
+            ba_scan_pending = 0u;
+            (void)ble_app_scan_start();
+        }
+    }
+    if (ba_scan_end && (int32_t)(fm1_ms - ba_scan_end) >= 0) {
+        ba_scan_end = 0u;
+        fm1_ble_irqs_hold(1);
+        ble_ll_scan(0);
+        fm1_ble_irqs_hold(0);
+        ba_adv_at = fm1_ms;
+    }
+#endif
+}
+#else
+/* Stub and compile-check builds expose the UI API without ever starting the radio. */
+int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
+uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
+uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
+int ble_app_scan_start(void) { return -1; }
+uint8_t ble_app_scan_count(void) { return 0u; }
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+{ (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
+int ble_app_connect(uint8_t index) { (void)index; return -1; }
+void ble_app_disconnect(void) {}
+#endif
