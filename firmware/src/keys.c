@@ -14,6 +14,11 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
+#if FELUCCA_BLE_STUB
+static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
+                                      ble_clock_due_t *out, uint32_t capacity);
+#endif
+
 #define KB_SILENT 0xFFu
 #define KEY_VEL 100u                             /* the keys have no velocity: a fixed one */
 
@@ -455,7 +460,31 @@ static void keys_block_(void)
     }
     keyboard_block();
     midi_in_block();
+#if FELUCCA_BLE_STUB
+    {
+        ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
+        uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
+                                               BLE_CLOCK_MAX_BLOCK_EVENTS);
+        uint32_t pos = 0u, i;
+        for (i = 0; i < count; i++) {
+            uint32_t at = events[i].offset;
+            if (at > pos)
+                arp_block(at - pos);
+            if (!sys.clk_int && sys.autoplay &&
+                (events[i].status == 0xFAu || events[i].status == 0xFBu))
+                rt_auto = 1u;
+            else if (!sys.clk_int && sys.autoplay && events[i].status == 0xFCu)
+                rt_auto = 2u;
+            arp_midi_rt(events[i].status);
+            pos = at;
+        }
+        if (pos < CTL)
+            arp_block(CTL - pos);
+    }
+#else
     arp_block(CTL);
+#endif
+    audio_sample_clock += CTL;
     karma_block(CTL);
     {   /* GATE FIT (synth.c): a quarter of the ARP's gate, of KARMA's step */
         uint32_t c = 0;
