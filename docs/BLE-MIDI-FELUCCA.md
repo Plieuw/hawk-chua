@@ -312,3 +312,4 @@ The implementation is deliberately split into stages. A compile-only success mus
 - No automatic internal-clock fallback is introduced. If the owner times out and no other source appears, External Sync remains selected and the ARP waits for another external clock source or user intervention.
 
 - Follow-up review: timeout comparison uses signed modular sample age, so a delayed pulse with an earlier timestamp cannot appear as a huge unsigned elapsed interval and steal the clock. Added a regression test for that case.
+- Local verification: compiled `tests/midi_clock_owner_test.c` with `cc -std=c99 -Wall -Wextra -Werror` against the new helper and ran all nine assertions successfully. This verifies the isolated ownership helper only; it is not a full repository build or CI result.
