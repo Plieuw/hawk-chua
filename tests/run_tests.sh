@@ -99,6 +99,8 @@ run "TRS MIDI parser" "$OUT/midi_uart_test"
 
 $CC -Ifirmware/src -o "$OUT/ble_midi_test" tests/ble_midi_test.c
 run "BLE-MIDI codec: timestamp wrap, running status, realtime, malformed input" "$OUT/ble_midi_test"
+$CC -Ifirmware/src -o "$OUT/ble_clock_test" tests/ble_clock_test.c
+run "BLE realtime clock scheduler: ordering, block offsets, late events, bounded queue" "$OUT/ble_clock_test"
 $CC -Ifirmware/src -o "$OUT/uart_dma_test" tests/uart_dma_test.c -lm
 run "TRS UART: pending events, stale counts, exact packets and continuous traffic" "$OUT/uart_dma_test"
 
