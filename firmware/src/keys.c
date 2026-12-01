@@ -465,21 +465,26 @@ static void keys_block_(void)
         ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
         uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
                                                BLE_CLOCK_MAX_BLOCK_EVENTS);
-        uint32_t pos = 0u, i;
-        for (i = 0; i < count; i++) {
-            uint32_t at = events[i].offset;
-            if (at > pos)
-                arp_block(at - pos);
-            if (!sys.clk_int && sys.autoplay &&
-                (events[i].status == 0xFAu || events[i].status == 0xFBu))
-                rt_auto = 1u;
-            else if (!sys.clk_int && sys.autoplay && events[i].status == 0xFCu)
-                rt_auto = 2u;
-            arp_midi_rt(events[i].status);
-            pos = at;
+        if (sys.clk_int) {
+            /* Drain stale external events without splitting the internal clock. */
+            arp_block(CTL);
+        } else {
+            uint32_t pos = 0u, i;
+            for (i = 0; i < count; i++) {
+                uint32_t at = events[i].offset;
+                if (at > pos)
+                    arp_block(at - pos);
+                if (sys.autoplay &&
+                    (events[i].status == 0xFAu || events[i].status == 0xFBu))
+                    rt_auto = 1u;
+                else if (sys.autoplay && events[i].status == 0xFCu)
+                    rt_auto = 2u;
+                arp_midi_rt(events[i].status);
+                pos = at;
+            }
+            if (pos < CTL)
+                arp_block(CTL - pos);
         }
-        if (pos < CTL)
-            arp_block(CTL - pos);
     }
 #else
     arp_block(CTL);
