@@ -49,7 +49,6 @@ static struct ble_scan_tab ba_scan BLE_POOL;
 
 void ble_app_init(void)
 {
-    uint32_t i;
     ble_clock_init(&ba_clock);
     bai_w = bai_r = bao_w = bao_r = 0u;
     ba_live = 0u;
