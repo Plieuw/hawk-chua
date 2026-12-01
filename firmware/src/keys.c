@@ -464,9 +464,9 @@ static void keys_block_(void)
     midi_in_block();
 #if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
     {
-        ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS * 3u];
+        ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
         uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
-                                               BLE_CLOCK_MAX_BLOCK_EVENTS * 3u);
+                                               BLE_CLOCK_MAX_BLOCK_EVENTS);
         if (sys.clk_int) {
             /* Preserve legacy USB/TRS transport handling in Internal mode;
                never split the internally timed ARP block. */
