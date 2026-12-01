@@ -176,13 +176,10 @@ static uint32_t ble_app_clock_sample(uint32_t when_ms)
     return audio_sample_clock + (uint32_t)delta_samples;
 }
 
-/* Main-loop poll: bounded transfer to source 3. Disconnect note releases are spread
-   over multiple polls so one lost BLE link cannot monopolize an interrupt. */
+/* TIMER5 poll: bounded MIDI transfer to source 3. Disconnect note releases are spread
+   over multiple polls so one lost BLE link cannot monopolize this interrupt. */
 static void ble_app_poll(void)
 {
-#if FELUCCA_BLE_RUNTIME
-    ble_app_service();
-#endif
     static uint8_t was_live, release_pending;
     static uint16_t release_cursor;
     uint8_t live = ba_live;
@@ -484,8 +481,16 @@ static void ble_app_service(void)
         ba_scan_pending = 1u;
 #endif
 }
+
+/* Main-loop task: scanning, result-table maintenance and reconnect policy do
+   not run in TIMER5 or in the audio/radio interrupt handlers. */
+void ble_app_task(void)
+{
+    ble_app_service();
+}
 #else
 /* Stub and compile-check builds expose the UI API without ever starting the radio. */
+void ble_app_task(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
