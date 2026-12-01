@@ -15,15 +15,6 @@
 
 #ifndef RING_PUBLISH
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
-/* True after a source has gone quiet for timeout_samples. This is diagnostic
-   only: callers must decide whether to hold, stop, or change clock source. */
-static inline int ble_clock_lost(const ble_clock_t *c, uint32_t now_sample,
-                                 uint32_t timeout_samples)
-{
-    return !c->have_clock ||
-           (uint32_t)(now_sample - c->last_clock_sample) >= timeout_samples;
-}
-
 #endif
 
 #define BLE_CLOCK_Q 32u
@@ -151,6 +142,14 @@ static inline uint32_t ble_clock_collect(ble_clock_t *c, uint32_t block_start,
         c->r++;
     }
     return n;
+}
+
+/* Diagnostic only: this never changes clock mode or starts an internal clock. */
+static inline int ble_clock_lost(const ble_clock_t *c, uint32_t now_sample,
+                                 uint32_t timeout_samples)
+{
+    return !c->have_clock ||
+           (uint32_t)(now_sample - c->last_clock_sample) >= timeout_samples;
 }
 
 #endif
