@@ -66,7 +66,7 @@ int main(void)
         ble_midi_dec_reset(&dec);
         (void)ble_midi_dec(&dec, p, sizeof p, capture, &got);
         bad += (uint32_t)check("decoder: realtime interleaving preserves running status",
-            got.n == 3u && got.pkt[0] == (9u | 0x90u << 8 | 60u << 16) &&
+            got.n == 3u && got.pkt[0] == (9u | 0x90u << 8 | 60u << 16 | 100u << 24) &&
             got.pkt[1] == (15u | 0xF8u << 8) &&
             got.pkt[2] == (9u | 0x90u << 8 | 61u << 16 | 110u << 24));
     }
