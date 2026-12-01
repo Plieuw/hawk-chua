@@ -268,3 +268,9 @@ The implementation is deliberately split into stages. A compile-only success mus
 - The scheduler host test now also covers direct audio-sample-domain enqueue and an intra-block offset. The standard test runner includes the test.
 - No workflow run has yet been returned for the latest PR head, so neither the new host test nor the BLE-stub firmware compile is marked passed. No physical-device test has been performed.
 - The PR remains draft and unmerged. Continue with CI/build validation and review of audio/TIMER5 concurrency before any hardware activation.
+
+
+### Follow-up review of segmented ARP processing (2026-12-01)
+- Preserved `arp.bar_now` across the partial `arp_block()` calls used to place BLE realtime events. `arp_block()` clears this per-call flag; without preserving it, a later segment could erase a bar boundary before `karma_block()` reads it.
+- Added a consumer-side compiler publication barrier before reading slots from the BLE clock SPSC queue.
+- These are code-review fixes, not a substitute for target verification. The segmented ARP path still requires CI regression and comparison against USB/TRS clock behavior.
