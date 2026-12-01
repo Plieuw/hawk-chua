@@ -48,6 +48,13 @@ int main(void)
         due[1].offset == due[0].offset && c.reordered == 1u);
 
     ble_clock_init(&c);
+    bad += (uint32_t)check("sample-domain enqueue accepts an audio-anchored event",
+        ble_clock_push_sample(&c, 0xFAu, 1000u + 17u));
+    n = ble_clock_collect(&c, 1000u, 32u, due, 8u);
+    bad += (uint32_t)check("audio-anchored event retains its intra-block offset",
+        n == 1u && due[0].status == 0xFAu && due[0].offset == 17u && !due[0].late);
+
+    ble_clock_init(&c);
     ble_clock_push(&c, 0xF8u, 300u, 44100u);
     n = ble_clock_collect(&c, ble_clock_ms_to_sample(301u, 44100u), 32u, due, 8u);
     bad += (uint32_t)check("late event is delivered at offset zero and counted",
