@@ -22,6 +22,7 @@
 
 typedef struct {
     uint8_t status;
+    uint8_t source;
     uint8_t late;
     uint16_t reserved;
     uint32_t sample;
@@ -44,6 +45,7 @@ typedef struct {
 
 typedef struct {
     uint8_t status;
+    uint8_t source;
     uint8_t late;
     uint16_t offset;
 } ble_clock_due_t;
@@ -60,6 +62,7 @@ static inline void ble_clock_init(ble_clock_t *c)
     c->accepted = c->max_late_samples = c->high_water = 0u;
     for (i = 0; i < BLE_CLOCK_Q; ++i) {
         c->q[i].status = 0u;
+        c->q[i].source = 0u;
         c->q[i].late = 0u;
         c->q[i].reserved = 0u;
         c->q[i].sample = 0u;
@@ -75,7 +78,7 @@ static inline uint32_t ble_clock_ms_to_sample(uint32_t ms, uint32_t rate)
 
 /* Single producer. Out-of-order timestamps are clamped to the last accepted
    event, preserving FIFO order rather than reordering realtime messages. */
-static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t sample)
+static inline int ble_clock_push_sample_source(ble_clock_t *c, uint8_t source, uint8_t status, uint32_t sample)
 {
     uint32_t w = c->w;
     if (w - c->r >= BLE_CLOCK_Q) {
@@ -87,6 +90,7 @@ static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t
         c->reordered++;
     }
     c->q[w % BLE_CLOCK_Q].status = status;
+    c->q[w % BLE_CLOCK_Q].source = source;
     c->q[w % BLE_CLOCK_Q].sample = sample;
     c->q[w % BLE_CLOCK_Q].late = 0u;
     c->q[w % BLE_CLOCK_Q].reserved = 0u;
@@ -105,6 +109,11 @@ static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t
             c->high_water = depth;
     }
     return 1;
+}
+
+static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t sample)
+{
+    return ble_clock_push_sample_source(c, 0u, status, sample);
 }
 
 static inline int ble_clock_push(ble_clock_t *c, uint8_t status, uint32_t ms, uint32_t rate)
@@ -130,6 +139,7 @@ static inline uint32_t ble_clock_collect(ble_clock_t *c, uint32_t block_start,
         if (rel >= (int32_t)frames)
             break;
         out[n].status = e->status;
+        out[n].source = e->source;
         out[n].late = (uint8_t)(rel < 0);
         out[n].offset = (uint16_t)(rel < 0 ? 0 : rel);
         if (rel < 0) {
