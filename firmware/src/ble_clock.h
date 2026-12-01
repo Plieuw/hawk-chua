@@ -15,6 +15,14 @@
 
 #ifndef RING_PUBLISH
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+/* True after a source has gone quiet for timeout_samples. This is diagnostic
+   only: callers must decide whether to hold, stop, or change clock source. */
+static inline int ble_clock_lost(const ble_clock_t *c, uint32_t now_sample,
+                                 uint32_t timeout_samples)
+{
+    return !c->have_last || (uint32_t)(now_sample - c->last_sample) >= timeout_samples;
+}
+
 #endif
 
 #define BLE_CLOCK_Q 32u
@@ -35,6 +43,9 @@ typedef struct {
     uint32_t dropped;
     uint32_t late;
     uint32_t reordered;
+    uint32_t accepted;
+    uint32_t max_late_samples;
+    uint32_t high_water;
 } ble_clock_t;
 
 typedef struct {
@@ -50,6 +61,7 @@ static inline void ble_clock_init(ble_clock_t *c)
     c->last_sample = 0u;
     c->have_last = 0u;
     c->dropped = c->late = c->reordered = 0u;
+    c->accepted = c->max_late_samples = c->high_water = 0u;
     for (i = 0; i < BLE_CLOCK_Q; ++i) {
         c->q[i].status = 0u;
         c->q[i].late = 0u;
@@ -84,8 +96,14 @@ static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t
     c->q[w % BLE_CLOCK_Q].reserved = 0u;
     c->last_sample = sample;
     c->have_last = 1u;
+    c->accepted++;
     RING_PUBLISH();
     c->w = w + 1u;
+    {
+        uint32_t depth = (w + 1u) - c->r;
+        if (depth > c->high_water)
+            c->high_water = depth;
+    }
     return 1;
 }
 
@@ -114,8 +132,12 @@ static inline uint32_t ble_clock_collect(ble_clock_t *c, uint32_t block_start,
         out[n].status = e->status;
         out[n].late = (uint8_t)(rel < 0);
         out[n].offset = (uint16_t)(rel < 0 ? 0 : rel);
-        if (rel < 0)
+        if (rel < 0) {
+            uint32_t age = (uint32_t)(-(int64_t)rel);
             c->late++;
+            if (age > c->max_late_samples)
+                c->max_late_samples = age;
+        }
         n++;
         c->r++;
     }
