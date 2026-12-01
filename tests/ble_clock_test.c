@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host tests for timestamped realtime scheduling; no hardware required. */
+#include <stdint.h>
+#include <stdio.h>
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#include "../firmware/src/ble_clock.h"
+
+static int check(const char *name, int ok)
+{
+    printf("%-58s %s\n", name, ok ? "ok" : "FAIL");
+    return ok ? 0 : 1;
+}
+
+int main(void)
+{
+    ble_clock_t c;
+    ble_clock_due_t due[8];
+    uint32_t n, bad = 0u;
+
+    ble_clock_init(&c);
+    bad += (uint32_t)check("millisecond conversion uses sample-rate domain",
+        ble_clock_ms_to_sample(1000u, 44100u) == 44100u);
+
+    /* 32-bit millisecond wrap is represented in the modular sample domain. */
+    bad += (uint32_t)check("enqueue event before sample-counter wrap",
+        ble_clock_push(&c, 0xF8u, 97391u, 44100u));
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(97391u, 44100u), 32u, due, 8u);
+    bad += (uint32_t)check("event at block start has offset zero",
+        n == 1u && due[0].status == 0xF8u && due[0].offset == 0u && !due[0].late);
+
+    ble_clock_init(&c);
+    bad += (uint32_t)check("queue accepts Start, Clock and Stop",
+        ble_clock_push(&c, 0xFAu, 100u, 44100u) &&
+        ble_clock_push(&c, 0xF8u, 101u, 44100u) &&
+        ble_clock_push(&c, 0xFCu, 102u, 44100u));
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(100u, 44100u), 128u, due, 8u);
+    bad += (uint32_t)check("events retain FIFO order and sample offsets",
+        n == 3u && due[0].status == 0xFAu && due[0].offset == 0u &&
+        due[1].status == 0xF8u && due[1].offset == 44u &&
+        due[2].status == 0xFCu && due[2].offset == 88u);
+
+    ble_clock_init(&c);
+    ble_clock_push(&c, 0xF8u, 200u, 44100u);
+    ble_clock_push(&c, 0xFAu, 199u, 44100u); /* timestamp went backwards */
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(200u, 44100u), 64u, due, 8u);
+    bad += (uint32_t)check("out-of-order timestamp is clamped, not reordered",
+        n == 2u && due[0].status == 0xF8u && due[1].status == 0xFAu &&
+        due[1].offset == due[0].offset && c.reordered == 1u);
+
+    ble_clock_init(&c);
+    ble_clock_push(&c, 0xF8u, 300u, 44100u);
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(301u, 44100u), 32u, due, 8u);
+    bad += (uint32_t)check("late event is delivered at offset zero and counted",
+        n == 1u && due[0].late && due[0].offset == 0u && c.late == 1u);
+
+    ble_clock_init(&c);
+    ble_clock_push(&c, 0xF8u, 400u, 44100u);
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(400u, 44100u), 32u, due, 8u);
+    bad += (uint32_t)check("event exactly at block end stays queued",
+        n == 0u && c.r != c.w);
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(400u, 44100u) + 32u, 32u, due, 8u);
+    bad += (uint32_t)check("future event is delivered in its later block",
+        n == 1u && due[0].offset == 0u && !due[0].late);
+
+    ble_clock_init(&c);
+    for (uint32_t i = 0; i < BLE_CLOCK_Q; ++i)
+        ble_clock_push(&c, 0xF8u, i, 44100u);
+    bad += (uint32_t)check("bounded queue reports overflow without overwriting unread events",
+        !ble_clock_push(&c, 0xF8u, BLE_CLOCK_Q, 44100u) && c.dropped == 1u);
+
+    printf("%s\n", bad ? "BLE CLOCK TEST FAILED" : "BLE clock tests passed");
+    return (int)bad;
+}
