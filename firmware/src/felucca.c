@@ -77,6 +77,7 @@
 #include "midi_uart.c"
 #endif
 #if FELUCCA_BLE_STUB
+#define FELUCCA_BLE_DIAG 0       /* keep the compile-only build free of diagnostics/console glue */
 #include "ble/ble_stack.c"       /* protocol-stack compile test with a no-radio backend */
 #endif
 #include "panel.c"
