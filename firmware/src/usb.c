@@ -174,13 +174,13 @@ static volatile uint32_t fm1_ms;                    /* also declared by core.h; 
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
 static volatile uint8_t midi_in_overflow;               /* audio ISR discards a broken stream and releases notes */
 
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
 static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms);
 #endif
 
 static int midi_enqueue_at(uint32_t pkt, uint32_t source, uint32_t when_ms)
 {
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
     /* In the experiment build, external realtime messages share the
        timestamped queue with BLE. Channel MIDI remains on the normal ring. */
     {
@@ -210,13 +210,13 @@ static int midi_enqueue(uint32_t pkt, uint32_t source)
     return midi_enqueue_at(pkt, source, fm1_ms);
 }
 
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
 static void ble_app_midi_out(uint32_t pkt, uint32_t ms);
 #endif
 
 static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 {
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
     ble_app_midi_out(pkt, fm1_ms);
 #endif
     if (usb.config && mo_w - mo_r < MQ) {

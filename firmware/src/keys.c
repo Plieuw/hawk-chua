@@ -14,7 +14,7 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
 #include "midi_clock_owner.h"
 static midi_clock_owner_t midi_clock_owner;
 static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
@@ -462,7 +462,7 @@ static void keys_block_(void)
     }
     keyboard_block();
     midi_in_block();
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
     {
         ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
         uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,

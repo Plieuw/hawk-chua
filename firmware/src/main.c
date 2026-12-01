@@ -54,7 +54,7 @@ void fm1_timer5_irq(void)
     if (owed & 2u)
         uart_midi_poll();
 #endif
-#if FELUCCA_BLE_STUB
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK
     if (usb_due)
         ble_app_poll();
 #endif
