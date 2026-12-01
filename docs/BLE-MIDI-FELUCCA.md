@@ -1,7 +1,7 @@
 # BLE MIDI for the standalone Felucca build
 
-Status: integration research / compile-only implementation plan. This branch is intentionally separate from `main`.
-The real WL82 radio path is not enabled; the protocol stack and adapter are currently compiled only with `FELUCCA_BLE_STUB=1`.
+Status: experimental MIDI-clock integration plus compile-only BLE stack. This branch is intentionally separate from `main`.
+The real WL82 radio path is not enabled. The protocol stack and adapter are compiled only with `FELUCCA_BLE_STUB=1`; this is not a BLE-capable firmware build.
 
 ## Target
 
@@ -338,3 +338,34 @@ The implementation is deliberately split into stages. A compile-only success mus
 - Root cause was the test fixture, not the scheduler: it enqueued a timestamp at the block start while describing it as the block end. A millisecond timestamp also cannot represent an arbitrary 32-sample boundary at 44.1 kHz.
 - Corrected the fixture to enqueue at absolute sample 4032, then assert that it remains queued for block [4000,4032) and is delivered at offset zero in [4032,4064).
 - The corrected test is committed as `b6c72e3`. A new Actions result for that exact commit has not yet been observed; do not treat the suite as green until it completes.
+
+
+## Current authoritative status — 2026-12-01
+
+This section supersedes earlier historical status notes above where they describe the clock routing as still split or unintegrated.
+
+### What is now integrated and verified
+
+- In the experiment build, USB, TRS and BLE MIDI realtime messages (F8 / FA / FB / FC) enter the same bounded timestamped event scheduler. USB and TRS are intercepted at the existing `midi_enqueue_at()` boundary; BLE enters through `ble_app_poll()`. Channel-voice MIDI continues through the existing MIDI input ring.
+- `keys_block()` consumes scheduled events in audio context and splits ARP processing at each event's sample offset. The MIDI clock owner helper decides which source may affect the ARP transport.
+- `tests/basis_test.c` now compiles the real `keys_block()` path with the experiment macro enabled and a test-only clock-event provider. It verifies an F8 event at sample offset 17, the remaining samples after that event, and rejection of a competing BLE clock while USB owns the clock.
+- The previous CI run for commit `ce7526e2ebf629836a3dfd6a81bb9fb6a185dd77` completed successfully (run 46696674146): BLE stub compile, ordinary Felucca firmware build, host tests, browser build, installer site and firmware artifact generation all passed.
+
+### What is still missing for a flashable BLE release
+
+- The Hawk-Chua branch does not contain `ble_hw_wl82.c`, `ble_hw_wl82_central.c`, or the FM1 BLE radio HAL. The stub accepts calls but never advertises, scans, connects or transmits.
+- The ordinary firmware build still has BLE disabled. The successful CI firmware artifact is therefore a normal Hawk-Chua/Felucca build, not a BLE firmware image.
+- The FOMA reference's WL82 path is not a drop-in driver. It requires the radio HAL and RF initialization tables, BLE event/RX interrupt wrappers for IRQ 45 and 29, interrupt masking/priority setup, a controlled startup sequence, watchdog handling and an audio pause during RF startup.
+- The upstream radio HAL itself labels analog-side startup/calibration work as unverified or incomplete on hardware, including the omitted window-D read-back/calibration sequence and unknown RF-trim effects. A successful C build or emulator test cannot validate these analog RF steps.
+- Host mode additionally requires the central scanner/initiator driver and the corresponding stack configuration. It is not enabled by the current stub build.
+
+### Next implementation gates
+
+1. Port the WL82 backend and its complete HAL dependency set behind a separate, default-OFF build flag. Keep the stub build as an independent CI target.
+2. Add compile-only checks for the real backend and for the central/Host configuration. These checks must never execute hardware register access on a host.
+3. Add a user-controlled Off / Device / Host lifecycle. Radio startup must be deferred until explicit enable; scanning and connection management stay out of audio and radio ISR contexts.
+4. Check code/RAM usage, IRQ ownership and vector wrappers against Hawk-Chua's linker map and boot guards.
+5. Produce a separately named experimental package only after the hardware backend builds. Do not call it flash-ready until advertising, connect/disconnect, MIDI RX/TX, clock timing, audio coexistence and recovery have been tested on a physical FM1.
+6. Keep the branch and PR draft isolated; do not merge to `main` without explicit approval.
+
+The latest CI success proves the experiment's MIDI clock integration and the no-radio stack compile. It does not prove BLE radio operation. No flashable BLE release is available yet.
