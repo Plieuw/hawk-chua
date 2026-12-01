@@ -20,7 +20,8 @@
 static inline int ble_clock_lost(const ble_clock_t *c, uint32_t now_sample,
                                  uint32_t timeout_samples)
 {
-    return !c->have_last || (uint32_t)(now_sample - c->last_sample) >= timeout_samples;
+    return !c->have_clock ||
+           (uint32_t)(now_sample - c->last_clock_sample) >= timeout_samples;
 }
 
 #endif
@@ -39,7 +40,9 @@ typedef struct {
     ble_clock_event_t q[BLE_CLOCK_Q];
     volatile uint32_t w, r;
     uint32_t last_sample;
+    uint32_t last_clock_sample;
     uint8_t have_last;
+    uint8_t have_clock;
     uint32_t dropped;
     uint32_t late;
     uint32_t reordered;
@@ -59,7 +62,9 @@ static inline void ble_clock_init(ble_clock_t *c)
     uint32_t i;
     c->w = c->r = 0u;
     c->last_sample = 0u;
+    c->last_clock_sample = 0u;
     c->have_last = 0u;
+    c->have_clock = 0u;
     c->dropped = c->late = c->reordered = 0u;
     c->accepted = c->max_late_samples = c->high_water = 0u;
     for (i = 0; i < BLE_CLOCK_Q; ++i) {
@@ -96,6 +101,10 @@ static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t
     c->q[w % BLE_CLOCK_Q].reserved = 0u;
     c->last_sample = sample;
     c->have_last = 1u;
+    if (status == 0xF8u) {
+        c->last_clock_sample = sample;
+        c->have_clock = 1u;
+    }
     c->accepted++;
     RING_PUBLISH();
     c->w = w + 1u;
