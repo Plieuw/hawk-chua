@@ -112,6 +112,8 @@ jobs:
           set -o pipefail
           FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-runtime" ./build.sh 2>&1 | tee ble-runtime-build-log.txt
           grep -E "^  (ok|FAIL) " ble-runtime-build-log.txt | sed 's/^/::notice title=BLE runtime build check::/' || true
+          # Preserve the separate runtime image before the ordinary build below overwrites it.
+          cp build/hawk-chua.fwsc build/hawk-chua-ble-runtime.fwsc
 
       - name: Build
         shell: bash
@@ -184,6 +186,12 @@ jobs:
         with:
           name: hawk-chua-${{ steps.ver.outputs.label }}
           path: build/hawk-chua.fwsc
+
+      - name: Experimental BLE runtime firmware (radio Off by default; hardware validation required)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hawk-chua-ble-runtime-${{ steps.ver.outputs.label }}
+          path: build/hawk-chua-ble-runtime.fwsc
 
       - name: VIBE FM file
         uses: actions/upload-artifact@v4
