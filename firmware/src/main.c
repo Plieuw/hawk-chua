@@ -201,6 +201,19 @@ static void uboot_combo(void)
 
 static uint32_t crash_seen __attribute__((section(".noinit")));   /* fm1_crash.count at the last boot */
 
+#if !FELUCCA_BLE_STUB && !FELUCCA_BLE_HW_CHECK && !FELUCCA_BLE_RUNTIME
+/* Ordinary builds expose the same UI API, but have no BLE stack or radio code. */
+int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
+uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
+uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
+int ble_app_scan_start(void) { return -1; }
+uint8_t ble_app_scan_count(void) { return 0u; }
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+{ (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
+int ble_app_connect(uint8_t index) { (void)index; return -1; }
+void ble_app_disconnect(void) {}
+#endif
+
 #if FELUCCA_BLE_RUNTIME
 /* FOMA's short RF-start pause: stop ALNK0, clear both halves, then resume DMA. */
 static void ble_app_audio_hold(int hold)
