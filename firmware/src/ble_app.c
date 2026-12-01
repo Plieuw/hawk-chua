@@ -41,7 +41,6 @@ static ble_clock_t ba_clock BLE_POOL;
 static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
-static uint32_t ba_adv_at, ba_scan_end, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
 #endif
@@ -283,7 +282,6 @@ static int ble_app_set_role(uint8_t mode)
     ba_mode = mode;
     ba_on = 1u;
     ba_adv_at = fm1_ms;
-    ba_scan_end = 0u;
     ba_scan_pending = (uint8_t)(mode == BLE_APP_HOST);
     return 0;
 }
@@ -307,7 +305,6 @@ int ble_app_set_mode(uint8_t mode)
         ba_mode = BLE_APP_OFF;
         ba_on = 0u;
         ba_scan_pending = 0u;
-        ba_scan_end = 0u;
         return 0;
     }
 #if !BLE_CENTRAL
@@ -332,7 +329,6 @@ uint8_t ble_app_status(void)
 #if BLE_CENTRAL
     if (ble_central_state() == BLE_CS_CONNECTING || ble_central_state() == BLE_CS_SETUP)
         return BLE_APP_ST_CONNECTING;
-    if (ba_scan_end && ble_ll_scanning())
         return BLE_APP_ST_SCANNING;
     if (ble_central_fail() != 0u)
         return BLE_APP_ST_ERROR;
@@ -350,7 +346,6 @@ int ble_app_scan_start(void)
     if (ble_connected())
         return -3;
     ble_scan_clear(&ba_scan);
-    ba_scan_end = (fm1_ms + 15000u) | 1u;
     fm1_ble_irqs_hold(1);
     ble_ll_scan(1);
     fm1_ble_irqs_hold(0);
@@ -409,7 +404,6 @@ int ble_app_connect(uint8_t index)
     ble_zero((uint8_t *)&peer, sizeof peer);
     ble_cpy(peer.addr, ba_scan.e[idx[index]].addr, 6u);
     peer.addr_rand = ba_scan.e[idx[index]].addr_rand;
-    ba_scan_end = 0u;
     fm1_ble_irqs_hold(1);
     ok = ble_central_connect(&peer);
     ble_ll_scan(0);
@@ -434,7 +428,6 @@ void ble_app_disconnect(void)
     if (ble_connected() && ble_central_state() == BLE_CS_IDLE)
         ble_ll_disconnect(BLE_ERR_REMOTE_USER);
     fm1_ble_irqs_hold(0);
-    ba_scan_end = 0u;
     ba_adv_at = fm1_ms;
     ba_scan_pending = (uint8_t)(ba_mode == BLE_APP_HOST);
 }
@@ -461,13 +454,12 @@ static void ble_app_service(void)
             (void)ble_app_scan_start();
         }
     }
-    if (ba_scan_end && (int32_t)(fm1_ms - ba_scan_end) >= 0) {
-        ba_scan_end = 0u;
-        fm1_ble_irqs_hold(1);
-        ble_ll_scan(0);
-        fm1_ble_irqs_hold(0);
-        ba_adv_at = fm1_ms;
-    }
+    /* Host is a continuous Central role: keep scanning when idle and resume
+       after a failed attempt or disconnect, rather than advertising in between. */
+    if (ba_mode == BLE_APP_HOST && ba_on && !ba_scan_pending &&
+        !ble_connected() && !ble_ll_scanning() &&
+        ble_central_state() == BLE_CS_IDLE && fm1_ms - ba_adv_at >= 250u)
+        ba_scan_pending = 1u;
 #endif
 }
 #else
