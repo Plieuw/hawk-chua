@@ -92,6 +92,7 @@ static void test_clock_event(uint8_t status, uint8_t source, uint16_t offset)
     test_clock_due[0].source = source;
     test_clock_due[0].late = 0u;
     test_clock_due[0].offset = offset;
+    test_clock_due[0].sample = audio_sample_clock + offset;
     test_clock_due_count = 1u;
 }
 
