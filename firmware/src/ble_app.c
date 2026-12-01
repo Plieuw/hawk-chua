@@ -106,7 +106,20 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
     bao_w++;
 }
 
-/* Audio ISR: collect timestamped BLE realtime events for this exact block. */
+/* TIMER5 producer: route all transports' realtime messages into one
+   timestamped queue. Source arbitration happens only in the audio ISR. */
+static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms)
+{
+    uint32_t status = (pkt >> 8) & 255u;
+    if (status != 0xF8u && status != 0xFAu &&
+        status != 0xFBu && status != 0xFCu)
+        return 0;
+    return ble_clock_push_sample_source(&ba_clock, (uint8_t)source,
+                                        (uint8_t)status,
+                                        ble_app_clock_sample(when_ms));
+}
+
+/* Audio ISR: collect timestamped realtime events for this exact block. */
 static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
                                       ble_clock_due_t *out, uint32_t capacity)
 {
@@ -139,7 +152,7 @@ static void ble_app_poll(void)
         uint32_t st = (pkt >> 8) & 255u;
         bai_r++;
         if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)) {
-            if (!ble_clock_push_sample(&ba_clock, (uint8_t)st, ble_app_clock_sample(when_ms)))
+            if (!ble_app_clock_enqueue(pkt, 3u, when_ms))
                 ba_rx_drop++;
         } else if (cin >= 8u && cin <= 0xEu && (st >> 4) == cin) {
             uint32_t ch = st & 15u;
