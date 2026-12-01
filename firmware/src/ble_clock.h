@@ -67,9 +67,8 @@ static inline uint32_t ble_clock_ms_to_sample(uint32_t ms, uint32_t rate)
 
 /* Single producer. Out-of-order timestamps are clamped to the last accepted
    event, preserving FIFO order rather than reordering realtime messages. */
-static inline int ble_clock_push(ble_clock_t *c, uint8_t status, uint32_t ms, uint32_t rate)
+static inline int ble_clock_push_sample(ble_clock_t *c, uint8_t status, uint32_t sample)
 {
-    uint32_t sample = ble_clock_ms_to_sample(ms, rate);
     uint32_t w = c->w;
     if (w - c->r >= BLE_CLOCK_Q) {
         c->dropped++;
@@ -88,6 +87,11 @@ static inline int ble_clock_push(ble_clock_t *c, uint8_t status, uint32_t ms, ui
     RING_PUBLISH();
     c->w = w + 1u;
     return 1;
+}
+
+static inline int ble_clock_push(ble_clock_t *c, uint8_t status, uint32_t ms, uint32_t rate)
+{
+    return ble_clock_push_sample(c, status, ble_clock_ms_to_sample(ms, rate));
 }
 
 /* Single consumer at an audio-block boundary. block_start is the absolute
