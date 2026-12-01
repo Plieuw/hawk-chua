@@ -202,7 +202,7 @@ The implementation is deliberately split into stages. A compile-only success mus
 - The Optimist `ble.h` declarations and FOMA `platform/bt.c` expose the same adapter callback names and signatures. The app callbacks match those declarations. This is interface-level verification, not runtime verification of radio callbacks.
 - The imported BLE stack wrapper is only included under `FELUCCA_BLE_STUB`; the normal build remains outside that include path. The no-radio stub is used for compile validation only. Do not mistake the stack wrapper's real-driver fallback code for an integrated or tested WL82 backend.
 - Timestamp caveat remains: BLE packet timestamps are mapped and stored in `midi_in_ms`, but `keys.c` does not consume that timestamp for arpeggiator clock. Phase-accurate BLE clock is not implemented.
-- Next code-quality tasks: add host tests for BLE packet routing and timestamp wrap; inspect shared queue overflow/recovery with mixed USB/TRS/BLE sources; then implement a dedicated timestamp-aware clock handoff before any claim of sync support.
+- Next code-quality tasks: add host tests for BLE packet routing and timestamp wrap (codec tests are now added below); inspect shared queue overflow/recovery with mixed USB/TRS/BLE sources; then implement a dedicated timestamp-aware clock handoff before any claim of sync support.
 
 
 ### BLE-MIDI codec host tests added (2026-12-01)
@@ -216,3 +216,16 @@ The implementation is deliberately split into stages. A compile-only success mus
   - Invalid BLE packet header rejection and invalid USB-MIDI CIN rejection.
 - This is protocol-code coverage only. It does not exercise the application adapter's interrupt rings, real radio callbacks, RF initialization, or end-to-end clock phase.
 - CI for the new test has not yet completed; wait for the workflow run on the current branch head before calling this test verified.
+
+
+### Timestamp-aware arpeggiator clock design review (2026-12-01)
+- The current `keys.c` MIDI input loop reads the queued packet and source but not `midi_in_ms[]`. It calls `arp_midi_rt(status)` for F8/FA/FB/FC, so BLE's reconstructed millisecond timestamps currently do not affect the arpeggiator's phase.
+- `arp.c` accumulates `arp.tick_t` by audio-block sample count in `arp_block(n)`. `arp_midi_rt()` consumes the elapsed samples between clocks to estimate tempo and update the clock counter. A timestamp-aware change must preserve that sample-domain contract; simply passing a millisecond value into the existing function would be incorrect.
+- The FM1 nominal sample rate is 44.1 kHz, while the audio clock is documented as approximately 44,117.6 Hz. Any ms-to-sample mapping must use the measured/selected clock basis consistently and account for block-boundary delivery latency.
+- Proposed implementation sequence:
+  1. Add a separate timestamped realtime queue/API rather than changing the USB/TRS call semantics abruptly.
+  2. At the audio-block boundary, convert event age from the same monotonic timebase used by the adapter into a bounded sample offset; clamp late/future events and preserve FIFO order.
+  3. Split or account for `arp.tick_t` at the event's position within the block, then continue accumulating the remainder of the block. Keep START/CONTINUE/STOP behavior and source ownership explicit.
+  4. Add deterministic tests for jitter, out-of-order timestamps, 13-bit wrap, late events, clock timeout and internal-clock fallback.
+  5. Compare phase/tempo behavior against USB and TRS clock on hardware before advertising BLE clock sync as supported.
+- This remains a design step only. No `arp.c`/`keys.c` timing behavior was changed in this commit; phase-accurate BLE clock is still unsupported.
