@@ -61,7 +61,8 @@ int main(void)
         n == 8u && merged[0].offset == 0u && merged[0].source == 1u &&
         merged[1].offset == 1u && merged[1].source == 2u &&
         merged[2].offset == 2u && merged[2].source == 3u &&
-        merged[7].offset == 7u && merged[7].source == 2u);
+        merged[7].offset == 7u && merged[7].source == 2u &&
+        merged[0].sample == 5000u && merged[7].sample == 5007u);
     n = ble_clock_collect_merge(sources, 3u, 5000u, 32u, merged, 8u);
     bad += (uint32_t)check("multi-source merge retains the remaining four events without loss",
         n == 4u && merged[0].offset == 8u && merged[1].offset == 9u &&
@@ -81,7 +82,8 @@ int main(void)
         ble_clock_push_sample(&c, 0xFAu, 1000u + 17u));
     n = ble_clock_collect(&c, 1000u, 32u, due, 8u);
     bad += (uint32_t)check("audio-anchored event retains its intra-block offset",
-        n == 1u && due[0].status == 0xFAu && due[0].offset == 17u && !due[0].late);
+        n == 1u && due[0].status == 0xFAu && due[0].offset == 17u &&
+        due[0].sample == 1017u && !due[0].late);
 
     ble_clock_init(&c);
     ble_clock_push(&c, 0xF8u, 300u, 44100u);
