@@ -474,7 +474,7 @@ static void keys_block_(void)
             for (i = 0; i < count; i++) {
                 uint8_t accepted = (uint8_t)midi_clock_event_accept(
                     &midi_clock_owner, events[i].source, events[i].status,
-                    audio_sample_clock + events[i].offset, 22050u);
+                    events[i].sample, 22050u);
                 if (accepted)
                     arp_midi_rt(events[i].status);
             }
@@ -491,7 +491,7 @@ static void keys_block_(void)
                 {
                     uint8_t accepted = (uint8_t)midi_clock_event_accept(
                         &midi_clock_owner, events[i].source, events[i].status,
-                        audio_sample_clock + at, 22050u);
+                        events[i].sample, 22050u);
                     if (accepted) {
                         if (!sys.clk_int && sys.autoplay &&
                             (events[i].status == 0xFAu || events[i].status == 0xFBu))
