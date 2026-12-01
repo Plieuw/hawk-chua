@@ -71,12 +71,14 @@ int main(void)
         n == 1u && due[0].late && due[0].offset == 0u && c.late == 1u);
 
     ble_clock_init(&c);
-    ble_clock_push(&c, 0xF8u, 400u, 44100u);
-    n = ble_clock_collect(&c, ble_clock_ms_to_sample(400u, 44100u), 32u, due, 8u);
+    /* Use sample-domain enqueue: millisecond timestamps cannot represent an
+       arbitrary 32-sample block boundary at 44.1 kHz. */
+    ble_clock_push_sample(&c, 0xF8u, 4032u);
+    n = ble_clock_collect(&c, 4000u, 32u, due, 8u);
     bad += (uint32_t)check("event exactly at block end stays queued",
         n == 0u && c.r != c.w);
-    n = ble_clock_collect(&c, ble_clock_ms_to_sample(400u, 44100u) + 32u, 32u, due, 8u);
-    bad += (uint32_t)check("future event is delivered in its later block",
+    n = ble_clock_collect(&c, 4032u, 32u, due, 8u);
+    bad += (uint32_t)check("future event is delivered at next block start",
         n == 1u && due[0].offset == 0u && !due[0].late);
 
     ble_clock_init(&c);
