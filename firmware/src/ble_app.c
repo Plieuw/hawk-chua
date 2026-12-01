@@ -3,7 +3,8 @@
  *
  * The stack callbacks run from the BLE radio interrupt context. They only
  * copy fixed-size events into bounded single-producer/single-consumer rings.
- * TIMER5 moves a bounded batch into Felucca's shared MIDI input queue.
+ * TIMER5 routes channel events to Felucca's MIDI queue and realtime clock events
+ * to a separate bounded sample-timeline queue.
  * This adapter is compiled only for the no-radio CI stub at this stage.
  */
 #include "ble/ble.h"
