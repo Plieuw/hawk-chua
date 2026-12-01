@@ -398,3 +398,19 @@ The latest CI success proves the experiment's MIDI clock integration and the no-
 6. Keep this branch and PR draft isolated; do not merge to `main` without explicit approval.
 
 A separate runtime `.fwsc` artifact is being added to CI so it can be inspected without replacing the normal firmware package. Even after it is produced, it is an experimental hardware-test image, not a validated BLE release, until the physical FM1 gates above pass.
+
+## Host-role lifecycle correction — 2026-12-01
+
+The Host role now sets the Link Layer's Central scan intent **before** enabling the BLE controller. This matters because the stack's idle policy is: scan when Central scan intent is set; otherwise advertise when enabled. Previously the app enabled BLE first and waited 250 ms before requesting a scan, which could briefly expose the FM-1 as a Peripheral while the UI said Host.
+
+The role transition now:
+1. Holds BLE radio IRQs while changing role.
+2. Cancels an existing Central attempt/link and requests disconnect from an existing Peripheral link.
+3. Disables the Link Layer, stopping an active advertising or scan state.
+4. Sets scan intent to Host (true) or Device (false).
+5. Re-enables the Link Layer. Host enters scanning directly; Device enters advertising.
+6. Releases the IRQ hold.
+
+A failed or lost Central connection retains Host scan intent, so the Link Layer returns to scanning. The app task continues to drain advertising reports and age the bounded device list in main-loop context. An explicit user disconnect clears scan intent and uses the existing delayed rescan request.
+
+This is a code-path correction, not a radio validation result. The WL82 scan/start timing, actual peripheral discovery, CONNECT_IND, GATT discovery/subscription, and MIDI transfer still require the physical FM1 test. The build workflow for the resulting commit is the gate for compilation and regression tests.
