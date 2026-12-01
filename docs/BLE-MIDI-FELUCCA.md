@@ -190,8 +190,8 @@ The implementation is deliberately split into stages. A compile-only success mus
 - [ ] Keep the PR draft until code review, CI, and physical-device tests are complete.
 
 ### Current verification status (checked 2026-12-01)
-- Latest PR head checked: `755b4e13414e7922ae73ecd77669e645e485aa98`.
-- GitHub Actions run `46686175446` was in progress at the time of this update. Do not mark the latest revision green until that run completes.
+- Latest PR head checked: `c61f70b19280b258819d34a4330e0be7cab059d0`.
+- No PR-triggered workflow run was returned for this head at the time of this update. The new scheduler host test is therefore not yet confirmed by CI.
 - The preceding run `46684480555` completed the BLE stub compile check, ordinary firmware build, host tests and browser build successfully. The overall run was cancelled during a later VIBE FM build step; Pages/release jobs were cancelled as a consequence.
 - No physical WL82 radio initialization, advertising, BLE connection, BLE MIDI transfer, or BLE clock synchronization has been tested. This branch is not a user-ready BLE firmware.
 
