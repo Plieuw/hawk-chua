@@ -329,6 +329,7 @@ uint8_t ble_app_status(void)
 #if BLE_CENTRAL
     if (ble_central_state() == BLE_CS_CONNECTING || ble_central_state() == BLE_CS_SETUP)
         return BLE_APP_ST_CONNECTING;
+    if (ble_ll_scanning())
         return BLE_APP_ST_SCANNING;
     if (ble_central_fail() != 0u)
         return BLE_APP_ST_ERROR;
