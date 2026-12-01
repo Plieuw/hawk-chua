@@ -32,7 +32,7 @@ static volatile uint32_t bao_w, bao_r;
 static volatile uint8_t ba_live;
 static uint8_t ba_held[16][16] BLE_POOL;
 static volatile uint32_t ba_rx_drop, ba_tx_drop;
-static ble_clock_t ba_clock[3] BLE_POOL;
+static ble_clock_t ba_clock[BLE_CLOCK_MAX_SOURCES] BLE_POOL;
 
 #if FELUCCA_BLE_RUNTIME
 /* The radio stays initialized after first use, but every boot starts Off.
@@ -50,7 +50,7 @@ static struct ble_scan_tab ba_scan BLE_POOL;
 void ble_app_init(void)
 {
     uint32_t i;
-    for (i = 0; i < 3u; i++)
+    for (i = 0; i < BLE_CLOCK_MAX_SOURCES; i++)
         ble_clock_init(&ba_clock[i]);
     bai_w = bai_r = bao_w = bao_r = 0u;
     ba_live = 0u;
@@ -141,8 +141,8 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
 
 static uint32_t ble_app_clock_sample(uint32_t when_ms);
 
-/* One SPSC clock queue per transport: USB IRQ, TRS IRQ and the BLE poller
-   never contend as producers. The audio ISR is the sole consumer of all three. */
+/* One SPSC clock queue per transport preserves each source's own timestamp order.
+   All three producers run serially in TIMER5; the audio ISR merges the queues. */
 static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms)
 {
     uint32_t status = (pkt >> 8) & 255u;
@@ -164,7 +164,7 @@ static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms
 static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
                                       ble_clock_due_t *out, uint32_t capacity)
 {
-    return ble_clock_collect_merge(ba_clock, 3u, block_start, frames, out, capacity);
+    return ble_clock_collect_merge(ba_clock, BLE_CLOCK_MAX_SOURCES, block_start, frames, out, capacity);
 }
 
 static uint32_t ble_app_clock_sample(uint32_t when_ms)
