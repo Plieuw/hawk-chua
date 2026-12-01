@@ -106,6 +106,8 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
     bao_w++;
 }
 
+static uint32_t ble_app_clock_sample(uint32_t when_ms);
+
 /* TIMER5 producer: route all transports' realtime messages into one
    timestamped queue. Source arbitration happens only in the audio ISR. */
 static int ble_app_clock_enqueue(uint32_t pkt, uint32_t source, uint32_t when_ms)
