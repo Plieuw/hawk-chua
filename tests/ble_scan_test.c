@@ -44,7 +44,7 @@ static uint32_t make_name_ad(uint8_t *ad, uint8_t type, const char *name)
 
 int main(void)
 {
-    struct ble_scan_tab tab;
+    struct ble_scan_tab tab = {0};
     struct ble_ad ad;
     uint8_t pdu[40], data[40], idx[BLE_SCAN_N], addr[6] = {1,2,3,4,5,6};
     uint32_t n, i, count, pdu_n;
