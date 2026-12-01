@@ -96,6 +96,9 @@ run "keys and buttons: fast press, long release, bouncy contacts (one note each)
 
 $CC -o "$OUT/midi_uart_test" tests/midi_uart_test.c
 run "TRS MIDI parser" "$OUT/midi_uart_test"
+
+$CC -Ifirmware/src -o "$OUT/ble_midi_test" tests/ble_midi_test.c
+run "BLE-MIDI codec: timestamp wrap, running status, realtime, malformed input" "$OUT/ble_midi_test"
 $CC -Ifirmware/src -o "$OUT/uart_dma_test" tests/uart_dma_test.c -lm
 run "TRS UART: pending events, stale counts, exact packets and continuous traffic" "$OUT/uart_dma_test"
 
