@@ -414,3 +414,9 @@ The role transition now:
 A failed or lost Central connection retains Host scan intent, so the Link Layer returns to scanning. The app task continues to drain advertising reports and age the bounded device list in main-loop context. An explicit user disconnect clears scan intent and uses the existing delayed rescan request.
 
 This is a code-path correction, not a radio validation result. The WL82 scan/start timing, actual peripheral discovery, CONNECT_IND, GATT discovery/subscription, and MIDI transfer still require the physical FM1 test. The build workflow for the resulting commit is the gate for compilation and regression tests.
+
+### Host reconnect behavior
+
+The Host app now retains the last peer selected in the UI for the current boot session. After a link drops unexpectedly, the Link Layer resumes scanning; the app waits for a fresh advertisement from that same address, then retries the connection with a one-second minimum backoff. It does not automatically connect to an arbitrary nearby MIDI device. An explicit Disconnect clears the remembered peer and disables automatic reconnect; the user can still scan and choose another device. The remembered peer is RAM-only and is not retained across power cycles.
+
+This policy still needs tests against real peripherals, especially address rotation (RPA), devices that stop advertising while disconnected, and devices that require pairing. The current BLE_CENTRAL=3 configuration does not pair or encrypt.
