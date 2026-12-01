@@ -68,4 +68,20 @@ static inline void midi_clock_owner_release(midi_clock_owner_t *o, uint8_t sourc
     }
 }
 
+/* Apply source ownership to the complete realtime stream. Start/Continue may
+   precede the first clock pulse; Stop is accepted only from an established
+   owner. Clock pulses alone acquire or refresh ownership. */
+static inline int midi_clock_event_accept(midi_clock_owner_t *o, uint8_t source,
+                                          uint8_t status, uint32_t sample,
+                                          uint32_t timeout_samples)
+{
+    if (status == 0xF8u)
+        return midi_clock_owner_accept(o, source, sample, timeout_samples);
+    if (status == 0xFAu || status == 0xFBu)
+        return !o->have_pulse || o->source == source;
+    if (status == 0xFCu)
+        return o->have_pulse && o->source == source;
+    return 0;
+}
+
 #endif
