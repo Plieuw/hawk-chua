@@ -75,6 +75,24 @@ int main(void)
     bad += (uint32_t)check("bounded queue reports overflow without overwriting unread events",
         !ble_clock_push(&c, 0xF8u, BLE_CLOCK_Q, 44100u) && c.dropped == 1u);
 
+    ble_clock_init(&c);
+    ble_clock_push(&c, 0xF8u, 500u, 44100u);
+    ble_clock_push(&c, 0xF8u, 501u, 44100u);
+    n = ble_clock_collect(&c, ble_clock_ms_to_sample(502u, 44100u), 32u, due, 8u);
+    bad += (uint32_t)check("diagnostics count accepted, late and maximum lateness",
+        n == 2u && c.accepted == 2u && c.late == 2u &&
+        c.max_late_samples == 88u);
+
+    ble_clock_init(&c);
+    for (uint32_t i = 0; i < 5u; ++i)
+        ble_clock_push(&c, 0xF8u, 600u + i, 44100u);
+    bad += (uint32_t)check("queue high-water mark tracks peak occupancy",
+        c.high_water == 5u);
+    bad += (uint32_t)check("clock-loss detector stays active within timeout",
+        !ble_clock_lost(&c, ble_clock_ms_to_sample(604u, 44100u), 22050u));
+    bad += (uint32_t)check("clock-loss detector reports silence after timeout",
+        ble_clock_lost(&c, c.last_sample + 22050u, 22050u));
+
     printf("%s\n", bad ? "BLE CLOCK TEST FAILED" : "BLE clock tests passed");
     return (int)bad;
 }
