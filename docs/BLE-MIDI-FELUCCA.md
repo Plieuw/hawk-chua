@@ -63,3 +63,17 @@ The Optimist stack and Felucca-BSP radio drivers are documented by the reference
 ## Current state
 
 This branch currently contains research and an integration plan only. No BLE radio code has been imported, no BLE option is enabled, and no BLE firmware has been built or tested. The next safe coding step is to port and compile the protocol stack against a stub radio backend first; real RF initialization remains gated on hardware validation.
+
+
+## Application adapter (compile/test stage)
+
+`firmware/src/ble_app.c` now provides the firmware-side BLE-MIDI callbacks:
+- RX callbacks copy decoded USB-MIDI event packets and a mapped 13-bit BLE timestamp into a bounded 64-event ring.
+- TIMER5 drains that ring into the shared Felucca MIDI input queue as source 3. USB (source 1) and TRS (source 2) paths are unchanged.
+- Note-on state is tracked per channel/note. When the BLE connection/notification state drops, matching note-offs are queued to prevent stuck notes.
+- The audio-side MIDI output hook has a bounded TX ring for the BLE stack to consume; no radio work is done in the audio ISR.
+- Queue overflow is counted locally; RX overflow drops new BLE events rather than blocking an interrupt. If the shared Felucca MIDI queue itself overflows, the existing global MIDI overflow recovery releases active notes.
+
+The adapter is currently included only in the `FELUCCA_BLE_STUB=1` build. It is not enabled in the normal firmware and cannot receive or transmit real BLE packets until the WL82 radio backend, IRQ routing, initialization and user enable control have been validated and integrated.
+
+The timestamp mapping is retained in `midi_in_ms` on the shared queue. The current Hawk-Chua arpeggiator consumes realtime messages in its existing path; end-to-end clock phase validation remains a later hardware/integration test.
