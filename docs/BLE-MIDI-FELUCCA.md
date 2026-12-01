@@ -203,3 +203,16 @@ The implementation is deliberately split into stages. A compile-only success mus
 - The imported BLE stack wrapper is only included under `FELUCCA_BLE_STUB`; the normal build remains outside that include path. The no-radio stub is used for compile validation only. Do not mistake the stack wrapper's real-driver fallback code for an integrated or tested WL82 backend.
 - Timestamp caveat remains: BLE packet timestamps are mapped and stored in `midi_in_ms`, but `keys.c` does not consume that timestamp for arpeggiator clock. Phase-accurate BLE clock is not implemented.
 - Next code-quality tasks: add host tests for BLE packet routing and timestamp wrap; inspect shared queue overflow/recovery with mixed USB/TRS/BLE sources; then implement a dedicated timestamp-aware clock handoff before any claim of sync support.
+
+
+### BLE-MIDI codec host tests added (2026-12-01)
+- Added `tests/ble_midi_test.c`, a hardware-independent test that compiles the production `ble_midi.c` codec directly.
+- Added the test to `tests/run_tests.sh`, so it runs in the standard host-test CI job after the TRS MIDI parser test.
+- Covered:
+  - Encoding two note events across the 13-bit millisecond wrap (8190 -> 0), including running-status compression and exact expected BLE packet bytes.
+  - Decoding that packet back into the exact USB-MIDI event packets and preserving timestamps 8190 and 0.
+  - `ble_midi_last_ts()` returning zero at the wrap boundary.
+  - Realtime Clock interleaving without losing channel-message running status.
+  - Invalid BLE packet header rejection and invalid USB-MIDI CIN rejection.
+- This is protocol-code coverage only. It does not exercise the application adapter's interrupt rings, real radio callbacks, RF initialization, or end-to-end clock phase.
+- CI for the new test has not yet completed; wait for the workflow run on the current branch head before calling this test verified.
