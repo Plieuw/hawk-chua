@@ -244,3 +244,11 @@ The implementation is deliberately split into stages. A compile-only success mus
   6. Define transport behavior explicitly: FA resets position and starts on the next clock; FB resumes without resetting position; FC stops clock-following and clears or freezes pending step/gate state according to the existing ARP design. Confirm these choices against the current USB/TRS behavior before enabling them globally.
   7. External clock ownership must be tracked by source. A BLE disconnect or timeout must not leave the ARP waiting forever, nor should a BLE source's loss cancel a still-active USB/TRS clock. Define a deterministic priority/ownership rule before mixing clock sources.
 - No production timing code was changed by this audit. BLE phase-accurate clock remains unimplemented.
+
+
+### Timestamped realtime scheduler created (2026-12-01)
+- Added `firmware/src/ble_clock.h`: a fixed 32-event single-producer/single-consumer queue with local-millisecond-to-sample conversion, FIFO-preserving timestamp clamping, bounded per-block collection (maximum eight events), late-event accounting and overflow accounting.
+- Added `tests/ble_clock_test.c` and wired it into `tests/run_tests.sh`.
+- Tests cover sample-domain conversion, 32-bit sample-counter wrap, ordered FA/F8/FC delivery with offsets, out-of-order timestamp clamping, late-event delivery at offset zero, block-end deferral, future-block delivery and queue overflow.
+- This is the scheduler primitive only. It is not yet connected to `keys.c` or `arp.c`; therefore BLE does not yet gain phase-accurate ARP clock behavior. The caller must provide a correctly anchored absolute sample timeline. Millisecond timestamp quantization and the measured I2S rate discrepancy remain explicit integration concerns.
+- The module intentionally does not interpret START/CONTINUE/STOP or change existing USB/TRS behavior. That policy belongs in the later ARP integration after source ownership and transport semantics are tested.
