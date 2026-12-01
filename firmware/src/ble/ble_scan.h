@@ -13,7 +13,7 @@
 #include "ble_cfg.h"
 
 #ifndef BLE_SCAN_N
-#define BLE_SCAN_N 8u                    /* devices kept (listed or waiting for their scan response) */
+#define BLE_SCAN_N 6u                    /* nearby devices kept (RAM budget for the FM-1 audio engine) */
 #endif
 #ifndef BLE_SCAN_AGE_MS
 #define BLE_SCAN_AGE_MS 10000u           /* a listed device not heard for this long goes from the list */

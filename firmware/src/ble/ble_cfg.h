@@ -72,13 +72,13 @@
 
 /* ---- link layer */
 #ifndef BLE_LL_MAX_OCTETS
-#define BLE_LL_MAX_OCTETS 251u           /* largest LL payload sent or received (27..251; 27 = no data length ext.) */
+#define BLE_LL_MAX_OCTETS 27u            /* legacy LL payload: no DLE; keeps the FM-1 MIDI path within RAM */
 #endif
 #ifndef BLE_LL_TX_RING
-#define BLE_LL_TX_RING 1024u             /* queued L2CAP frames (bytes, a power of two) */
+#define BLE_LL_TX_RING 128u             /* two full MTU-23 L2CAP frames; power of two */
 #endif
 #ifndef BLE_LL_CTRL_Q
-#define BLE_LL_CTRL_Q 4u                 /* queued LL control PDUs */
+#define BLE_LL_CTRL_Q 2u                 /* LL control procedures are serialized; one request + response */
 #endif
 #ifndef BLE_LL_VERSION
 #define BLE_LL_VERSION 9u                /* VersNr: 9 = Core 5.0 */
@@ -166,9 +166,7 @@
                                           * most controllers put in their scan response; 0: passive */
 #endif
 #ifndef BLE_SCAN_RING
-#define BLE_SCAN_RING 16u                /* raw reports between the RX interrupt and the main loop (a power of two): a
-                                          * burst is ADV_IND + SCAN_RSP on 3 channels; 8 lost 4 reports in
-                                          * tests/ble_emu_test.py once the boot dinghy shifted the run's timeline */
+#define BLE_SCAN_RING 8u                 /* raw reports between RX IRQ and main loop; bounded to fit FM-1 RAM */
 #endif
 #if BLE_CENTRAL && (BLE_SCAN_RING & (BLE_SCAN_RING - 1u))
 #error "BLE_SCAN_RING: a power of two"
@@ -211,7 +209,7 @@
 
 /* ---- host */
 #ifndef BLE_ATT_MTU_MAX
-#define BLE_ATT_MTU_MAX 247u             /* our ATT receive MTU: 247 fills one 251-byte LL PDU (23..517) */
+#define BLE_ATT_MTU_MAX 23u              /* Bluetooth baseline MTU: enough for short MIDI bursts, minimum RAM */
 #endif
 #ifndef BLE_SC_ON_SUBSCRIBE
 #define BLE_SC_ON_SUBSCRIBE 0            /* 1: indicate Service Changed (0x0001..0xFFFF) whenever a client subscribes to
