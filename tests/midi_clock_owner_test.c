@@ -23,6 +23,9 @@ int main(void)
     bad += (uint32_t)check("TRS cannot steal a live USB clock",
         !midi_clock_owner_accept(&o, MIDI_CLOCK_TRS, 300u, 22050u) &&
         o.source == MIDI_CLOCK_USB);
+    bad += (uint32_t)check("late BLE pulse cannot steal ownership or move time backwards",
+        !midi_clock_owner_accept(&o, MIDI_CLOCK_BLE, 150u, 22050u) &&
+        o.source == MIDI_CLOCK_USB && o.last_sample == 200u);
     midi_clock_owner_release(&o, MIDI_CLOCK_BLE);
     bad += (uint32_t)check("disconnecting a non-owner leaves ownership intact",
         o.have_pulse && o.source == MIDI_CLOCK_USB);
