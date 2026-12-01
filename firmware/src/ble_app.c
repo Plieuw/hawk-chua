@@ -7,6 +7,7 @@
  * This adapter is compiled only for the no-radio CI stub at this stage.
  */
 #include "ble/ble.h"
+#include "ble_clock.h"
 
 #define BAQ 64u
 #define BA_RX_PER_POLL 8u
@@ -25,6 +26,7 @@ static volatile uint32_t bao_w, bao_r;
 static volatile uint8_t ba_live;
 static uint8_t ba_held[16][16];
 static volatile uint32_t ba_rx_drop, ba_tx_drop;
+static ble_clock_t ba_clock;
 
 static uint32_t ble_app_when(uint16_t ts)
 {
@@ -103,6 +105,22 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms)
     bao_w++;
 }
 
+/* Audio ISR: collect timestamped BLE realtime events for this exact block. */
+static uint32_t ble_app_clock_collect(uint32_t block_start, uint32_t frames,
+                                      ble_clock_due_t *out, uint32_t capacity)
+{
+    return ble_clock_collect(&ba_clock, block_start, frames, out, capacity);
+}
+
+static uint32_t ble_app_clock_sample(uint32_t when_ms)
+{
+    /* Anchor the adapter's local-ms timestamp to the current audio sample
+       counter. Signed modular subtraction handles a timestamp a little late. */
+    int32_t delta_ms = (int32_t)(when_ms - fm1_ms);
+    int64_t delta_samples = (int64_t)delta_ms * FS / 1000;
+    return audio_sample_clock + (uint32_t)delta_samples;
+}
+
 /* TIMER5: bounded transfer to source 3. Disconnect note releases are spread
    over multiple polls so one lost BLE link cannot monopolize an interrupt. */
 static void ble_app_poll(void)
@@ -120,8 +138,8 @@ static void ble_app_poll(void)
         uint32_t st = (pkt >> 8) & 255u;
         bai_r++;
         if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)) {
-            if (!midi_enqueue_at(pkt, 3u, when_ms))
-                midi_in_overflow = 1;
+            if (!ble_clock_push_sample(&ba_clock, (uint8_t)st, ble_app_clock_sample(when_ms)))
+                ba_rx_drop++;
         } else if (cin >= 8u && cin <= 0xEu && (st >> 4) == cin) {
             uint32_t ch = st & 15u;
             uint32_t note = (pkt >> 16) & 127u;
