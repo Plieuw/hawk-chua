@@ -21,6 +21,7 @@ uint8_t ble_app_scan_count(void);
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi);
 int ble_app_connect(uint8_t index);
 void ble_app_disconnect(void);
+void ble_app_task(void);
 
 #define CTL 32                   /* frames per block: keys and MIDI are handled once a block (~0.7 ms) */
 #define NVOICE 4                 /* synth voices (synth.c): 4, as the FX resonators / waveguides (one a note): the CPU */
