@@ -274,3 +274,16 @@ The implementation is deliberately split into stages. A compile-only success mus
 - Preserved `arp.bar_now` across the partial `arp_block()` calls used to place BLE realtime events. `arp_block()` clears this per-call flag; without preserving it, a later segment could erase a bar boundary before `karma_block()` reads it.
 - Added a consumer-side compiler publication barrier before reading slots from the BLE clock SPSC queue.
 - These are code-review fixes, not a substitute for target verification. The segmented ARP path still requires CI regression and comparison against USB/TRS clock behavior.
+
+
+### BLE clock diagnostics and loss policy (2026-12-01)
+
+- Extended the timestamp scheduler with bounded diagnostic counters: accepted events, dropped events, reordered timestamps, late events, maximum observed lateness in samples, and queue high-water mark.
+- Added `ble_clock_lost()`, a sample-domain silence detector. It reports whether no event has arrived yet or whether the most recently accepted event is older than the caller-supplied timeout. It does not change ARP mode or switch clocks.
+- Added host-test cases for maximum lateness, queue high-water mark, and the 0.5-second silence threshold.
+- These counters are diagnostic state only; no formatting, logging, or expensive measurement work is added to an interrupt. A later UI/debug view can snapshot them from a safe context.
+- **Clock-loss behavior:** external clock selection must remain external when pulses stop. Do not silently fall back to the internal BPM. The current `arp_ext()` implementation selects the external-clock branch whenever `sys.clk_int` is false; `ARP_EXT_TIMEOUT` is used for tempo-estimate freshness, not for switching to internal BPM. The ARP therefore waits for further external clocks rather than changing tempo source.
+- **Source arbitration remains open:** BLE realtime currently has a dedicated timestamped queue, while USB/TRS realtime still enters the legacy MIDI input path. If multiple transports send clock concurrently, both paths can currently affect the same ARP state. Before enabling this in normal firmware, add explicit clock-source ownership and a documented priority/lock rule. A source must not take over mid-song merely because its next pulse arrives first.
+- Proposed safe first policy: first valid external F8 acquires clock ownership; keep that owner until it has been silent for the existing 0.5-second timeout; then allow a new source to acquire ownership at a clean clock boundary. A disconnect from a non-owner must not disturb the owner. If the owner disappears, keep external sync selected and hold the ARP clock (no internal fallback) until another source acquires it or the user selects Internal. This policy still needs implementation and mixed-source tests.
+- Sample-rate note: the current BLE mapping uses nominal 44.1 kHz and 1 ms local timestamp resolution. Lateness metrics are meaningful within that same nominal sample domain, but do not imply hardware sample accuracy.
+
