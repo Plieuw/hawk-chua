@@ -288,19 +288,25 @@ static int ble_app_set_role(uint8_t mode)
 
     fm1_ble_irqs_hold(1);
 #if BLE_CENTRAL
-    /* Switching roles tears down the old link and scan before advertising again. */
+    /* Stop the previous role first. Set scan_want BEFORE re-enabling:
+       ll_idle() then enters Central scanning directly for Host. Calling
+       ble_enable(1) first would briefly advertise as a Peripheral. */
     ble_central_cancel();
-    ble_ll_scan(0);
 #endif
     if (ble_connected() && ble_central_state() == BLE_CS_IDLE)
         ble_ll_disconnect(BLE_ERR_REMOTE_USER);
+    ble_enable(0);
+#if BLE_CENTRAL
+    ble_ll_scan(mode == BLE_APP_HOST);
+#endif
     ble_enable(1);
     fm1_ble_irqs_hold(0);
 
     ba_mode = mode;
     ba_on = 1u;
     ba_adv_at = fm1_ms;
-    ba_scan_pending = (uint8_t)(mode == BLE_APP_HOST);
+    /* Host scanning is started synchronously by ll_idle() above. */
+    ba_scan_pending = 0u;
     return 0;
 }
 
