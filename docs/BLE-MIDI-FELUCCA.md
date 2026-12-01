@@ -330,3 +330,11 @@ The implementation is deliberately split into stages. A compile-only success mus
 - Centralized realtime-event acceptance in `midi_clock_event_accept()`, shared by both internal- and external-clock processing paths. F8 alone acquires or refreshes clock ownership; Start/Continue are allowed before the first clock pulse, and thereafter only from the current owner. Stop is accepted only from an established owner.
 - Added host regressions for pre-clock Start/Continue, pre-owner Stop rejection, non-owner transport rejection, owner transport acceptance, and the rule that transport messages do not refresh the F8 timeout.
 - This is a deterministic policy test, not a hardware timing test. The next verification still needs the complete host suite, the BLE-stub firmware compile and a review of queue concurrency on the target.
+
+
+### CI regression and correction (2026-12-01)
+
+- The first CI run for commit `179103d` compiled the BLE stub and normal firmware successfully, but the host test suite failed two block-boundary assertions in `ble_clock_test.c`.
+- Root cause was the test fixture, not the scheduler: it enqueued a timestamp at the block start while describing it as the block end. A millisecond timestamp also cannot represent an arbitrary 32-sample boundary at 44.1 kHz.
+- Corrected the fixture to enqueue at absolute sample 4032, then assert that it remains queued for block [4000,4032) and is delivered at offset zero in [4032,4064).
+- The corrected test is committed as `b6c72e3`. A new Actions result for that exact commit has not yet been observed; do not treat the suite as green until it completes.
