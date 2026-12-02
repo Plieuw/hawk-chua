@@ -12,7 +12,9 @@
 #include "ble_clock.h"
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
+#if FELUCCA_BLE_AUDIO_HOLD
 static void ble_app_audio_hold(int hold); /* implemented after audio.c in main.c */
+#endif
 static void ble_app_service(void);
 #endif
 
@@ -281,9 +283,14 @@ static void ble_app_radio_start(void)
     ble_init(ba_addr, 1u);
     fm1_rf_cal_on = 2u;              /* captured 187 fields; do not run the unstable full calibration */
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
+#if FELUCCA_BLE_AUDIO_HOLD
     ble_app_audio_hold(1);
-    ble_hw_wl82_start(&ba_trims);
+#endif
+    ble_hw_wl82_start(&ba_trims);           /* (as fm1-base, where it runs on an FM-1: the audio left running; the
+                                             * burst writes run with the interrupts off) */
+#if FELUCCA_BLE_AUDIO_HOLD
     ble_app_audio_hold(0);
+#endif
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
     ba_up = 1u;
 }
