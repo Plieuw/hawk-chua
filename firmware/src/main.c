@@ -216,18 +216,12 @@ void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 #endif
 
-#if FELUCCA_BLE_RUNTIME && FELUCCA_BLE_AUDIO_HOLD
-/* FOMA's short RF-start pause: stop ALNK0, clear both halves, then resume DMA. */
-static void ble_app_audio_hold(int hold)
+#if FELUCCA_BLE_RUNTIME
+static void ble_app_quiet(void)                  /* (ble_app.c, the radio's start: the DMA plays silence meanwhile) */
 {
     uint32_t i;
-    if (hold) {
-        fm1_audio_stop();
-    } else {
-        for (i = 0; i < 2u * HALF_WORDS; i++)
-            abuf[i] = 0;
-        fm1_audio_resume();
-    }
+    for (i = 0; i < 2u * HALF_WORDS; i++)
+        abuf[i] = 0;
 }
 #endif
 

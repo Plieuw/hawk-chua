@@ -36,10 +36,6 @@
 #ifndef FELUCCA_BLE_RUNTIME
 #define FELUCCA_BLE_RUNTIME 0    /* user-controlled Off / Device / Host; defaults Off at every boot */
 #endif
-#ifndef FELUCCA_BLE_AUDIO_HOLD
-#define FELUCCA_BLE_AUDIO_HOLD 0 /* 1: the audio stopped around the radio's start (beta 2.1.8's first build: a CRASH in
-                                  * synth_render_ after it, 2026-12-02); 0: left running, as fm1-base */
-#endif
 #if (FELUCCA_BLE_STUB + FELUCCA_BLE_HW_CHECK + FELUCCA_BLE_RUNTIME) > 1
 #error "Choose only one BLE build mode"
 #endif
