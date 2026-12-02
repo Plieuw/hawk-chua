@@ -280,7 +280,11 @@ static void ble_app_radio_start(void)
         fm1_irq_on();
 
     ble_init(ba_addr, 1u);
-    fm1_rf_cal_on = 2u;              /* captured 187 fields; do not run the unstable full calibration */
+    fm1_rf_cal_on = 1u;              /* this unit's radio measured (fm1_rf_cal.h), as fm1-base does, where it runs on an
+                                      * FM-1. (2 measured only the VCO bands and took the rest of record 187 from
+                                      * ba_trims.x187, which is all zeros here: every other calibration value 0. Each
+                                      * BLE start with it crashed an interrupt soon after, 2026-12-02: code read from
+                                      * the flash came back wrong, in chua_step a jump to 0x146F.) */
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
     /* The radio's start-up with every interrupt held. Parts of it leave the flash path (XIP) unusable for a while,
        and an interrupt that fetched from the flash then crashed: the audio, in synth_render_, a misaligned store
