@@ -1451,7 +1451,8 @@ typedef struct {
     uint8_t autoplay;                            /* (24: saved; before: on, once after this install) */
     uint8_t mfx[5];                              /* (25: MOD FX: mode, rate, slew, rectify, mix; before: off) */
     uint8_t tune432;                             /* (26: saved; before: A 440) */
-    uint8_t mono;                                /* (27: saved, bit 0 A MONO, bit 1 B; before: POLY) */
+    uint8_t mono;                                /* (27: saved, bit 0 A MONO, bit 1 B; before: POLY. 32: each part's
+                                                  * VOICE_NAME, A bits 0-3, B 4-7: with GLIDE) */
     uint8_t analog;                              /* (30: saved; before: INITIAL) */
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
 } settings_t;
@@ -1600,8 +1601,8 @@ static void settings_boot(void)    /* power-on, before the audio */
         }
         sys.tune432 = (uint8_t)(s.snd >= 26u && s.tune432);
         sys.analog = (uint8_t)(s.snd >= 30u ? s.analog & 127u : 0u);
-        part_mono[0] = (uint8_t)(s.snd >= 27u && (s.mono & 1u));
-        part_mono[1] = (uint8_t)(s.snd >= 27u && (s.mono & 2u));
+        part_mono[0] = (uint8_t)(s.snd >= 32u ? (s.mono & 15u) % VOICE_MODES : s.snd >= 27u && (s.mono & 1u));
+        part_mono[1] = (uint8_t)(s.snd >= 32u ? (s.mono >> 4) % VOICE_MODES : s.snd >= 27u && (s.mono & 2u));
         if (s.snd >= 17u) {                      /* (20: kept; before: PSYCHEDELIC, once, after this install) */
             sys.ui_style = (uint8_t)(s.snd >= 20u ? s.ui_style % US_COUNT : US_PSYCHE);
             sys.ui_motion = (uint8_t)(s.ui_motion & 127u);
@@ -1662,12 +1663,12 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 31;
+    s.snd = 32;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
     s.analog = sys.analog;
-    s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 1);
+    s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
     s.clk_int = sys.clk_int;
     s.k_inv = sys.k_inv;
     s.menv_target = sys.menv_target;
@@ -1989,7 +1990,7 @@ static int ui_cstep(uint32_t c, int32_t *i, int32_t *n)
     case 14u: if (c == 0u) { a = (int32_t)(sys.preset >> 7) % NBANKS; m = NBANKS; }
               else if (c == 1u) { a = sys.multi ? sys.ch_b + 1 : 0; m = 18; }
               else if (c == 2u) { a = sys.multi && part_edit; m = 2; }
-              else { a = !part_mono[sys.multi ? part_edit : 0u]; m = 2; }
+              else { a = part_mono[sys.multi ? part_edit : 0u]; m = VOICE_MODES; }
              break;
     case 15u: if (c == 0u) { a = sys.multi != 0; m = 2; } else if (c == 1u) { a = sys.ch_b; m = 17; }
               else if (c == 2u) { a = (int32_t)(part_preset(1) >> 7) % NBANKS; m = NBANKS; }
@@ -3151,7 +3152,7 @@ static void ui_draw(void)
         if (preset_edited())
             ui_cat(a, sizeof a, " *");
         if (part_mono[sys.multi ? part_edit : 0u])
-            ui_cat(a, sizeof a, " MONO");
+            ui_cat(a, sizeof a, part_mono[sys.multi ? part_edit : 0u] >= 2u ? " GLIDE" : " MONO");
     } else {
         static const char *const TITLE[21] = {"", "LPG", "RESONATORS", "REVERB", "", "PITCH MOD", "ARPEGGIATOR", "MIDI",
                                               "LFO FREE EG", "SEQUENCER", "PANNING", "EDIT", "TAPE", "TAPE SPEED", "",
@@ -3184,7 +3185,7 @@ static void ui_draw(void)
         }
         ui_cell(T_C2, "2 PART B", b);
         ui_cell(T_C3, "3 EDIT PART", sys.multi ? (part_edit ? "2" : "1") : "1");   /* (as HOME held + OP1, OP2) */
-        ui_cell(T_C4, "4 VOICES", part_mono[sys.multi ? part_edit : 0u] ? "MONO" : "POLY");   /* (+ MONO, POLY) */
+        ui_cell(T_C4, "4 VOICES", VOICE_NAME[part_mono[sys.multi ? part_edit : 0u] % VOICE_MODES]);   /* (+ MONO, POLY) */
     } else if (sys.page == 13u) {                       /* TAPE's SPEED: the BPM, the ratio, the tape's own tempo, the pitch */
         const uint8_t *q = TAPE_SPD[sys.tape_spd % TAPE_NSPD];
         int32_t st = (int32_t)(sys.tape_spd % TAPE_NSPD) - 12, c = tape_cents(tape.speed);
@@ -4301,10 +4302,12 @@ static void ui_input(void)
                 ui_say(part_edit ? "EDIT PART 2" : "EDIT PART 1");
             }
         } else {
-            uint32_t pp = sys.multi ? part_edit : 0u;
-            part_mono[pp] = (uint8_t)(k == KEY_MONO);
-            mono_n[pp] = 0;
-            ui_say(part_mono[pp] ? "MONO" : "POLY");
+            uint32_t pp = sys.multi ? part_edit : 0u, was = part_mono[pp];
+            /* MONO: MONO, again: GLIDE 1/32, 1/16, 1/8, 1/4 (the note value at the tempo), again MONO; POLY: POLY */
+            part_mono[pp] = (uint8_t)(k != KEY_MONO ? 0u : was ? was % (VOICE_MODES - 1u) + 1u : 1u);
+            if (!was != !part_mono[pp])
+                mono_n[pp] = 0;
+            ui_say(VOICE_NAME[part_mono[pp]]);
         }
         ui_force = 1;
     }
@@ -4730,8 +4733,14 @@ static void ui_input(void)
         }
         if ((s = ui_enc(EN_K3)) != 0)            /* the part the knobs edit (PRESETS then picks its preset) */
             home_key_req = (uint8_t)((s > 0 ? KEY_OP2 : KEY_OP1) + 1u);
-        if ((s = ui_enc(EN_K4)) != 0)            /* its voices */
-            home_key_req = (uint8_t)((s > 0 ? KEY_MONO : KEY_POLY) + 1u);
+        if ((s = ui_enc(EN_K4)) != 0) {          /* its voices: POLY, MONO, MONO with GLIDE 1/32 .. 1/4 */
+            uint32_t pp = sys.multi ? part_edit : 0u, was = part_mono[pp];
+            part_mono[pp] = (uint8_t)clamp((int32_t)was + s, 0, (int32_t)VOICE_MODES - 1);
+            if (!was != !part_mono[pp])
+                mono_n[pp] = 0;
+            ui_say(VOICE_NAME[part_mono[pp]]);
+            ui_force = 1;
+        }
     }
     if (sys.page == 14u) {                       /* BANK: SELECT and KNOB 1 turn it too (as PRESETS) */
         int32_t s2 = ui_enc(EN_SELECT) + ui_enc(EN_K1);

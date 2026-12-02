@@ -917,6 +917,31 @@ int main(int argc, char **argv)
         ok &= st.decay == 44u;
         if (!ok) { printf("auto save FAIL (%u)\n", st.decay); bad = 1; }
     }
+    {   /* GLIDE (HOME held + MONO again): MONO's voice slides to the new note in the note value at the tempo (1/16 at
+         * 120: 125 ms, 172 blocks), then sits on it; MONO alone: at once */
+        uint32_t b, i, ok = 1;
+        voice_t *v = 0;
+        preset_load(0);
+        sys.multi = 0; sys.analog = 0; sys.clk_int = 1; sys.arp_bpm = 120; sys.arp_on = 0; sys.k_on = 0;
+        part_mono[0] = 3;
+        synth_kill();
+        synth_note_on(48, 100);
+        for (b = 0; b < 50u; b++) synth_render(abuf_, CTL);
+        synth_note_on(60, 100);
+        for (i = 0; i < NVOICE; i++)
+            if (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN) v = &voice[i];
+        ok &= v && glide_blocks(3) == 172u && v->inc < v->inc0 / 2u + v->inc0 / 50u;   /* (an octave below at first) */
+        for (b = 0; b < 86u && v; b++) synth_render(abuf_, CTL);
+        ok &= v && v->inc > v->inc0 * 2u / 3u && v->inc < v->inc0 * 3u / 4u;           /* (halfway: half an octave) */
+        for (b = 0; b < 90u && v; b++) synth_render(abuf_, CTL);
+        ok &= v && v->gl == 0 && v->inc == v->inc0;                                    /* (there) */
+        part_mono[0] = 1;
+        synth_note_on(48, 100);
+        ok &= v && v->gl == 0;
+        part_mono[0] = 0;
+        synth_kill();
+        if (!ok) { printf("GLIDE (MONO's, at the tempo) FAIL\n"); bad = 1; }
+    }
     {   /* the keys' LEDs: the ARP playing lights the note it plays, the keys held dimmed (fm1_led_mid); a knob turned
          * on HOME: its value a dimmed bar; no ARP: the keys held lit */
         uint32_t b, k, step, seen_a = 0, seen_b = 0, ok = 1;

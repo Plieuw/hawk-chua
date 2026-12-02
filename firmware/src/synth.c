@@ -311,6 +311,8 @@ typedef struct {
     int32_t apx[4][2], apy[4][2];   /* ORBIT: its four all-passes' last ins and outs */
     uint16_t an_t;               /* ANALOG: its envelope's speed, Q8 (0: as set) */
     int8_t an_c;                 /* ANALOG: its gate's cutoff, steps of the table (0: as set) */
+    int32_t gl, gls;             /* GLIDE (MONO's): how far the pitch still is from the note, octaves Q16, and its step a
+                                  * block (synth_render: to 0 in the note value set, at the tempo) */
 } voice_t;
 static voice_t voice[NVOICE];
 /* velocity on the sound (the EDIT page's KNOB 3): what a soft note changes, alone and in combinations */
@@ -368,7 +370,20 @@ static uint16_t part_b_preset;                   /* (which preset: the GLO page 
 /* the part the knobs edit (HOME held + OP1 / OP2, MULTI): its sound in sys, the other's in part_b (and the presets'
  * numbers so). The audio sees A in sys and B in part_b always: keys_block and synth_render swap in and out (part_edit:
  * 1 B edited). MONO / POLY: each part's (HOME held + MONO, POLY) */
-static uint8_t part_edit, part_mono[2];
+static uint8_t part_edit, part_mono[2];          /* (0 POLY, 1 MONO, 2 .. 5 MONO with GLIDE: VOICE_NAME) */
+#define VOICE_MODES 6u
+static const char *const VOICE_NAME[VOICE_MODES] = {"POLY", "MONO", "GLIDE 1/32", "GLIDE 1/16", "GLIDE 1/8", "GLIDE 1/4"};
+static uint32_t arp_bpm_now(void);               /* (arp.c: the tempo, the MIDI clock's under CLOCK EXTERNAL) */
+static uint32_t px_exp2(int32_t x);              /* (phys_dsp.c) */
+static uint32_t glide_blocks(uint32_t mode)      /* GLIDE's time: its note value at the tempo, in blocks */
+{
+    static const uint8_t DEN[4] = {32, 16, 8, 4};
+    uint32_t bpm = arp_bpm_now(), s;
+    bpm = bpm < 20u ? 20u : bpm > 300u ? 300u : bpm;
+    s = FS * 60u * 4u / bpm / DEN[(mode - 2u) & 3u];   /* (samples: a whole note's / the value) */
+    s /= CTL;
+    return s ? s : 1u;
+}
 /* HOME held: the black keys OP1, OP2 (the part the knobs edit), MONO, POLY (its voices) do that, not notes */
 #define KEY_OP1 1u                               /* (F#3) */
 #define KEY_OP2 3u                               /* (G#3) */
@@ -554,6 +569,17 @@ steal:
         v->lpg_n = 0;
         v->fresh = 1;
     }
+    {   /* GLIDE (MONO with GLIDE): from the note the voice sounds (or where its last glide had got to) to the new one */
+        int32_t g = 0, gs = 0;
+        if (part_mono[mp] >= 2u && v->stage != ST_OFF && (v->note != note || v->gl)) {
+            g = v->gl + ((int32_t)v->note - (int32_t)note) * 65536 / 12;
+            gs = g / (int32_t)glide_blocks(part_mono[mp]);
+            if (!gs)
+                gs = g > 0 ? 1 : g < 0 ? -1 : 0;
+        }
+        v->gl = g;
+        v->gls = gs;
+    }
     v->note = (uint8_t)note;
     v->key = (uint8_t)key;
     v->rz = (uint8_t)rz_assign(note, vel);
@@ -587,6 +613,8 @@ steal:
         v->pan = (int16_t)clamp((int32_t)v->pan + an_of(AN_PAN[k]), -32767, 32767);
     }
     v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[syn_part & 1u]) >> 16);
+    if (v->gl)
+        v->inc = (uint32_t)(((uint64_t)v->inc * px_exp2(v->gl)) >> 16);
     {   /* velocity on the sound (the EDIT page): a soft note's gate opens less (darker), its FM shallower */
         uint32_t cut = (uint32_t)(sys.vel_amt & 127u) * (127u - (vel > 127u ? 127u : vel)) * 2u / 127u;   /* 0 .. 254 */
         if (cut > 250u)
@@ -1249,6 +1277,13 @@ static void synth_render_(int32_t *out, uint32_t n)
         if (v->stage == ST_OFF || (sys.multi && v->part != pp))
             continue;
         v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[v->part & 1u]) >> 16);   /* (the pitch bend) */
+        if (v->gl) {                                    /* (GLIDE: the rest of the way, a step a block) */
+            if (v->gls > 0 ? v->gl <= v->gls : v->gl >= v->gls)
+                v->gl = 0;
+            else
+                v->gl -= v->gls;
+            v->inc = (uint32_t)(((uint64_t)v->inc * px_exp2(v->gl)) >> 16);
+        }
         if (inner && chua_on_outer(&v->s)) {            /* (CHAOS came down from OUTER: back to the inner attractor) */
             v->s = ghost;
             v->fresh = 1;
