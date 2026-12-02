@@ -3873,13 +3873,39 @@ static void led_on(uint8_t *nl, uint32_t id)            /* matrix id: button 0..
                 nl[p] |= (uint8_t)(1u << r);
 }
 
+/* the notes the ARP and KARMA sound (arp.c gen_live, gen_seen) as keys: in the octave shown, else folded into it */
+static uint32_t gen_keys(void)
+{
+    uint32_t k = 0, w, b;
+    for (w = 0; w < 4u; w++) {
+        uint32_t m = gen_live[w] | gen_seen[w];
+        gen_seen[w] = 0;
+        for (b = 0; m; b++, m >>= 1)
+            if (m & 1u) {
+                int32_t x = (int32_t)(32u * w + b) - KEY_BASE_NOTE - 12 * sys.octave;
+                while (x < 0)
+                    x += 12;
+                while (x >= (int32_t)NKEYS)
+                    x -= 12;
+                k |= 1u << x;
+            }
+    }
+    return k;
+}
+
 static void ui_leds(void)
 {
-    uint8_t nl[FM1_NCOL];
-    uint32_t i, notes = fm1_in.notes, btns = fm1_in.buttons;
+    uint8_t nl[FM1_NCOL], ml[FM1_NCOL];
+    uint32_t i, notes = fm1_in.notes, btns = fm1_in.buttons, mid = 0, played = gen_keys();
     if (fm1_led_anim_on())                               /* the power-on sweep still runs (hal/fm1_led_anim.h) */
         return;
     memset(nl, 0, sizeof nl);
+    memset(ml, 0, sizeof ml);
+    if ((sys.arp_on || sys.k_on) && (played || (sys.arp_on && arp.n) || (sys.k_on && kar.n))) {
+        mid = notes & ~played;                   /* the ARP or KARMA playing: the notes it plays lit, the keys held
+                                                  * dimmed (the mid level): which is which */
+        notes = played;
+    }
     {   /* the ARP or KARMA on (PLAY) with nothing to play: the keys flash on each beat, waiting for notes */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm);
         int wait = (sys.arp_on || sys.k_on) && !((sys.arp_on && arp.n) || (sys.k_on && kar.n));
@@ -3889,7 +3915,7 @@ static void ui_leds(void)
     if (fm1_in.buttons & btn_bit(B_HOME)) {     /* HOME held: OP1, OP2 (the part edited: lit; the other: blinking,
                                                   * MULTI on), MONO, POLY (the part's: lit; the other: blinking) */
         uint32_t bl = fm1_ms / 250u & 1u, mo = part_mono[sys.multi ? part_edit : 0u];
-        notes = 0;
+        notes = mid = 0;
         if (!part_edit || bl)
             notes |= 1u << KEY_OP1;
         if (sys.multi && (part_edit || bl))
@@ -3901,11 +3927,13 @@ static void ui_leds(void)
     } else if (sys.page == 0u && ui_hot < 4u && fm1_ms - ui_hot_ms < 800u) {   /* an oscillator knob turned: the keys a bar of
                                                   * its value, low to high */
         uint32_t nk = 1u + (uint32_t)us_kn(ui_hot) * (NKEYS - 1u) / 127u;
-        notes |= nk >= 32u ? 0xFFFFFFFFu : (1u << nk) - 1u;
+        mid |= (nk >= 32u ? 0xFFFFFFFFu : (1u << nk) - 1u) & ~notes;   /* (dimmed: a value, not notes) */
     }
     for (i = 0; i < NKEYS; i++)
         if ((notes >> i) & 1u)
             led_on(nl, 14u + i);
+        else if ((mid >> i) & 1u)
+            led_on(ml, 14u + i);
     for (i = 0; i < 14u; i++)
         if ((btns >> i) & 1u)
             led_on(nl, i);
@@ -3971,8 +3999,10 @@ static void ui_leds(void)
     }
     if ((sys.page >= 2u && sys.page <= 3u) || sys.page == 20u || sys.fx_mix || sys.sh_mix)   /* (FX lit: its pages, or FX on) */
         led_on(nl, panel.btn[B_FX]);
-    for (i = 0; i < FM1_NCOL; i++)
+    for (i = 0; i < FM1_NCOL; i++) {
         fm1_led[i] = nl[i];
+        fm1_led_mid[i] = ml[i];
+    }
 }
 
 static void ui_leds_init(void)                         /* the idle glow under every LED */

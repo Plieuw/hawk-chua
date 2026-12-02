@@ -83,7 +83,7 @@ static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h */
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 };
 static struct { volatile uint32_t notes, buttons; } fm1_in;   /* (the audio flow's: buttons from the ring) */
-static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL];
+static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL], fm1_led_mid[FM1_NCOL];
 static int fm1_led_anim_on(void) { return 0; }
 static int32_t enc_acc[7];                       /* detents per matrix encoder (the audio flow's) */
 static int32_t fm1_enc_take(uint32_t e) { int32_t s = enc_acc[e]; enc_acc[e] = 0; return s; }

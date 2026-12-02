@@ -52,6 +52,7 @@ header nav { margin-left: auto; display: flex; gap: 14px; }
 .k { height: 60%; background: linear-gradient(#3a3631, var(--keyd)); border-radius: 0 0 5px 5px; z-index: 2; box-shadow: 0 2px 3px #000a; }
 .w.down { background: linear-gradient(#ffd890, #f5b54a); }
 .k.down { background: linear-gradient(#b8761a, #8a5410); }
+.w.mid::after, .k.mid::after { content: ""; position: absolute; left: 50%; bottom: 10px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--or); opacity: .3; }
 .w.lit::after, .k.lit::after { content: ""; position: absolute; left: 50%; bottom: 10px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--or); box-shadow: 0 0 8px var(--or); }
 .w em { position: absolute; bottom: 4px; width: 100%; text-align: center; font: 10px system-ui; color: #8a8378; font-style: normal; }
 .bar { max-width: 980px; margin: 14px auto 0; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; color: var(--mid); }
@@ -144,7 +145,12 @@ function showLeds(leds) {
   if (!ledIds) return;
   for (let b = 0; b < 14; b++) btnEls[b].classList.toggle("on", lit(leds, ledIds[b]));
   btnEls[10].classList.toggle("g", !!(leds[8] & 2));          // PLAY's green
-  for (let k = 0; k < 27; k++) keyEls[k].classList.toggle("lit", lit(leds, 14 + k));
+  const mid = leds.slice(11);                                   // (the dimmed keys: the held ones under the ARP, a value)
+  for (let k = 0; k < 27; k++) {
+    const on = lit(leds, 14 + k);
+    keyEls[k].classList.toggle("lit", on);
+    keyEls[k].classList.toggle("mid", !on && mid.length > 0 && lit(mid, 14 + k));
+  }
 }
 
 /* ---- the encoders ---- */

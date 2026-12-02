@@ -59,7 +59,8 @@ function tick() {
       const fb = new Uint16Array(e.memory.buffer, e.emu_fb(), 240 * 240).slice();
       postMessage({ t: "fb", fb }, [fb.buffer]);
     }
-    const leds = Array.from(new Uint8Array(e.memory.buffer, e.emu_leds(), 11)).join(",");
+    const leds = Array.from(new Uint8Array(e.memory.buffer, e.emu_leds(), 11))   // (then the dimmed ones: ui_leds)
+      .concat(e.emu_leds_mid ? Array.from(new Uint8Array(e.memory.buffer, e.emu_leds_mid(), 11)) : []).join(",");
     if (leds !== ledPrev) { ledPrev = leds; postMessage({ t: "leds", leds: leds.split(",").map(Number) }); }
   }
 }

@@ -20,12 +20,27 @@ static uint8_t gen_ch[128], gen_out[128];
 static uint8_t gen_q[128];                       /* each note made: the one it sounds as (+1; LOGIC's NOTE QUANT) */
 static uint32_t gen_n;                           /* notes made (the tests count them) */
 static uint32_t logic_q(uint32_t note);          /* (LOGIC's note quantize, below) */
+/* the notes the ARP and KARMA sound, for the keys' LEDs (ui.c ui_leds): live while on, seen since the UI last looked
+ * (a short step still lights a frame); set here in the audio interrupt, read and seen cleared by the main loop */
+static volatile uint32_t gen_live[4], gen_seen[4];
+static void gen_lit(uint32_t note, int on)
+{
+    uint32_t b = 1u << (note & 31u), w = (note >> 5) & 3u;
+    if (on) {
+        gen_live[w] |= b;
+        gen_seen[w] |= b;
+    } else
+        gen_live[w] &= ~b;
+}
 static void gen_on(uint32_t note, uint32_t vel)
 {
     uint32_t q = logic_q(note);
     gen_n++;
-    if (gen_q[note] && gen_q[note] - 1u != q)    /* (moved since: the one it sounded as ends) */
+    if (gen_q[note] && gen_q[note] - 1u != q) {  /* (moved since: the one it sounded as ends) */
         play_off(gen_q[note] - 1u);
+        gen_lit(gen_q[note] - 1u, 0);
+    }
+    gen_lit(q, 1);
     gen_q[note] = (uint8_t)(q + 1u);
     note = q;
     play_on(note, vel);
@@ -45,6 +60,7 @@ static void gen_off(uint32_t note)
         gen_q[note & 127u] = 0;
         note = q;
     }
+    gen_lit(note, 0);
     play_off(note);
     if (gen_out[note]) {
         gen_out[note] = 0;
