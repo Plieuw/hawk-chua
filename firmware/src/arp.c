@@ -661,18 +661,52 @@ static void arp_lstep(int pass)                  /* (a step due at this clock: t
  * .. 83 % most: its pair split 50:50 .. 83:17), the notes off at the gate */
 /* CLOCK INTERNAL (GLO's SELECT) with USB OUT: the BPM out as MIDI clock (24 a quarter), START when the ARP or KARMA
  * starts, the clocks while they play, STOP when both stop: an instrument behind the USB host follows the FM-1's tempo */
+#ifdef BLE_APP_LINKED                            /* (ble_app.c in the build) */
+#define CLK_BLE() (ba_live != 0)                 /* (ble_app.c: a Bluetooth MIDI link ready) */
+#define CLK_BLE_OUT(p) ble_app_midi_out((p), fm1_ms)
+#else
+#define CLK_BLE() 0
+#define CLK_BLE_OUT(p) ((void)0)
+#endif
+/* Bluetooth (one FM-1 to another, CLOCK INTERNAL to CLOCK EXTERNAL): the clock even with USB OUT off, and SEQ's NOTE
+ * QUANT and ROOT (the LOGIC page) as CC 102 and 103 on the TX channel, when they change, when the link comes up, and
+ * every 2 s; the other FM-1 takes them (keys.c), its SEQ quantized to the same scale and root */
+static void clk_emit(uint32_t pkt, int usb)
+{
+    if (usb)
+        midi_out_event(pkt);                     /* (USB, and Bluetooth with it: usb.c) */
+    else
+        CLK_BLE_OUT(pkt);
+}
+static void clk_share(int ble)
+{
+    static uint8_t lq_s = 0xFF, root_s = 0xFF, live_s;
+    static uint32_t at;
+    if (ble && sys.clk_int &&
+        (sys.k_lq != lq_s || sys.k_root != root_s || !live_s || fm1_ms - at >= 2000u)) {
+        uint32_t ch = sys.midi_tx & 15u;
+        CLK_BLE_OUT(0x0Bu | (0xB0u | ch) << 8 | 102u << 16 | (uint32_t)(sys.k_lq & 127u) << 24);
+        CLK_BLE_OUT(0x0Bu | (0xB0u | ch) << 8 | 103u << 16 | (uint32_t)(sys.k_root & 127u) << 24);
+        lq_s = sys.k_lq;
+        root_s = sys.k_root;
+        at = fm1_ms;
+    }
+    live_s = (uint8_t)ble;
+}
 static void clk_out(uint32_t n)
 {
     static uint32_t acc, run;
     uint32_t bpm = sys.arp_bpm < 40u ? 40u : sys.arp_bpm > 250u ? 250u : sys.arp_bpm;
     uint32_t tl = 2646000u * 16u / bpm / 24u * 16u;   /* (samples a clock, Q8) */
     uint32_t on = sys.arp_on || sys.k_on;
-    if (!sys.clk_int || !(sys.midi_usb & 2u)) {
+    int usb = (sys.midi_usb & 2u) != 0, ble = CLK_BLE();
+    clk_share(ble);
+    if (!sys.clk_int || (!usb && !ble)) {
         run = 0;
         return;
     }
     if (on != run) {
-        midi_out_event(0x0Fu | (on ? 0xFAu : 0xFCu) << 8);
+        clk_emit(0x0Fu | (on ? 0xFAu : 0xFCu) << 8, usb);
         run = on;
         acc = tl;                                /* (on START: its first clock now) */
     }
@@ -681,7 +715,7 @@ static void clk_out(uint32_t n)
     acc += n * 256u;
     while (acc >= tl) {
         acc -= tl;
-        midi_out_event(0x0Fu | 0xF8u << 8);
+        clk_emit(0x0Fu | 0xF8u << 8, usb);
     }
 }
 static void arp_block(uint32_t n)

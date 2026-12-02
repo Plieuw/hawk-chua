@@ -10,6 +10,7 @@
 #include "ble/ble.h"
 #include "ble/ble_util.h"
 #include "ble_clock.h"
+#define BLE_APP_LINKED 1                         /* (arp.c: the clock and SEQ's scale to the other FM-1) */
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
 #if FELUCCA_BLE_AUDIO_HOLD

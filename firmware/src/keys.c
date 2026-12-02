@@ -303,6 +303,14 @@ static void midi_in_block(void)
         mi_r++;
         if ((src == 2u && !sys.midi_trs) || (src == 1u && !(sys.midi_usb & 1u)))
             continue;                            /* (the GLO page: that input off) */
+        if (src == 3u && st == 0xB0u && (d1 == 102u || d1 == 103u)) {   /* Bluetooth: the other FM-1's SEQ NOTE QUANT, ROOT
+                                                  * (arp.c clk_share; any channel) */
+            if (d1 == 102u)
+                sys.k_lq = (uint8_t)(d2 % LQ_N);
+            else
+                sys.k_root = (uint8_t)(d2 % 13u);
+            continue;
+        }
         if (sys.multi && sys.ch_b && st < 0xF0u && ((pkt >> 8) & 0x0Fu) == (sys.ch_b + 15u) % 16u) {   /* MULTI: B's channel
                                                   * (OMNI: B layered on A, synth.c's play_on) */
             if (st == 0x90u && d2)

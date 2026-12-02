@@ -217,7 +217,9 @@ static void ble_app_midi_out(uint32_t pkt, uint32_t ms);
 static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 {
 #if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
-    ble_app_midi_out(pkt, fm1_ms);
+    if (((pkt >> 8) & 0xFFu) >= 0xF8u)          /* Bluetooth: the clock and the transport only, no notes (two FM-1s
+                                                  * share the tempo; arp.c clk_out also sends SEQ's QUANT and ROOT) */
+        ble_app_midi_out(pkt, fm1_ms);
 #endif
     if (usb.config && mo_w - mo_r < MQ) {
         midi_out_q[mo_w % MQ] = pkt;
