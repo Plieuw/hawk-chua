@@ -9,6 +9,14 @@ on:
       crash_addrs:
         description: "a CRASH screen's addresses (hex, spaces between)"
         required: true
+      build_env:
+        description: "the crashed build's settings, e.g. FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 (empty: the ordinary build)"
+        required: false
+        default: ""
+      version:
+        description: "the crashed build's version string, as it was built (e.g. v0.1-37fb556-ble-runtime): the same layout"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -45,7 +53,16 @@ jobs:
           exit 1
 
       - name: Build
-        run: ./build.sh
+        env:
+          BUILD_ENV: ${{ github.event.inputs.build_env }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -e
+          for kv in $BUILD_ENV; do
+            case "$kv" in FELUCCA_*=*) export "$kv" ;; *) echo "::error::not a FELUCCA_ setting: $kv"; exit 1 ;; esac
+          done
+          [ -z "$VERSION" ] || export FELUCCA_VERSION="$VERSION"
+          ./build.sh
 
       - name: Crash addresses
         run: |
