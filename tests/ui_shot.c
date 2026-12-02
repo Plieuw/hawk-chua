@@ -57,7 +57,7 @@ static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h */
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 };
 static struct { volatile uint32_t notes, buttons; } fm1_in;
-static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL];
+static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL], fm1_led_mid[FM1_NCOL];
 static int fm1_led_anim_on(void) { return 0; }
 static int32_t enc_steps[7];
 static int32_t fm1_enc_take(uint32_t e) { int32_t s = enc_steps[e]; enc_steps[e] = 0; return s; }
@@ -916,6 +916,37 @@ int main(int argc, char **argv)
         st_load(OBJ_SETTINGS, &st, sizeof st);
         ok &= st.decay == 44u;
         if (!ok) { printf("auto save FAIL (%u)\n", st.decay); bad = 1; }
+    }
+    {   /* the keys' LEDs: the ARP playing lights the note it plays, the keys held dimmed (fm1_led_mid); a knob turned
+         * on HOME: its value a dimmed bar; no ARP: the keys held lit */
+        uint32_t b, k, step, seen_a = 0, seen_b = 0, ok = 1;
+#define KLIT(l, k) ({ uint32_t p_, r_, f_ = 0; for (p_ = 0; p_ < FM1_NCOL; p_++) for (r_ = 1; r_ < 5u; r_++) \
+            if (FM1_KEYMAP[r_][p_] == (int8_t)(14u + (k)) && ((l)[p_] >> r_ & 1u)) f_ = 1; f_; })
+        preset_load(0);
+        sys.octave = 0; sys.page = 0; ui_hot = 9; sys.arp_on = 0; sys.k_on = 0;
+        fm1_in.notes = 1u << 7 | 1u << 11;                  /* (C4, E4 held) */
+        ui_leds();
+        ok &= KLIT(fm1_led, 7) && KLIT(fm1_led, 11) && !KLIT(fm1_led_mid, 7);
+        sys.arp_on = 1; arp_add(60, 100); arp_add(64, 100);
+        for (step = 0; step < 8u; step++) {
+            for (b = 0; b < 200u; b++) { arp_block(CTL); synth_render(abuf_, CTL); fm1_ms++; }
+            ui_leds();
+            for (k = 0; k < NKEYS; k++)
+                if (KLIT(fm1_led, k) && k % 12u != 7u && k % 12u != 11u)
+                    ok = 0;                                    /* (only what it plays: C, E, an octave up too) */
+            seen_a |= KLIT(fm1_led, 7) || KLIT(fm1_led, 19);
+            seen_b |= KLIT(fm1_led, 11) || KLIT(fm1_led, 23);
+            ok &= (KLIT(fm1_led, 7) ^ KLIT(fm1_led_mid, 7)) && (KLIT(fm1_led, 11) ^ KLIT(fm1_led_mid, 11));   /* (held:
+                                                                * played lit, else dimmed) */
+        }
+        ok &= seen_a && seen_b;
+        sys.arp_on = 0; arp_reset(); fm1_in.notes = 0;
+        ui_hot = 0; ui_hot_ms = fm1_ms;
+        ui_leds();
+        ok &= !KLIT(fm1_led, 0) && KLIT(fm1_led_mid, 0);
+        ui_hot = 9;
+#undef KLIT
+        if (!ok) { printf("key LEDs (ARP notes lit, held keys dimmed) FAIL\n"); bad = 1; }
     }
     if (off_screen) {
         printf("%d strips drawn outside the screen FAIL\n", off_screen);

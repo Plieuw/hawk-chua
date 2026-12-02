@@ -56,7 +56,7 @@ static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h */
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 };
 static struct { volatile uint32_t notes, buttons; } fm1_in;
-static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL];
+static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL], fm1_led_mid[FM1_NCOL];
 static int fm1_led_anim_on(void) { return 0; }
 static int32_t enc_steps[7];
 static int32_t fm1_enc_take(uint32_t e) { int32_t s = enc_steps[e]; enc_steps[e] = 0; return s; }
@@ -115,6 +115,7 @@ static uint8_t store_in[OBJ_MAX];
 EXPORT(emu_fb) uint16_t *emu_fb(void) { return fb; }
 EXPORT(emu_audio) int32_t *emu_audio(void) { return abuf; }
 EXPORT(emu_leds) uint8_t *emu_leds(void) { return fm1_led; }
+EXPORT(emu_leds_mid) uint8_t *emu_leds_mid(void) { return fm1_led_mid; }   /* (the dimmed keys: ui.c ui_leds) */
 EXPORT(emu_store_buf) uint8_t *emu_store_buf(void) { return store_in; }
 EXPORT(emu_store) void emu_store(uint32_t obj, uint32_t len)   /* before emu_init: what the page kept */
 {
