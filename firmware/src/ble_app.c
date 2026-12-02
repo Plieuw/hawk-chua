@@ -13,7 +13,6 @@
 #define BLE_APP_LINKED 1                         /* (arp.c: the clock and SEQ's scale to the other FM-1) */
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
-static void ble_app_quiet(void);         /* main.c, after audio.c: the output's buffer cleared */
 static void ble_app_service(void);
 #endif
 
@@ -286,21 +285,10 @@ static void ble_app_radio_start(void)
                                       * BLE start with it crashed an interrupt soon after, 2026-12-02: code read from
                                       * the flash came back wrong, in chua_step a jump to 0x146F.) */
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
-    /* The radio's start-up with every interrupt held. Parts of it leave the flash path (XIP) unusable for a while,
-       and an interrupt that fetched from the flash then crashed: the audio, in synth_render_, a misaligned store
-       after the audio had been stopped and resumed around it (beta 2.1.8, 2026-12-02), and with the audio running,
-       a jump to 0x480 from a call into the flash, with the start-up still under way (stage 1: ui_input; USB on,
-       just after an install). Held, nothing but this runs until it is done: no interrupt on core 0, and core 1
-       works only for the audio interrupt (hal/fm1_cpu1.h). The output is cleared first, so the DMA plays silence
-       meanwhile (a short gap, not a buzz); the delays in it are timed by TIMER4 (fm1_delay_us), not by an
-       interrupt; the watchdog is armed for 32 s above. */
-    icfg = fm1_icfg();
-    ble_app_quiet();
-    fm1_irq_off();
+    /* The radio's start-up as fm1-base runs it on an FM-1: the interrupts on and the audio running (the
+       calibration runs with the interrupts on, as JieLi's SDK: held, it froze the FM-1, 2026-12-02; its bursts that
+       must not be interrupted hold them themselves, fm1_ble_rf.h) */
     ble_hw_wl82_start(&ba_trims);
-    fm1_icfg_set(icfg);
-    if (icfg & 0x100u)
-        fm1_irq_on();
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
     ba_up = 1u;
 }

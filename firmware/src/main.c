@@ -216,14 +216,6 @@ void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 #endif
 
-#if FELUCCA_BLE_RUNTIME
-static void ble_app_quiet(void)                  /* (ble_app.c, the radio's start: the DMA plays silence meanwhile) */
-{
-    uint32_t i;
-    for (i = 0; i < 2u * HALF_WORDS; i++)
-        abuf[i] = 0;
-}
-#endif
 
 static void fm1_main(void)
 {
