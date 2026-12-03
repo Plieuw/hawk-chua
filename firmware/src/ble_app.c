@@ -263,6 +263,7 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
+#include "../hal/fm1_xip.h"                   /* (FM1_XIP: the flash's address in the XIP window) */
 static int ba_vm_read(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* (the plain XIP window above 0x93000) */
 {
     const uint8_t *p;
