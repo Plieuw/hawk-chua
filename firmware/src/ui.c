@@ -4662,7 +4662,7 @@ static void ui_input(void)
             int32_t mode = clamp((int32_t)ble_app_mode() + s, BLE_APP_OFF, BLE_APP_HOST);
             int r = ble_app_set_mode((uint8_t)mode);
             ui_say(r ? "BLE MODE UNAVAILABLE" : mode == BLE_APP_OFF ? "BLE OFF" :
-                   ble_app_clock() == 1 ? "BLE ON, OWN CALIBRATION" : ble_app_clock() == 0 ? "BLE ON, NO STORED CAL" :
+                   ble_app_clock() == 1 ? "BLE ON, POWER SET" :
                    mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
             ui_hot = 0; ui_hot_ms = fm1_ms; ui_force = 1;
         }

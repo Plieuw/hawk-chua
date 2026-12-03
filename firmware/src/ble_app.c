@@ -12,6 +12,7 @@
 #include "ble_clock.h"
 #define BLE_APP_LINKED 1                         /* (arp.c: the clock and SEQ's scale to the other FM-1) */
 #if FELUCCA_BLE_RUNTIME
+#include "../hal/fm1_power.h"
 #include "ble/ble_scan.h"
 static void ble_app_service(void);
 #endif
@@ -42,7 +43,9 @@ static ble_clock_t ba_clock[BLE_CLOCK_MAX_SOURCES] BLE_POOL;
 static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
-static int8_t ba_clk = 9;               /* the radio's calibration at its start: 1 this unit's stored one, 0 none (9 not started) */
+static uint8_t ba_pw_was, ba_pw_moved;   /* (the supplies before: VDC14 << 4 | SYSVDD; the DC-DC moved)
+                                         */
+static int8_t ba_clk = 9;               /* the radio's start: 1 the supplies raised to M-VAVE's, 0 they were (9 not started) */
 static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
@@ -263,19 +266,6 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
-#include "../hal/fm1_xip.h"                   /* (FM1_XIP: the flash's address in the XIP window) */
-static int ba_vm_read(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* (the plain XIP window above 0x93000) */
-{
-    const uint8_t *p;
-    (void)ctx;
-    if (off < 0x93000u || off + n > 0x100000u)
-        return -1;
-    p = (const uint8_t *)FM1_XIP(off);
-    while (n--)
-        *dst++ = *p++;
-    return 0;
-}
-
 static void ble_app_radio_start(void)
 {
     uint32_t icfg;
@@ -293,23 +283,22 @@ static void ble_app_radio_start(void)
         fm1_irq_on();
 
     ble_init(ba_addr, 1u);
-    /* The radio's calibration: this unit's own, as the factory stored it in stock V15's VM (0x0E8000: HAWK CHUA
-       never writes there; the Transporter neither), records 106 107 108 187, CRC-checked (ble_vm.c); with it the
-       start-up measures nothing (fm1_rf_cal_on 0), as stock does. Without it the VCO bands measured and the rest
-       of 187 zeros (2), which ran without USB but crashed with it. (1, all measured, as fm1-base: it crashed and
-       froze this FM-1 in the measurement, 2026-12-03; so did setting the clock first.) */
-    {
-        struct ble_vm_info vi;
-        struct ble_rf_trims t = ba_trims;
-        if (ble_vm_scan(ba_vm_read, 0, &vi, &t, 0, 0) == 1) {
-            ba_trims = t;
-            fm1_rf_cal_on = 0u;
-            ba_clk = 1;
-        } else {
-            fm1_rf_cal_on = 2u;
-            ba_clk = 0;
-        }
-    }
+    /* The supplies as M-VAVE's own firmware sets them (fm1_power.h): VDC14 7 (1.60 V), SYSVDD 15 (1.38 V), the 1.3 V
+       supply on its DC-DC, VDDIO 3.2 V. The boot loader leaves them lower and the always-on P33 keeps whatever ran
+       last; an FM-1 that has not run V15 lately lacks them, and under the radio's calibration current its flash and
+       SRAM reads come back wrong (SIDOU's notes, 2026-11-07; this FM-1's crashes and freezes, 2026-12-02/03, every
+       one code read wrong). SIDOU sets them at every boot; here when BLE is first chosen. Interrupts off, as SIDOU. */
+    icfg = fm1_icfg();
+    fm1_irq_off();
+    ba_pw_was = (uint8_t)(fm1_vdc14() << 4 | fm1_sysvdd());
+    fm1_vdc14_raise(7u);
+    fm1_sysvdd_raise(15u);
+    ba_pw_moved = (uint8_t)fm1_power_stock();
+    fm1_icfg_set(icfg);
+    if (icfg & 0x100u)
+        fm1_irq_on();
+    fm1_rf_cal_on = 1u;              /* measured, as SIDOU and fm1-base, where this radio code runs on FM-1s */
+    ba_clk = (int8_t)(ba_pw_was != (7u << 4 | 15u) || ba_pw_moved);
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
     /* The radio's start-up as fm1-base runs it on an FM-1: the interrupts on and the audio running (the
        calibration runs with the interrupts on, as JieLi's SDK: held, it froze the FM-1, 2026-12-02; its bursts that
