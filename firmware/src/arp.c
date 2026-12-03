@@ -40,8 +40,9 @@ static void gen_lit(uint32_t note, int on)
 #else
 #define GEN_SYNC() 0u
 #endif
-#define GQN 64u
-static struct { uint32_t t; uint8_t note, vel, on; } gq[GQN];
+#define GQN 32u
+static struct { uint32_t t; uint8_t note, vel, on; } gq[GQN] __attribute__((section(".pool"), aligned(4)));   /* (the pool:
+                                                  * RAM's headroom is spent) */
 static uint32_t gq_r, gq_w, gen_t;
 static void gen_play(uint32_t on, uint32_t note, uint32_t vel)
 {
