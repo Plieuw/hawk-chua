@@ -266,6 +266,38 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
+/* SYNC (the BLE page's knob 2 in DEVICE): this FM-1's own sound held back by the link's delay, so the FM-1 that
+   follows its clock over Bluetooth plays with it. Only while a link is up and this FM-1's clock is the one sent
+   (CLOCK INTERNAL); 0..40 ms, 10 at the start, not saved. The line is in the pool (int16 stereo, 40 ms: 7 KB). */
+#define BA_DLY_MAX 1764u                         /* (40 ms at 44.1 kHz) */
+static int16_t ba_dly[2u * BA_DLY_MAX] BLE_POOL;
+static uint16_t ba_dly_w;
+static uint8_t ba_sync_ms = 10;                 /* (an estimate: half an 11.25 ms interval, the polls and a block
+                                                  * each side; set it by ear on knob 2 and it becomes the default) */
+static void ble_app_out_delay(int32_t *out, uint32_t n)   /* (the audio interrupt, after synth_render) */
+{
+    uint32_t i, d = (uint32_t)ba_sync_ms * FS / 1000u, on = ba_up && ba_live && sys.clk_int && d;
+    if (!ba_up)
+        return;
+    for (i = 0; i < n; i++) {
+        uint32_t w = ba_dly_w, r = (w + BA_DLY_MAX - d) % BA_DLY_MAX;
+        int32_t l = out[2u * i], rr = out[2u * i + 1u];
+        ba_dly[2u * w] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
+        ba_dly[2u * w + 1u] = (int16_t)(rr > 32767 ? 32767 : rr < -32768 ? -32768 : rr);
+        if (on) {
+            out[2u * i] = ba_dly[2u * r];
+            out[2u * i + 1u] = ba_dly[2u * r + 1u];
+        }
+        ba_dly_w = (uint16_t)(w + 1u == BA_DLY_MAX ? 0u : w + 1u);
+    }
+}
+int ble_app_sync_ms(int step)
+{
+    int v = (int)ba_sync_ms + step;
+    ba_sync_ms = (uint8_t)(v < 0 ? 0 : v > 40 ? 40 : v);
+    return ba_sync_ms;
+}
+
 static void ble_app_radio_start(void)
 {
     uint32_t icfg;
@@ -576,6 +608,7 @@ void ble_app_task(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
 int ble_app_clock(void) { return 9; }
+int ble_app_sync_ms(int step) { (void)step; return -1; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

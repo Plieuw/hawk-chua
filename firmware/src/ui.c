@@ -3359,7 +3359,13 @@ static void ui_draw(void)
         if (mode > BLE_APP_HOST) mode = BLE_APP_OFF;
         if (st > BLE_APP_ST_ERROR) st = BLE_APP_ST_ERROR;
         ui_cell(T_C1, "1 BLE MODE", MODE[mode]);
-        ui_cell(T_C2, "2 SCAN", st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
+        if (mode == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {   /* (DEVICE: SYNC, the delay for the follower) */
+            char ms[16];
+            fmt_int(ms, ble_app_sync_ms(0));
+            ui_cat(ms, sizeof ms, " MS");
+            ui_cell(T_C2, "2 SYNC", ms);
+        } else
+            ui_cell(T_C2, "2 SCAN", st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
         if (count) {
             if (ble_sel >= count) ble_sel = 0u;
             if (ble_app_scan_device(ble_sel, dev, &rssi) != 0)
@@ -4666,7 +4672,10 @@ static void ui_input(void)
                    mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
             ui_hot = 0; ui_hot_ms = fm1_ms; ui_force = 1;
         }
-        if ((s = ui_enc(EN_K2)) != 0) {
+        if ((s = ui_enc(EN_K2)) != 0 && ble_app_mode() == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {
+            ble_app_sync_ms(s);                  /* SYNC */
+            ui_hot = 1; ui_hot_ms = fm1_ms; ui_force = 1;
+        } else if (s != 0) {
             int r = ble_app_scan_start();
             ui_say(r == 0 ? "BLE SCANNING" : r == -2 ? "BLE: WAIT" :
                    r == -3 ? "BLE: DISCONNECT FIRST" : "BLE: SELECT HOST");
