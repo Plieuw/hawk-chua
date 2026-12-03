@@ -3,6 +3,64 @@
 Status: experimental WL82 BLE backend, BLE-MIDI protocol stack, Device/Host lifecycle and UI are present on this branch. The real-radio and runtime configurations compile in CI, but the RF analog startup sequence and complete MIDI behavior have not yet passed physical FM1 validation. This branch is intentionally separate from `main`.
 The runtime build defaults to BLE Off; radio initialization is deferred until the user explicitly selects Device or Host. Historical notes below are retained for design traceability; the authoritative status and remaining gates are at the end of this document.
 
+
+## READ FIRST: status and lessons, 2026-12-03 (for people and AI agents)
+
+The sections below this one are the history of the port (2026-12-01); where they disagree with this section, this
+section is right. Branch `beta/2.1.8`; not on `main`; on the user's FM-1 BLE starts and runs (Device mode, with and
+without USB), the clock between two FM-1s is in test.
+
+### What works, what it took
+BLE MIDI (Off / Device / Host on the GLO page BLE MIDI, page 21; Off at every boot, not saved) runs on an FM-1 only
+because the radio's start-up (`ble_app_radio_start`, `firmware/src/ble_app.c`) now does, in this order:
+1. attaches the two WL82 interrupt vectors (first enable only);
+2. **raises the chip's supplies to M-VAVE's own levels** (`hal/fm1_power.h`, from felucca-bsp / SIDOU, MPL-2.0,
+   unchanged): VDC14 to 7 (1.60 V), SYSVDD to 15 (1.38 V), the 1.3 V supply onto its DC-DC, VDDIO 3.2 V, interrupts
+   off. The boot loader leaves 3 (1.40 V) and 11 (1.26 V); M-VAVE's V15 raises them as it starts; the always-on P33
+   keeps whatever ran last, so an FM-1 that has not run V15 lately is at the boot loader's levels. There, under the
+   radio's calibration current, **flash and SRAM reads come back wrong**: the crash is wherever the CPU happened
+   to be. Source: SIDOU's `docs/design-notes.md` ("The stock power setup before the radio", 2026-11-07);
+3. measures the radio's calibration (`fm1_rf_cal_on = 1`), with the interrupts on and the audio running, exactly as
+   fm1-base and SIDOU do on FM-1s.
+
+### Dead ends (do not repeat)
+Every one was a guess at a software cause for what was a supply problem. Five crash photos, five places: each
+"fix" only moved the crash.
+- `fm1_rf_cal_on = 2` (FOMA's: the VCO bands measured, the rest of record 187 from `ba_trims.x187`, which is all
+  zeros): ran without USB, crashed with USB in or just after an install.
+- Stopping the audio around the start-up (FOMA's `ble_app_audio_hold`): a misaligned store in `synth_render_` after.
+- Holding every interrupt for the whole start-up: the calibration needs them; the FM-1 froze.
+- Setting M-VAVE's 360 MHz clock first (`fm1_clock_stock`): froze at once. SIDOU does not do it either (the SDK's
+  SPL leaves 360 MHz).
+- The unit's stored calibration from stock V15's VM (0x0E8000, `ble_vm.c`): not needed once the supplies were right.
+
+### How to read a CRASH screen (debug.yml)
+The screen (main.c `fm1_fault`): vec, pc, emu, dbg, rets, rete, retx, sp, four ETM branch addresses, uptime s,
+then P(page) S(main-loop stage: 1 ui_input, 2 ui_leds, ...) A(1: in the audio interrupt) C(core 1 on) K L U(cpu %).
+Map addresses with `gh workflow run debug -f crash_addrs="..." -f build_env="FELUCCA_BLE_RUNTIME=1
+FELUCCA_BLE_CENTRAL=3" -f version="v0.1-<sha>-ble-runtime"` (the version string as the crashed build had it: the
+same layout; the job prints `image N B`, compare it with the build's). A PC at a tiny address, a fetch from RAM
+code that never runs there, a misaligned access in plain code: suspect the supplies / the flash path first.
+A CRASH screen with only its title: the report's own code could not be read either.
+
+### Two FM-1s on one clock (SYNC)
+- Bluetooth carries only the clock and transport (F8 FA FB FC; `usb.c midi_out_event`) and SEQ's NOTE QUANT / ROOT
+  (CC 102 / 103 on the TX channel, `arp.c clk_share`), from the FM-1 on CLOCK INTERNAL; no notes. The clock goes
+  out over Bluetooth even with USB OUT off.
+- A received clock is played at its sender's BLE-MIDI time + `BA_PLAYOUT_MS` (15 ms; `ble_app_when`): a constant
+  delay, no jitter (as BLE-MIDI's timestamps are meant to be used).
+- The sender holds its own output back by SYNC (`ble_app_out_delay`, audio.c after `synth_render`; a 40 ms line in
+  the pool), only while a link is up and it sends the clock. SYNC = half the shortest of the last eight ping round
+  trips (CC 104 out, CC 105 back: any HAWK CHUA answers) + 15 ms when the follower is a HAWK CHUA ("MEAS"); else
+  the measured wait of a clock for the radio (`ble_app_midi_pop`) + 5 ms ("EST"); + the user's offset (knob 2 in
+  DEVICE, -20..+30 ms, saved in the settings, version 33).
+
+### Rules that still hold
+- CLAUDE.md: nothing that touches the platform layer goes onto an install page untested; betas are the run's
+  artifacts, installed with the installer's `?beta` page. The BLE builds are `hawk-chua-ble-runtime-*`.
+- Copy proven radio code (fm1-base, SIDOU, felucca-bsp) unchanged; when something fails on the device, look first
+  at what they do *around* the radio (supplies, order, interrupts), not inside it.
+
 ## Target
 
 Add optional Bluetooth Low Energy MIDI to the standalone Felucca build of Hawk-Chua. Do not target the FM1 Open build. USB-MIDI, TRS MIDI, the updater, the audio engine and the existing panel workflow must keep working when BLE is disabled.

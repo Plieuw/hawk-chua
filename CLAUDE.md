@@ -18,3 +18,7 @@ lines) gets them back. Before anything goes onto an FM-1:
   the user installs, and recommend trying on one unit only.
 - Recovery tools: `open/rescue/` (UBOOT script, the SDK's update SysEx F0 22 24 35 7D F7 helper page), M-VAVE's FM1
   Open built unchanged (release `fm1-open-rescue`), github.com/kurogedelic/FM-1-transporter.
+- **Bluetooth (BLE MIDI, branch `beta/2.1.8`): read `docs/BLE-MIDI-FELUCCA.md`, section READ FIRST.** The radio
+  only runs after the chip's supplies are raised to M-VAVE's levels (`hal/fm1_power.h`); at the boot loader's,
+  flash and SRAM reads go wrong under the radio's current and the crash lands anywhere. Before guessing a software
+  cause for a radio crash, compare what fm1-base and SIDOU (github.com/dsablic/sidou) do around the radio.
