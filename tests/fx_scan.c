@@ -47,6 +47,29 @@ int main(int argc, char **argv)
     int md, src, a, b, c, d;
     palette_set(UI_PALETTE);
     (void)argc; (void)argv;
+    if (argc > 1 && argv[1][0] == 'm') {          /* MODAL's loudness over STRUCTURE, BRIGHTNESS and DAMPING */
+        for (a = 20; a <= 120; a += 50)
+            for (b = 40; b <= 127; b += 87) {
+                printf("st %3d br %3d:", a, b);
+                for (c = 30; c <= 110; c += 20) {
+                    double dr = run(0, RZ_MODAL, a, b, c, 12, 0, 0) + run(1, RZ_MODAL, a, b, c, 12, 0, 0);
+                    double we = run(0, RZ_MODAL, a, b, c, 12, 100, 0) + run(1, RZ_MODAL, a, b, c, 12, 100, 0);
+                    printf(" dm%3d %+5.1f", c, (we - dr) / 2);
+                }
+                printf("\n");
+            }
+        return 0;
+    }
+    if (argc > 1 && argv[1][0] == 'p') {          /* the FX page's presets: each one's loudness against the dry */
+        uint32_t i;
+        for (i = 0; i < NFX_PRESETS; i++) {
+            const fx_preset_t *f = &FX_PRESETS[i];
+            double d0 = run(0, f->model, f->st, f->br, f->dm, f->pos, 0, 0), d1 = run(1, f->model, f->st, f->br, f->dm, f->pos, 0, 0);
+            double w0 = run(0, f->model, f->st, f->br, f->dm, f->pos, f->mix, 0), w1 = run(1, f->model, f->st, f->br, f->dm, f->pos, f->mix, 0);
+            printf("%-16s %+6.1f dB (sustained %+6.1f, pluck %+6.1f)\n", f->name, (w0 - d0 + w1 - d1) / 2, w0 - d0, w1 - d1);
+        }
+        return 0;
+    }
     if (argc > 1 && argv[1][0] == 'k') {          /* the KALIMBA's noise over its knobs */
         for (a = 0; a < 3; a++) for (b = 0; b < 2; b++) for (c = 0; c < 2; c++) for (d = 0; d < 3; d++) {
             double hi, l = run(0, RZ_KALIMBA, ST[a], BR[b], DM[c], PO[d], 127, &hi), hm, lm = run(0, RZ_MODAL, ST[a], BR[b], DM[c], PO[d], 127, &hm);

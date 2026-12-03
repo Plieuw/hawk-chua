@@ -482,6 +482,16 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
     ms = (m1 - m0) / (int32_t)(n ? n : 1u);
     {
         int32_t oct = RZ_OFF[md] - (int32_t)(((int64_t)RZ_SLOPE[md] * (sys.fx_damp & 127u)) / 127);
+        if (md == RZ_MODAL) {                    /* MODAL's long decays: past DAMPING ~50 its energy grows faster than
+                                                  * the slope takes off, the more so the brighter (BELL, GLASS: +18,
+                                                  * +15 dB over the dry where the other models sit at +2..+6): the
+                                                  * rest, measured (tests/fx_scan m), half dB a step of 16, at
+                                                  * BRIGHTNESS 127; x (0.4 + 0.6 BRIGHTNESS) */
+            static const uint8_t TOP[9] = {0, 0, 0, 2, 10, 28, 38, 40, 40};
+            uint32_t d = sys.fx_damp & 127u, i = d >> 4, f = d & 15u;
+            int32_t u = (int32_t)(TOP[i] * (16u - f) + TOP[i + 1u] * f), sc = 102 + 154 * (int32_t)(sys.fx_bright & 127u) / 127;
+            oct -= (int32_t)(((int64_t)u * 5443 / 16 * sc) >> 8);   /* (half dB -> octaves Q16: 65536 / 12.04) */
+        }
         int32_t g = (int32_t)(((int64_t)RZ_GAIN[md] * px_exp2(oct)) >> 16), drn[CTL];
         memset(drn, 0, sizeof drn);
         if (md == RZ_BAGPIPE) {                  /* the drones: the whole instrument's, while a note holds the bag */

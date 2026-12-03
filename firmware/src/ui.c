@@ -1291,8 +1291,8 @@ static void part_edit_set(uint32_t p)           /* the knobs on part p (B: only 
 }
 static void lvl_set(void)                        /* (each part at its preset's measured level, or as it is) */
 {
-    synth_pgain[0] = sys.lvl_match ? PRESET_GAIN[part_preset(0) % NPRESETS] : 4096;
-    synth_pgain[1] = sys.lvl_match ? PRESET_GAIN[part_preset(1) % NPRESETS] : 4096;
+    synth_pgain[0] = sys.lvl_match ? (int32_t)PRESET_GAIN[part_preset(0) % NPRESETS] << 2 : 4096;   /* (Q10 -> Q12) */
+    synth_pgain[1] = sys.lvl_match ? (int32_t)PRESET_GAIN[part_preset(1) % NPRESETS] << 2 : 4096;
 }
 static void part_b_load_(uint32_t i);
 static void part_b_load(uint32_t i)              /* (B's preset: into B, edited or not) */
