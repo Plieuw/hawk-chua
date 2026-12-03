@@ -206,6 +206,7 @@ static uint32_t crash_seen __attribute__((section(".noinit")));   /* fm1_crash.c
 void ble_app_init(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
+int ble_app_clock(void) { return 9; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

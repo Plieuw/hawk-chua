@@ -65,6 +65,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 void ble_app_init(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return 0u; }
+int ble_app_clock(void) { return 9; }
 uint8_t ble_app_status(void) { return 0u; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

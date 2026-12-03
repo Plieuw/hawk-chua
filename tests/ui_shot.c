@@ -85,6 +85,7 @@ static void midi_out_event(uint32_t pkt) { (void)pkt; }   /* (usb.c: not in this
    while exercising its Off / Device / Host drawing and input paths. */
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return 0u; }
+int ble_app_clock(void) { return 9; }
 uint8_t ble_app_status(void) { return 0u; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

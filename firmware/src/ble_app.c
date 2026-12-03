@@ -12,6 +12,9 @@
 #include "ble_clock.h"
 #define BLE_APP_LINKED 1                         /* (arp.c: the clock and SEQ's scale to the other FM-1) */
 #if FELUCCA_BLE_RUNTIME
+#include "../hal/fm1_clock.h"
+#endif
+#if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
 static void ble_app_service(void);
 #endif
@@ -42,6 +45,7 @@ static ble_clock_t ba_clock[BLE_CLOCK_MAX_SOURCES] BLE_POOL;
 static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
+static int8_t ba_clk = 9;               /* fm1_clock_stock at the radio's start: 0 stock already, 1 set, -1 failed */
 static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
@@ -284,6 +288,16 @@ static void ble_app_radio_start(void)
                                       * ba_trims.x187, which is all zeros here: every other calibration value 0. Each
                                       * BLE start with it crashed an interrupt soon after, 2026-12-02: code read from
                                       * the flash came back wrong, in chua_step a jump to 0x146F.) */
+    /* the system clock as M-VAVE's firmware runs it (360 MHz, PLL1: fm1_clock.h, felucca-bsp; fm1-base sets it at
+       every start, where this radio code runs on an FM-1). A bootloader can leave another (m-bootloader: 320 MHz,
+       PLL1 off); the radio's calibration then crashed and froze this FM-1 (2026-12-03), code read from the flash
+       coming back wrong in fm1_rfc_adc_peak. Interrupts off around it, as fm1-base's start has them. */
+    icfg = fm1_icfg();
+    fm1_irq_off();
+    ba_clk = (int8_t)fm1_clock_stock();
+    fm1_icfg_set(icfg);
+    if (icfg & 0x100u)
+        fm1_irq_on();
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
     /* The radio's start-up as fm1-base runs it on an FM-1: the interrupts on and the audio running (the
        calibration runs with the interrupts on, as JieLi's SDK: held, it froze the FM-1, 2026-12-02; its bursts that
@@ -362,6 +376,7 @@ int ble_app_set_mode(uint8_t mode)
 }
 
 uint8_t ble_app_mode(void) { return ba_mode; }
+int ble_app_clock(void) { return ba_clk; }
 
 uint8_t ble_app_status(void)
 {
@@ -559,6 +574,7 @@ void ble_app_task(void)
 void ble_app_task(void) {}
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
+int ble_app_clock(void) { return 9; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }
