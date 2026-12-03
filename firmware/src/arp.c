@@ -32,18 +32,56 @@ static void gen_lit(uint32_t note, int on)
     } else
         gen_live[w] &= ~b;
 }
+/* SYNC (ble_app.c, Bluetooth): the notes the ARP and KARMA play, sounded that many samples late (their LEDs and the
+   MIDI out not), so a FM-1 following this one's clock over Bluetooth plays with it; the keys played by hand stay at
+   once. A queue in order (one delay for all); arp_block sounds what is due, a block at a time. */
+#if FELUCCA_BLE_RUNTIME
+#define GEN_SYNC() ble_app_sync_samples()
+#else
+#define GEN_SYNC() 0u
+#endif
+#define GQN 64u
+static struct { uint32_t t; uint8_t note, vel, on; } gq[GQN];
+static uint32_t gq_r, gq_w, gen_t;
+static void gen_play(uint32_t on, uint32_t note, uint32_t vel)
+{
+    uint32_t d = GEN_SYNC();
+    if ((!d && gq_r == gq_w) || gq_w - gq_r >= GQN) {
+        if (on)
+            play_on(note, vel);
+        else
+            play_off(note);
+        return;
+    }
+    gq[gq_w % GQN].t = gen_t + d;
+    gq[gq_w % GQN].note = (uint8_t)note;
+    gq[gq_w % GQN].vel = (uint8_t)vel;
+    gq[gq_w % GQN].on = (uint8_t)on;
+    gq_w++;
+}
+static void gen_due(uint32_t n)                  /* (arp_block: a block on; what is due sounds) */
+{
+    gen_t += n;
+    while (gq_r != gq_w && (int32_t)(gen_t - gq[gq_r % GQN].t) >= 0) {
+        uint32_t i = gq_r++ % GQN;
+        if (gq[i].on)
+            play_on(gq[i].note, gq[i].vel);
+        else
+            play_off(gq[i].note);
+    }
+}
 static void gen_on(uint32_t note, uint32_t vel)
 {
     uint32_t q = logic_q(note);
     gen_n++;
     if (gen_q[note] && gen_q[note] - 1u != q) {  /* (moved since: the one it sounded as ends) */
-        play_off(gen_q[note] - 1u);
+        gen_play(0, gen_q[note] - 1u, 0);
         gen_lit(gen_q[note] - 1u, 0);
     }
     gen_lit(q, 1);
     gen_q[note] = (uint8_t)(q + 1u);
     note = q;
-    play_on(note, vel);
+    gen_play(1, note, vel);
     if (gen_out[note])                           /* (the same note again: its old one ends first) */
         midi_out_event(0x08u | (0x80u | gen_ch[note]) << 8 | note << 16);
     gen_out[note] = 0;
@@ -61,7 +99,7 @@ static void gen_off(uint32_t note)
         note = q;
     }
     gen_lit(note, 0);
-    play_off(note);
+    gen_play(0, note, 0);
     if (gen_out[note]) {
         gen_out[note] = 0;
         midi_out_event(0x08u | (0x80u | gen_ch[note]) << 8 | note << 16);
@@ -728,6 +766,7 @@ static void clk_out(uint32_t n)
 }
 static void arp_block(uint32_t n)
 {
+    gen_due(n);
     clk_out(n);
     uint32_t tps = ARP_TPS[sys.arp_div % ARP_NDIV], gate = 8u + (sys.arp_gate & 127u) * 92u / 127u;   /* 8..100 % */
     uint32_t sw = 50u + (sys.arp_swing & 127u) * 33u / 127u;                                            /* 50..83 % */

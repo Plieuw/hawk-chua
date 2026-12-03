@@ -49,8 +49,9 @@ A CRASH screen with only its title: the report's own code could not be read eith
   out over Bluetooth even with USB OUT off.
 - A received clock is played at its sender's BLE-MIDI time + `BA_PLAYOUT_MS` (15 ms; `ble_app_when`): a constant
   delay, no jitter (as BLE-MIDI's timestamps are meant to be used).
-- The sender holds its own output back by SYNC (`ble_app_out_delay`, audio.c after `synth_render`; a 40 ms line in
-  the pool), only while a link is up and it sends the clock. SYNC = half the shortest of the last eight ping round
+- The sender plays its own ARP and KARMA notes late by SYNC (`arp.c gen_play`: a queue of note events, sounded by
+  `arp_block`; the keys played by hand stay at once), only while a link is up and it sends the clock. (A 40 ms
+  audio delay line was tried first: the pool's 8 KB headroom check refused its 7 KB.) SYNC = half the shortest of the last eight ping round
   trips (CC 104 out, CC 105 back: any HAWK CHUA answers) + 15 ms when the follower is a HAWK CHUA ("MEAS"); else
   the measured wait of a clock for the radio (`ble_app_midi_pop`) + 5 ms ("EST"); + the user's offset (knob 2 in
   DEVICE, -20..+30 ms, saved in the settings, version 33).

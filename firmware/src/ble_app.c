@@ -274,18 +274,16 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
-/* SYNC: this FM-1's own sound held back by the link's delay, so an FM-1 that follows its clock over Bluetooth plays
-   with it; only while a link is up and this FM-1's clock is the one sent (CLOCK INTERNAL). How much:
+/* SYNC: this FM-1's ARP and KARMA notes played late by the link's delay (arp.c gen_play: the notes, not the sound;
+   the keys played by hand stay at once), so an FM-1 that follows its clock over Bluetooth plays with it; only while
+   a link is up and this FM-1's clock is the one sent (CLOCK INTERNAL). How much:
    - another HAWK CHUA follows: measured. Each second a ping (CC 104, its number) goes with the clock; HAWK CHUA
      answers at once (CC 105); half the shortest of the last eight round trips is the way there, and the follower
      plays its clock BA_PLAYOUT_MS after the sender's time (ble_app_when): so that, plus BA_PLAYOUT_MS;
    - any other device with a clock: what this side knows, how long a clock waits here for the radio (ba_air_q8,
      measured as each one leaves), + 5 ms for the other side (an estimate);
-   and SYNC's own offset (knob 2: -20 .. +30 ms, saved) on either. 0 .. 40 ms in all. The line is in the pool
-   (int16 stereo, 40 ms: 7 KB). Pings are CCs nothing else uses here (others ignore them). */
-#define BA_DLY_MAX 1764u                         /* (40 ms at 44.1 kHz) */
-static int16_t ba_dly[2u * BA_DLY_MAX] BLE_POOL;
-static uint16_t ba_dly_w;
+   and SYNC's own offset (knob 2: -20 .. +30 ms, saved) on either. 0 .. 40 ms in all. Pings are CCs nothing else
+   uses here (others ignore them). */
 static int8_t ba_sync_adj;
 static uint8_t ba_ping_seq, ba_rtt_n, ba_rtt[8];
 static uint32_t ba_ping_ms, ba_pong_ms;
@@ -322,22 +320,9 @@ static void ble_app_ping_in(uint32_t cc, uint32_t v, uint32_t ch)   /* (keys.c, 
         ba_pong_ms = fm1_ms;
     }
 }
-static void ble_app_out_delay(int32_t *out, uint32_t n)   /* (the audio interrupt, after synth_render) */
+static uint32_t ble_app_sync_samples(void)     /* (arp.c, the audio interrupt: how late its notes play, samples) */
 {
-    uint32_t i, d = ble_app_sync_total() * FS / 1000u, on = ba_up && ba_live && sys.clk_int && d;
-    if (!ba_up)
-        return;
-    for (i = 0; i < n; i++) {
-        uint32_t w = ba_dly_w, r = (w + BA_DLY_MAX - d) % BA_DLY_MAX;
-        int32_t l = out[2u * i], rr = out[2u * i + 1u];
-        ba_dly[2u * w] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
-        ba_dly[2u * w + 1u] = (int16_t)(rr > 32767 ? 32767 : rr < -32768 ? -32768 : rr);
-        if (on) {
-            out[2u * i] = ba_dly[2u * r];
-            out[2u * i + 1u] = ba_dly[2u * r + 1u];
-        }
-        ba_dly_w = (uint16_t)(w + 1u == BA_DLY_MAX ? 0u : w + 1u);
-    }
+    return ba_up && ba_live && sys.clk_int ? ble_app_sync_total() * FS / 1000u : 0u;
 }
 int ble_app_sync_ms(int step)                    /* SYNC's offset moved by step; -> the delay in all */
 {

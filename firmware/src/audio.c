@@ -25,9 +25,6 @@ static void audio_block(int32_t *out, uint32_t n)
 {
     keys_block();
     synth_render(out, n);
-#if FELUCCA_BLE_RUNTIME
-    ble_app_out_delay(out, n);                          /* (SYNC: held back for the FM-1 following over Bluetooth) */
-#endif
 #if FELUCCA_UAC
     uac_tap(out, n);                                    /* the USB audio input: the same output */
 #endif
