@@ -664,7 +664,13 @@ static void arp_lstep(int pass)                  /* (a step due at this clock: t
 #ifdef BLE_APP_LINKED                            /* (ble_app.c in the build) */
 #define CLK_BLE() (ba_live != 0)                 /* (ble_app.c: a Bluetooth MIDI link ready) */
 #define CLK_BLE_OUT(p) ble_app_midi_out((p), fm1_ms)
+#if FELUCCA_BLE_RUNTIME
+#define CLK_BLE_PING(ch) ble_app_ping(ch)         /* (SYNC's measurement: ble_app.c) */
 #else
+#define CLK_BLE_PING(ch) ((void)0)
+#endif
+#else
+#define CLK_BLE_PING(ch) ((void)0)
 #define CLK_BLE() 0
 #define CLK_BLE_OUT(p) ((void)0)
 #endif
@@ -691,6 +697,8 @@ static void clk_share(int ble)
         root_s = sys.k_root;
         at = fm1_ms;
     }
+    if (ble && sys.clk_int)
+        CLK_BLE_PING(sys.midi_tx & 15u);
     live_s = (uint8_t)ble;
 }
 static void clk_out(uint32_t n)

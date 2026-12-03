@@ -16,7 +16,9 @@ void ble_app_init(void);
 int ble_app_set_mode(uint8_t mode);
 uint8_t ble_app_mode(void);
 int ble_app_clock(void);
-int ble_app_sync_ms(int step);                    /* SYNC: this FM-1's sound held back for the one following its clock, ms after the step; -1 none */                          /* the clock set at the radio's start: 0 stock, 1 set, -1 failed, 9 not started */
+int ble_app_sync_ms(int step);
+int ble_app_sync_adj(int set, int v);               /* SYNC's own offset (the settings), ms */
+int ble_app_sync_hawk_on(void);                    /* SYNC measured: another HAWK CHUA answers */                    /* SYNC: this FM-1's sound held back for the one following its clock, ms after the step; -1 none */                          /* the clock set at the radio's start: 0 stock, 1 set, -1 failed, 9 not started */
 uint8_t ble_app_status(void);
 int ble_app_scan_start(void);
 uint8_t ble_app_scan_count(void);

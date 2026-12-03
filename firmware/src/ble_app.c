@@ -75,6 +75,8 @@ void ble_app_init(void)
 #endif
 }
 
+#define BA_PLAYOUT_MS 15u                        /* (a clock from Bluetooth: its sender's time + this; > an 11.25 ms
+                                                  * interval and the polls, so every tick is early, none late) */
 static uint32_t ble_app_when(uint16_t ts)
 {
     /* Map the sender's wrapping 13-bit millisecond clock onto fm1_ms.
@@ -96,7 +98,8 @@ static uint32_t ble_app_when(uint16_t ts)
     }
     if (late > 50u)
         late = 50u;
-    return now - late;
+    return now - late + BA_PLAYOUT_MS;           /* (a clock played at its sender's time + a fixed wait: no jitter left,
+                                                  * the same delay every tick; ble_clock.h holds it till then) */
 }
 
 /* Stack -> firmware callbacks. All are bounded and allocation-free. */
@@ -109,10 +112,15 @@ BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms)
     return 1;
 }
 
+static uint32_t ba_air_q8;                       /* SYNC: how long a clock waits here for the air, ms Q8 (averaged) */
 BLE_API void ble_app_midi_pop(void)
 {
-    if (bao_r != bao_w)
+    if (bao_r != bao_w) {
+        uint32_t at = bao_r % BAQ, d = fm1_ms - ba_out[at].when_ms;
+        if (((ba_out[at].pkt >> 8) & 255u) == 0xF8u && d < 100u)   /* (the radio takes it for an event: now) */
+            ba_air_q8 = ba_air_q8 ? ba_air_q8 + (int32_t)((d << 8) - ba_air_q8) / 16 : d << 8;
         bao_r++;
+    }
 }
 
 BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
@@ -266,17 +274,57 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
-/* SYNC (the BLE page's knob 2 in DEVICE): this FM-1's own sound held back by the link's delay, so the FM-1 that
-   follows its clock over Bluetooth plays with it. Only while a link is up and this FM-1's clock is the one sent
-   (CLOCK INTERNAL); 0..40 ms, 10 at the start, not saved. The line is in the pool (int16 stereo, 40 ms: 7 KB). */
+/* SYNC: this FM-1's own sound held back by the link's delay, so an FM-1 that follows its clock over Bluetooth plays
+   with it; only while a link is up and this FM-1's clock is the one sent (CLOCK INTERNAL). How much:
+   - another HAWK CHUA follows: measured. Each second a ping (CC 104, its number) goes with the clock; HAWK CHUA
+     answers at once (CC 105); half the shortest of the last eight round trips is the way there, and the follower
+     plays its clock BA_PLAYOUT_MS after the sender's time (ble_app_when): so that, plus BA_PLAYOUT_MS;
+   - any other device with a clock: what this side knows, how long a clock waits here for the radio (ba_air_q8,
+     measured as each one leaves), + 5 ms for the other side (an estimate);
+   and SYNC's own offset (knob 2: -20 .. +30 ms, saved) on either. 0 .. 40 ms in all. The line is in the pool
+   (int16 stereo, 40 ms: 7 KB). Pings are CCs nothing else uses here (others ignore them). */
 #define BA_DLY_MAX 1764u                         /* (40 ms at 44.1 kHz) */
 static int16_t ba_dly[2u * BA_DLY_MAX] BLE_POOL;
 static uint16_t ba_dly_w;
-static uint8_t ba_sync_ms = 10;                 /* (an estimate: half an 11.25 ms interval, the polls and a block
-                                                  * each side; set it by ear on knob 2 and it becomes the default) */
+static int8_t ba_sync_adj;
+static uint8_t ba_ping_seq, ba_rtt_n, ba_rtt[8];
+static uint32_t ba_ping_ms, ba_pong_ms;
+static int ble_app_sync_hawk(void) { return ba_rtt_n && fm1_ms - ba_pong_ms < 5000u; }
+static uint32_t ble_app_sync_total(void)
+{
+    int32_t t;
+    if (ble_app_sync_hawk()) {
+        uint32_t i, m = 255u;
+        for (i = 0; i < ba_rtt_n; i++)
+            m = ba_rtt[i] < m ? ba_rtt[i] : m;
+        t = (int32_t)(m / 2u + BA_PLAYOUT_MS);
+    } else
+        t = (int32_t)((ba_air_q8 + 128u) >> 8) + 5;
+    t += ba_sync_adj;
+    return (uint32_t)(t < 0 ? 0 : t > 40 ? 40 : t);
+}
+static void ble_app_ping(uint32_t ch)            /* (arp.c clk_share, the audio interrupt: the FM-1 sending the clock) */
+{
+    if (!ba_live || fm1_ms - ba_ping_ms < 1000u)
+        return;
+    ba_ping_seq = (uint8_t)((ba_ping_seq + 1u) & 127u);
+    ba_ping_ms = fm1_ms;
+    ble_app_midi_out(0x0Bu | (0xB0u | (ch & 15u)) << 8 | 104u << 16 | (uint32_t)ba_ping_seq << 24, fm1_ms);
+}
+static void ble_app_ping_in(uint32_t cc, uint32_t v, uint32_t ch)   /* (keys.c, the audio interrupt: CC 104 / 105 in) */
+{
+    if (cc == 104u)                              /* (a ping: back at once) */
+        ble_app_midi_out(0x0Bu | (0xB0u | (ch & 15u)) << 8 | 105u << 16 | (v & 127u) << 24, fm1_ms);
+    else if (v == ba_ping_seq && fm1_ms - ba_ping_ms < 200u) {
+        ba_rtt[ba_rtt_n < 8u ? ba_rtt_n : (uint8_t)(ba_ping_seq & 7u)] = (uint8_t)(fm1_ms - ba_ping_ms);
+        if (ba_rtt_n < 8u)
+            ba_rtt_n++;
+        ba_pong_ms = fm1_ms;
+    }
+}
 static void ble_app_out_delay(int32_t *out, uint32_t n)   /* (the audio interrupt, after synth_render) */
 {
-    uint32_t i, d = (uint32_t)ba_sync_ms * FS / 1000u, on = ba_up && ba_live && sys.clk_int && d;
+    uint32_t i, d = ble_app_sync_total() * FS / 1000u, on = ba_up && ba_live && sys.clk_int && d;
     if (!ba_up)
         return;
     for (i = 0; i < n; i++) {
@@ -291,12 +339,20 @@ static void ble_app_out_delay(int32_t *out, uint32_t n)   /* (the audio interrup
         ba_dly_w = (uint16_t)(w + 1u == BA_DLY_MAX ? 0u : w + 1u);
     }
 }
-int ble_app_sync_ms(int step)
+int ble_app_sync_ms(int step)                    /* SYNC's offset moved by step; -> the delay in all */
 {
-    int v = (int)ba_sync_ms + step;
-    ba_sync_ms = (uint8_t)(v < 0 ? 0 : v > 40 ? 40 : v);
-    return ba_sync_ms;
+    int v = (int)ba_sync_adj + step;
+    ba_sync_adj = (int8_t)(v < -20 ? -20 : v > 30 ? 30 : v);
+    return (int)ble_app_sync_total();
 }
+int ble_app_sync_adj(int set, int v)             /* (the settings: SYNC's own offset, read or set) */
+{
+    if (set)
+        ba_sync_adj = (int8_t)(v < -20 ? -20 : v > 30 ? 30 : v);
+    return ba_sync_adj;
+}
+int ble_app_sync_hawk_on(void) { return ble_app_sync_hawk(); }
+
 
 static void ble_app_radio_start(void)
 {
@@ -609,6 +665,8 @@ int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return BLE_APP_OFF; }
 int ble_app_clock(void) { return 9; }
 int ble_app_sync_ms(int step) { (void)step; return -1; }
+int ble_app_sync_adj(int set, int v) { (void)set; (void)v; return 0; }
+int ble_app_sync_hawk_on(void) { return 0; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

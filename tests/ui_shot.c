@@ -87,6 +87,8 @@ int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
 uint8_t ble_app_mode(void) { return 0u; }
 int ble_app_clock(void) { return 9; }
 int ble_app_sync_ms(int step) { (void)step; return -1; }
+int ble_app_sync_adj(int set, int v) { (void)set; (void)v; return 0; }
+int ble_app_sync_hawk_on(void) { return 0; }
 uint8_t ble_app_status(void) { return 0u; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

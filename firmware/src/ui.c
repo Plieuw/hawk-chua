@@ -1455,6 +1455,7 @@ typedef struct {
                                                   * VOICE_NAME, A bits 0-3, B 4-7: with GLIDE) */
     uint8_t analog;                              /* (30: saved; before: INITIAL) */
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
+    int8_t ble_sync;                             /* (33: BLE SYNC's own offset, ms; before: 0) */
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1568,6 +1569,7 @@ static void settings_boot(void)    /* power-on, before the audio */
                 hi = feg.curve[i] > hi ? feg.curve[i] : hi;
             }
             feg.ref = (uint8_t)(s.snd >= 31u ? s.feg_ref & 127u : (lo + hi + 1u) / 2u);
+            ble_app_sync_adj(1, s.snd >= 33u ? s.ble_sync : 0);
         }
         sys.k_on = 0;
         sys.k_ge = (uint8_t)(s.k_ge % KGE_N);
@@ -1663,7 +1665,7 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 32;
+    s.snd = 33;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
@@ -1744,6 +1746,7 @@ static void settings_fill_now(settings_t *sp)
     s.feg_has = sys.feg_has;
     s.feg_npts = sys.feg_npts;
     s.feg_ref = feg.ref;
+    s.ble_sync = (int8_t)ble_app_sync_adj(0, 0);
     memcpy(s.feg_curve, feg.curve, sizeof s.feg_curve);
     s.k_on = sys.k_on;
     s.k_ge = sys.k_ge;
@@ -3359,10 +3362,11 @@ static void ui_draw(void)
         if (mode > BLE_APP_HOST) mode = BLE_APP_OFF;
         if (st > BLE_APP_ST_ERROR) st = BLE_APP_ST_ERROR;
         ui_cell(T_C1, "1 BLE MODE", MODE[mode]);
-        if (mode == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {   /* (DEVICE: SYNC, the delay for the follower) */
-            char ms[16];
+        if (mode == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {   /* (DEVICE: SYNC, the delay for the follower:
+                                                                    * measured with a HAWK CHUA, else estimated) */
+            char ms[20];
             fmt_int(ms, ble_app_sync_ms(0));
-            ui_cat(ms, sizeof ms, " MS");
+            ui_cat(ms, sizeof ms, ble_app_sync_hawk_on() ? " MS MEAS" : " MS EST");
             ui_cell(T_C2, "2 SYNC", ms);
         } else
             ui_cell(T_C2, "2 SCAN", st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
@@ -4673,7 +4677,12 @@ static void ui_input(void)
             ui_hot = 0; ui_hot_ms = fm1_ms; ui_force = 1;
         }
         if ((s = ui_enc(EN_K2)) != 0 && ble_app_mode() == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {
-            ble_app_sync_ms(s);                  /* SYNC */
+            char m[24];
+            ble_app_sync_ms(s);                  /* SYNC: its own offset */
+            str_cpy(m, "SYNC OFFSET ", sizeof m);
+            fmt_int(m + 12, ble_app_sync_adj(0, 0));
+            ui_cat(m, sizeof m, " MS");
+            ui_say(m);
             ui_hot = 1; ui_hot_ms = fm1_ms; ui_force = 1;
         } else if (s != 0) {
             int r = ble_app_scan_start();
