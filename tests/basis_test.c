@@ -2214,6 +2214,35 @@ int main(int argc, char **argv)
         check("LOGIC: the ARP and KARMA on one grid, OR / AND / XOR / NOR / ALT / S/R, INVERSE, own clock and MIDI clock; NOTE QUANT; joining at the bar; a new chord restarts both", okk);
     }
 
+    /* a latched pattern plays on: ARP to KARMA and back (the latched notes go over), LOGIC with one turned off (the
+     * other on as it plays), a channel or MULTI changed (the UI's panic: what sounds let go, the pattern kept) */
+    {
+        uint32_t okk = 1, st;
+        synth_kill(); keys_all_off(); sys.k_on = sys.arp_on = 0; sys.k_logic = 0; run_ms(300);
+        sys.arp_bpm = 120; sys.arp_hold = 1; sys.k_latch = 0; sys.arp_on = 1; run_ms(20);
+        fm1_in.notes = 1u << key_of(60) | 1u << key_of(64) | 1u << key_of(67); run_ms(20); fm1_in.notes = 0;
+        run_ms(300);
+        for (st = 0; st < 6u; st++) {
+            uint32_t w0 = arp_view.w, k0 = kar_view.w;
+            switch (st) {
+            case 0: sys.k_on = 1; break;                                   /* (KARMA on: the ARP off, its notes over) */
+            case 1: sys.arp_on = 1; break;                                 /* (and back) */
+            case 2: sys.k_logic = 1; sys.k_on = 1; break;                  /* (LOGIC: both) */
+            case 3: sys.arp_on = 0; break;                                 /* (LOGIC, the ARP off: KARMA on) */
+            case 4: sys.ch_b = (uint8_t)((sys.ch_b + 1u) % 17u); keys_panic_req = 1; break;
+            default: sys.multi = (uint8_t)!sys.multi; keys_panic_req = 1; break;
+            }
+            run_ms(1500);
+            if (arp_view.w == w0 && kar_view.w == k0) {
+                printf("   (latched pattern stopped at %u: arp.n %u kar.n %u)\n", st, arp.n, kar.n);
+                okk = 0;
+            }
+        }
+        synth_kill(); keys_all_off(); sys.k_on = sys.arp_on = 0; sys.k_logic = 0; sys.arp_hold = sys.k_latch = 0;
+        sys.multi = 0; sys.ch_b = 0; run_ms(300);
+        check("a latched ARP / KARMA plays on: one to the other, LOGIC with one off, a channel or MULTI changed", okk);
+    }
+
     /* KARMA running every GE while the oscillator, X / Y, FM, the FX model and the GE's knobs are turned at random
      * (the crash report of 2026-10-29: KARMA and the oscillator's ALGORITHM): in bounds (the sanitizers), bounded */
     {

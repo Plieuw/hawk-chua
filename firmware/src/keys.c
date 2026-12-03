@@ -85,6 +85,26 @@ static void note_end(uint32_t note)
     }
 }
 
+/* a pattern's notes (no key held) to the ARP or KARMA now on, latched: it plays on with them (HOLD, LATCH on) */
+static void pat_give(uint32_t o, uint32_t n, const uint8_t *nt, const uint8_t *vl)
+{
+    uint32_t k;
+    if (o == OWN_ARP || o == OWN_BOTH) {
+        sys.arp_hold = arp_was_hold = 1;
+        for (k = 0; k < n; k++)
+            arp_add(nt[k], vl[k]);
+        for (k = 0; k < n; k++)
+            arp_remove(nt[k]);
+    }
+    if (o == OWN_KARMA || o == OWN_BOTH) {
+        sys.k_latch = k_was_latch = 1;
+        for (k = 0; k < n; k++)
+            karma_add(nt[k], vl[k]);
+        for (k = 0; k < n; k++)
+            karma_remove(nt[k]);
+    }
+}
+
 /* ARP or KARMA turned on or off (or HOLD, LATCH off) under held notes: they move over. The two at once only with
  * LOGIC (the LOGIC page): else the one just turned on wins, the other goes off */
 static void arp_follow(void)
@@ -112,9 +132,31 @@ static void arp_follow(void)
             }
             goto latch;
         }
+        uint8_t pn[16], pv[16];                  /* (nothing held: the pattern's notes, latched, go over) */
+        uint32_t np = 0, held = 0;
+        for (k = 0; k < 128u; k++)
+            held |= note_held[k];
+        if (!held) {
+            const uint8_t *sn = was == OWN_KARMA || ((was == OWN_BOTH) && !arp.n) ? kar.note : arp.note;
+            const uint8_t *sv = sn == kar.note ? kar.vel : arp.vel;
+            np = sn == kar.note ? kar.n : arp.n;
+            np = np > 16u ? 16u : np;
+            for (k = 0; k < np; k++)
+                pn[k] = sn[k], pv[k] = sv[k];
+        }
+        if (was == OWN_BOTH && (o == OWN_ARP || o == OWN_KARMA)) {
+            /* LOGIC, one of the two off: the other goes on as it plays */
+            if (o == OWN_ARP)
+                karma_reset();
+            else
+                arp_reset();
+            goto latch;
+        }
         arp_reset();
         karma_reset();
         synth_all_off();
+        if (np && o != OWN_SYNTH)
+            pat_give(o, np, pn, pv);
         for (k = 0; k < 128u; k++)               /* the notes held now: to the one on, or sounding again */
             if (note_held[k]) {
                 if (o == OWN_ARP || o == OWN_BOTH)
@@ -151,6 +193,38 @@ static void keys_all_off(void)
     synth_all_off();
     arp_reset();
     karma_reset();
+}
+
+/* a channel, MULTI, an input changed (the UI's panic): what sounds and what is held let go; a latched ARP or
+ * KARMA (HOLD, LATCH) plays on, its pattern as it was */
+static void keys_panic(void)
+{
+    uint32_t k;
+    int ka = (own_was == OWN_ARP || own_was == OWN_BOTH) && sys.arp_hold && arp.n;
+    int kk = (own_was == OWN_KARMA || own_was == OWN_BOTH) && sys.k_latch && kar.n;
+    if (!ka && !kk) {
+        keys_all_off();
+        synth_kill();
+        return;
+    }
+    for (k = 0; k < 128u; k++)
+        note_held[k] = note_sus[k] = 0;
+    for (k = 0; k < NKEYS; k++)
+        if (kb_note[k] != KB_SILENT) {
+            midi_out_event(0x08u | (0x80u | kb_ch[k]) << 8 | (uint32_t)kb_note[k] << 16);
+            kb_note[k] = KB_SILENT;
+        }
+    if (ka) {
+        arp_off_all();
+        arp.keys = 0;
+    } else
+        arp_reset();
+    if (kk) {
+        k_all_off();
+        kar.keys = 0;
+    } else
+        karma_reset();
+    synth_kill();
 }
 
 static void keyboard_block(void)
@@ -443,8 +517,7 @@ static void keys_block_(void)
 {
     if (keys_panic_req) {
         keys_panic_req = 0;
-        keys_all_off();
-        synth_kill();
+        keys_panic();
     }
     if (rt_auto == 1u && (sys.arp_on || sys.k_on))   /* (one playing already: START only restarts it, arp.c) */
         rt_auto = 0;
