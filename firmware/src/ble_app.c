@@ -265,11 +265,11 @@ static void ble_app_make_addr(void)
 
 static int ba_vm_read(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* (the plain XIP window above 0x93000) */
 {
-    const volatile uint8_t *p;
+    const uint8_t *p;
     (void)ctx;
     if (off < 0x93000u || off + n > 0x100000u)
         return -1;
-    p = (const volatile uint8_t *)FM1_XIP(off);
+    p = (const uint8_t *)FM1_XIP(off);
     while (n--)
         *dst++ = *p++;
     return 0;
