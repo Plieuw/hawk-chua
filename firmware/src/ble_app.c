@@ -12,9 +12,6 @@
 #include "ble_clock.h"
 #define BLE_APP_LINKED 1                         /* (arp.c: the clock and SEQ's scale to the other FM-1) */
 #if FELUCCA_BLE_RUNTIME
-#include "../hal/fm1_clock.h"
-#endif
-#if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
 static void ble_app_service(void);
 #endif
@@ -45,7 +42,7 @@ static ble_clock_t ba_clock[BLE_CLOCK_MAX_SOURCES] BLE_POOL;
 static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
-static int8_t ba_clk = 9;               /* fm1_clock_stock at the radio's start: 0 stock already, 1 set, -1 failed */
+static int8_t ba_clk = 9;               /* the radio's calibration at its start: 1 this unit's stored one, 0 none (9 not started) */
 static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
@@ -266,6 +263,18 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
+static int ba_vm_read(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)   /* (the plain XIP window above 0x93000) */
+{
+    const volatile uint8_t *p;
+    (void)ctx;
+    if (off < 0x93000u || off + n > 0x100000u)
+        return -1;
+    p = (const volatile uint8_t *)FM1_XIP(off);
+    while (n--)
+        *dst++ = *p++;
+    return 0;
+}
+
 static void ble_app_radio_start(void)
 {
     uint32_t icfg;
@@ -283,21 +292,23 @@ static void ble_app_radio_start(void)
         fm1_irq_on();
 
     ble_init(ba_addr, 1u);
-    fm1_rf_cal_on = 1u;              /* this unit's radio measured (fm1_rf_cal.h), as fm1-base does, where it runs on an
-                                      * FM-1. (2 measured only the VCO bands and took the rest of record 187 from
-                                      * ba_trims.x187, which is all zeros here: every other calibration value 0. Each
-                                      * BLE start with it crashed an interrupt soon after, 2026-12-02: code read from
-                                      * the flash came back wrong, in chua_step a jump to 0x146F.) */
-    /* the system clock as M-VAVE's firmware runs it (360 MHz, PLL1: fm1_clock.h, felucca-bsp; fm1-base sets it at
-       every start, where this radio code runs on an FM-1). A bootloader can leave another (m-bootloader: 320 MHz,
-       PLL1 off); the radio's calibration then crashed and froze this FM-1 (2026-12-03), code read from the flash
-       coming back wrong in fm1_rfc_adc_peak. Interrupts off around it, as fm1-base's start has them. */
-    icfg = fm1_icfg();
-    fm1_irq_off();
-    ba_clk = (int8_t)fm1_clock_stock();
-    fm1_icfg_set(icfg);
-    if (icfg & 0x100u)
-        fm1_irq_on();
+    /* The radio's calibration: this unit's own, as the factory stored it in stock V15's VM (0x0E8000: HAWK CHUA
+       never writes there; the Transporter neither), records 106 107 108 187, CRC-checked (ble_vm.c); with it the
+       start-up measures nothing (fm1_rf_cal_on 0), as stock does. Without it the VCO bands measured and the rest
+       of 187 zeros (2), which ran without USB but crashed with it. (1, all measured, as fm1-base: it crashed and
+       froze this FM-1 in the measurement, 2026-12-03; so did setting the clock first.) */
+    {
+        struct ble_vm_info vi;
+        struct ble_rf_trims t = ba_trims;
+        if (ble_vm_scan(ba_vm_read, 0, &vi, &t, 0, 0) == 1) {
+            ba_trims = t;
+            fm1_rf_cal_on = 0u;
+            ba_clk = 1;
+        } else {
+            fm1_rf_cal_on = 2u;
+            ba_clk = 0;
+        }
+    }
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
     /* The radio's start-up as fm1-base runs it on an FM-1: the interrupts on and the audio running (the
        calibration runs with the interrupts on, as JieLi's SDK: held, it froze the FM-1, 2026-12-02; its bursts that
