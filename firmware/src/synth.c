@@ -698,9 +698,11 @@ static void synth_all_off(void)
             voice[i].stage = ST_RELEASE;
 }
 
+static int32_t lim_g = 32768;                    /* (the LIMITER's gain, Q15: synth_render) */
 static void synth_kill(void)
 {
     uint32_t i;
+    lim_g = 32768;
     mono_n[0] = mono_n[1] = 0;
     for (i = 0; i < NVOICE; i++)
         voice[i].stage = ST_OFF;
@@ -1368,6 +1370,20 @@ static void synth_render_(int32_t *out, uint32_t n)
                 pk = b > pk ? b : pk;
             }
             synth_out_lvl = pk > synth_out_lvl ? pk : synth_out_lvl - (synth_out_lvl >> 5) - (synth_out_lvl != 0u);
+            {   /* the LIMITER: a peak over full scale (1.0 into soft_clip) taken down within its block (the block is
+                 * its look-ahead: the gain ramps through it), back up in ~90 ms; LEVEL MATCH sets the presets 6 dB
+                 * louder than before 2.1.8 and lets it take their strikes' peaks */
+                int32_t g0 = lim_g, gt = pk > 32768u ? (int32_t)((32768u << 15) / pk) : 32768, sg;
+                lim_g = gt < lim_g ? gt : lim_g + ((gt - lim_g + 127) >> 7);
+                if (g0 < 32768 || lim_g < 32768) {
+                    sg = (lim_g - g0) / (int32_t)(n ? n : 1u);
+                    for (i = 0; i < n; i++) {
+                        int32_t g = i + 1u == n ? lim_g : g0 + sg * (int32_t)(i + 1u);
+                        l[i] = (int32_t)(((int64_t)l[i] * g) >> 15);
+                        r[i] = (int32_t)(((int64_t)r[i] * g) >> 15);
+                    }
+                }
+            }
         }
         if (duck_req || duck_g < 4096) {         /* (the duck: down ~3 ms, up ~15 ms) */
             for (i = 0; i < n; i++) {

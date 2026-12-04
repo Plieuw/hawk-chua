@@ -40,14 +40,17 @@ static void meas(uint32_t ms)
         }
     }
 }
-#define LM_TARGET (-22.0)
-static unsigned gq[NPRESETS];
+#define LM_TARGET (-16.0)                         /* (-22 before 2.1.8: the LIMITER, synth.c, lets it 6 dB up) */
+static unsigned lm_gq[NPRESETS];
+static double lm_gd[NPRESETS], lm_cap[NPRESETS];   /* (pass 1's gain, its peak's bound) */
 int main(int argc, char **argv)
 {
-    int p, from = 0, to = (int)NPRESETS - 1;
+    int p, pass, from = 0, to = (int)NPRESETS - 1;
     (void)argc; (void)argv;
     double K = tan(M_PI * 120.0 / FS), Q = 0.7071, a0 = 1 + K / Q + K * K;
     palette_set(UI_PALETTE);
+    /* two passes: the second measures each preset at the gain found (the LIMITER makes it not quite linear) */
+    for (pass = 0; pass < 2; pass++)
     for (p = from; p <= to; p++) {
         int i, n = 0; double s = 0, g, s2 = 0; int n2 = 0;
         hp.b0 = 1 / a0; hp.b1 = -2 / a0; hp.b2 = 1 / a0; hp.a1 = 2 * (K * K - 1) / a0; hp.a2 = (1 - K / Q + K * K) / a0;
@@ -55,7 +58,7 @@ int main(int argc, char **argv)
         synth_kill();
         preset_load((uint32_t)p);
         sys.master_q12 = 4095; sys.spk_bass = 0; sys.lvl_match = 0;
-        synth_pgain[0] = synth_pgain[1] = 4096;
+        synth_pgain[0] = synth_pgain[1] = pass ? (int32_t)lm_gq[p] * 4 : 4096;
         { uint32_t b; for (b = 0; b < 3000u * FS / 1000 / CTL; b++) synth_render(abuf_, CTL); }   /* (tails gone) */
         nblk = 0; acc = 0; accn = 0; peak = 0;
         { static const uint8_t ns[6] = {60, 64, 67, 72, 79, 84};
@@ -73,22 +76,25 @@ int main(int argc, char **argv)
             }
             lu = n2 ? (10 * log10(s2 / n2) + 10 * log10(mm)) / 2 : -99.0;   /* (integrated and momentary max, halved) */
             pk = 20 * log10(peak + 1e-9);
-            double gd = LM_TARGET - lu;
+            double gd = (pass ? lm_gd[p] : 0.0) + LM_TARGET - lu;
             if (sys.osc == NP_PIANO + 1u)                    /* (the PIANO: its strikes heard louder than measured) */
                 gd -= 4.0;
-            if (gd > -1.0 - pk) gd = -1.0 - pk;
+            if (!pass)
+                lm_cap[p] = 5.0 - pk;                    /* (the LIMITER takes at most 6 dB off a peak) */
+            if (gd > lm_cap[p]) gd = lm_cap[p];
             gd = gd > 36 ? 36 : gd < -20 ? -20 : gd;   /* (Q10 in 16 bits: x 63 at most: MODAL's long decays held to the
                                                         * other models' level, its quiet presets need more than +24) */
-            if (lu < -90) gd = 0;
-            gq[p] = (unsigned)(1024.0 * pow(10, gd / 20) + 0.5);
-            fprintf(stderr, "%3d %6.1f LU  peak %6.1f  gain %+5.1f dB  %s\n", p, lu, pk, gd, PRESETS[p].name);
+            if (lu < -90) gd = pass ? lm_gd[p] : 0;
+            lm_gd[p] = gd;
+            lm_gq[p] = (unsigned)(1024.0 * pow(10, gd / 20) + 0.5);
+            if (pass) fprintf(stderr, "%3d %6.1f LU  peak %6.1f  gain %+5.1f dB  %s\n", p, lu, pk, gd, PRESETS[p].name);
         }
         fflush(stdout);
     }
     printf("/* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */\n/* LEVEL MATCH: each built-in preset's gain to %.0f LU (Q10), written by tests/level_match.sh: do not edit */\n", (double)LM_TARGET);
     printf("static const uint16_t PRESET_GAIN[%u] = {", (unsigned)NPRESETS);
     for (p = 0; p < (int)NPRESETS; p++)
-        printf("%s%u,", p % 16 ? " " : "\n    ", gq[p] ? gq[p] : 1024u);
+        printf("%s%u,", p % 16 ? " " : "\n    ", lm_gq[p] ? lm_gq[p] : 1024u);
     printf("\n};\n");
     return 0;
 }
