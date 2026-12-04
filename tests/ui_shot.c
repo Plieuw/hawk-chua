@@ -453,7 +453,7 @@ int main(int argc, char **argv)
         static const struct { uint8_t m, st, n; const char *nm; } B[] = {
             {0, 0, 0, "q_ble_0_off"}, {1, 1, 0, "q_ble_1_device_wait"}, {2, 2, 0, "q_ble_2_host_search"},
             {2, 2, 3, "q_ble_3_host_found"}, {2, 3, 3, "q_ble_4_host_connecting"}, {2, 5, 3, "q_ble_5_linked"},
-            {2, 6, 3, "q_ble_6_error"}};
+            {2, 6, 3, "q_ble_6_error"}, {3, 2, 0, "q_ble_8_on_looking"}, {3, 5, 0, "q_ble_9_on_linked"}};
         uint32_t i;
         uint8_t pg = sys.page;
         sys.page = 21;

@@ -9,7 +9,7 @@
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms; one audio interrupt renders one half */
 /* BLE-MIDI lifecycle exposed to the GLO/BLE page. Mode is deliberately not persisted:
    * every boot starts Off until the user explicitly enables the radio. */
-enum { BLE_APP_OFF = 0, BLE_APP_DEVICE = 1, BLE_APP_HOST = 2 };
+enum { BLE_APP_OFF = 0, BLE_APP_DEVICE = 1, BLE_APP_HOST = 2, BLE_APP_AUTO = 3 };   /* (AUTO: ON, ble_app.c) */
 enum { BLE_APP_ST_OFF = 0, BLE_APP_ST_ADVERTISING, BLE_APP_ST_SCANNING,
        BLE_APP_ST_CONNECTING, BLE_APP_ST_CONNECTED, BLE_APP_ST_READY, BLE_APP_ST_ERROR };
 void ble_app_init(void);

@@ -53,6 +53,11 @@ static struct ble_peer ba_peer BLE_POOL; /* last peer selected by the user; RAM-
 static uint8_t ba_peer_valid, ba_reconnect;
 static uint32_t ba_reconnect_at;
 #endif
+/* ON (BLE_APP_AUTO): seen by phones and computers as a DEVICE most of the time, and every 2-3 s a HOST for 1.2 s,
+ * looking for another FM-1 that is ON. Two that see each other link by themselves: the one with the lower address
+ * connects, the other stays a DEVICE until it is found. Nothing to choose, on either. */
+static uint8_t ba_auto, ba_auto_ph;      /* (the phase: 0 seen, 1 looking, 2 seen and waiting: the other connects) */
+static uint32_t ba_auto_at, ba_auto_len;
 #endif
 
 void ble_app_init(void)
@@ -427,8 +432,22 @@ static int ble_app_set_role(uint8_t mode)
 
 int ble_app_set_mode(uint8_t mode)
 {
-    if (mode > BLE_APP_HOST)
+    if (mode > BLE_APP_AUTO)
         return -1;
+    if (mode == BLE_APP_AUTO) {
+        int r;
+        if (ba_auto && ba_on)
+            return 0;
+        r = ble_app_set_role(BLE_APP_DEVICE);
+        if (r == 0) {
+            ba_auto = 1u;
+            ba_auto_ph = 0u;
+            ba_auto_at = fm1_ms;
+            ba_auto_len = 1500u;
+        }
+        return r;
+    }
+    ba_auto = 0u;
     if (mode == BLE_APP_OFF) {
 #if BLE_CENTRAL
         ba_reconnect = 0u;
@@ -458,7 +477,7 @@ int ble_app_set_mode(uint8_t mode)
     return ble_app_set_role(mode);
 }
 
-uint8_t ble_app_mode(void) { return ba_mode; }
+uint8_t ble_app_mode(void) { return ba_auto && ba_on ? (uint8_t)BLE_APP_AUTO : ba_mode; }
 int ble_app_clock(void) { return ba_clk; }
 
 uint8_t ble_app_status(void)
@@ -614,6 +633,72 @@ static void ble_app_reconnect_task(void)
 }
 #endif
 
+#if BLE_CENTRAL
+static int ba_addr_lower(const uint8_t *o)       /* (ours below the other's, most significant octet first) */
+{
+    uint32_t i = 6u;
+    while (i--)
+        if (ba_addr[i] != o[i])
+            return ba_addr[i] < o[i];
+    return 0;
+}
+
+static void ble_app_auto_task(void)
+{
+    uint32_t t;
+    if (!ba_auto || !ba_on || !ba_up)
+        return;
+    if (ble_connected() || ble_central_state() != BLE_CS_IDLE) {
+        ba_auto_at = fm1_ms;                     /* (linked or linking: the phases wait) */
+        return;
+    }
+    t = fm1_ms - ba_auto_at;
+    if (ba_auto_ph == 1u) {
+        uint32_t i;
+        for (i = 0; i < BLE_SCAN_N; i++) {
+            const struct ble_found *e = &ba_scan.e[i];
+            if (!e->used || !(e->kind & BLE_KIND_FM1) || fm1_ms - e->seen_ms > 1500u)
+                continue;
+            if (ba_addr_lower(e->addr)) {        /* (ours lower: this one connects) */
+                struct ble_peer peer;
+                int ok;
+                ble_zero((uint8_t *)&peer, sizeof peer);
+                ble_cpy(peer.addr, e->addr, 6u);
+                peer.addr_rand = e->addr_rand;
+                fm1_ble_irqs_hold(1);
+                ok = ble_central_connect(&peer);
+                fm1_ble_irqs_hold(0);
+                if (ok) {
+                    ba_peer = peer;
+                    ba_peer_valid = 1u;
+                    ba_reconnect = 1u;
+                    ba_reconnect_at = fm1_ms;
+                }
+                ba_auto_at = fm1_ms;
+                return;
+            }
+            ba_auto_ph = 2u;                     /* (the other's lower: be found, for 15 s) */
+            ba_auto_len = 15000u;
+            ba_auto_at = fm1_ms;
+            (void)ble_app_set_role(BLE_APP_DEVICE);
+            return;
+        }
+        if (t >= 1200u) {
+            ba_auto_ph = 0u;
+            ba_auto_len = 1800u + ((fm1_ms ^ ba_addr[0] * 37u) & 1023u);   /* (two FM-1s' phases drift apart) */
+            ba_auto_at = fm1_ms;
+            (void)ble_app_set_role(BLE_APP_DEVICE);
+        }
+    } else if (t >= ba_auto_len) {
+        ba_auto_ph = 1u;
+        ba_auto_at = fm1_ms;
+        ba_peer_valid = 0u;                      /* (no old peer: the one seen now) */
+        ble_scan_clear(&ba_scan);
+        (void)ble_app_set_role(BLE_APP_HOST);
+    }
+}
+#endif
+
 static void ble_app_service(void)
 {
 #if BLE_CENTRAL
@@ -650,6 +735,9 @@ static void ble_app_service(void)
    not run in TIMER5 or in the audio/radio interrupt handlers. */
 void ble_app_task(void)
 {
+#if BLE_CENTRAL
+    ble_app_auto_task();
+#endif
     ble_app_service();
 }
 #else

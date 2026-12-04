@@ -56,6 +56,14 @@ A CRASH screen with only its title: the report's own code could not be read eith
   the measured wait of a clock for the radio (`ble_app_midi_pop`) + 5 ms ("EST"); + the user's offset (knob 2 in
   DEVICE, -20..+30 ms, saved in the settings, version 33).
 
+### ON: two FM-1s link by themselves (ble_app.c: BLE_APP_AUTO, ble_app_auto_task)
+
+KNOB 1 goes OFF, ON, DEVICE, HOST. ON is a DEVICE most of the time (phones and computers find it) and every
+1.8-2.8 s a HOST for 1.2 s, looking for another FM-1 (BLE_KIND_FM1). Two that see each other: the lower address
+connects, the higher stays a DEVICE for 15 s to be found. Linked, the phases wait; lost, they start again. It
+switches roles with ble_app_set_role, the same path as turning KNOB 1 by hand. Untested on hardware (2026-12-04):
+if the role switching every few seconds makes the radio unstable, lengthen the phases before anything else.
+
 ### The guide on screen (ui.c: ble_guide, draw_ble, ble_popup)
 
 The BLE page's picture is a card with the next step for the link's state (OFF: what DEVICE and HOST are; DEVICE:

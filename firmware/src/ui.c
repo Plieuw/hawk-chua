@@ -3010,11 +3010,13 @@ static void ble_guide(void)                      /* (each frame: the link's chan
         if (st == BLE_APP_ST_READY)
             ble_popup("BLE MIDI LINKED", sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "THIS ONE FOLLOWS THE CLOCK",
                       mode == BLE_APP_HOST ? "BLE PAGE, KNOB 4: DISCONNECT" : "BLE PAGE, KNOB 2: SYNC");
-        else if (bg_st == BLE_APP_ST_READY && mode != BLE_APP_OFF)
+        else if (bg_st == BLE_APP_ST_READY && mode == BLE_APP_AUTO)
+            ble_popup("BLE MIDI LINK LOST", "IT LINKS AGAIN BY ITSELF", "(KEEP THE TWO CLOSE)");
+        else if (bg_st == BLE_APP_ST_READY && mode != BLE_APP_OFF && mode != BLE_APP_AUTO)
             ble_popup("BLE MIDI LINK LOST", mode == BLE_APP_HOST ? "IT RECONNECTS WHEN IT IS BACK"
                                                                   : "WAITING FOR THE HOST AGAIN",
                       "(KEEP THE TWO CLOSE)");
-        else if (st == BLE_APP_ST_ERROR)
+        else if (st == BLE_APP_ST_ERROR && mode != BLE_APP_AUTO)
             ble_popup("BLE: NO CONNECTION", "BLE PAGE, KNOB 4: TRY AGAIN", "IS THE OTHER ON DEVICE?");
         bg_st = st;
     }
@@ -3071,10 +3073,10 @@ static void draw_ble(void)                       /* the BLE page: the next step 
     if (n && ble_sel < n && ble_app_scan_device(ble_sel, nm, 0) != 0)
         nm[0] = 0;
     if (mode == BLE_APP_OFF) {
-        str_cpy(t, "BLUETOOTH MIDI: KNOB 1", sizeof t);
-        str_cpy(a, "DEVICE: FOUND BY A HOST", sizeof a);
-        str_cpy(b, "HOST: FINDS ANOTHER FM-1", sizeof b);
-        l[2] = "TWO FM-1s: ONE OF EACH";
+        str_cpy(t, "BLUETOOTH MIDI: KNOB 1 ON", sizeof t);
+        str_cpy(a, "TWO FM-1s: BOTH ON, THEY LINK", sizeof a);
+        str_cpy(b, "A PHONE OR MAC FINDS IT TOO", sizeof b);
+        l[2] = "(FURTHER: DEVICE, HOST BY HAND)";
     } else if (st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTED) {
         tc = T_ACCENT;
         str_cpy(t, st == BLE_APP_ST_READY ? "LINKED" : "LINKED, MIDI STARTING", sizeof t);
@@ -3084,7 +3086,17 @@ static void draw_ble(void)                       /* the BLE page: the next step 
         }
         str_cpy(a, sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "FOLLOWING THE CLOCK", sizeof a);
         str_cpy(b, sys.clk_int ? "TO FOLLOW: CLOCK EXT (GLO)" : "SEQ QUANT AND ROOT FOLLOW TOO", sizeof b);
-        l[2] = mode == BLE_APP_HOST ? "KNOB 4: DISCONNECT" : "KNOB 2: SYNC, IF IT DRAGS";
+        l[2] = mode == BLE_APP_HOST ? "KNOB 4: DISCONNECT" : mode == BLE_APP_AUTO ? "KNOB 1 OFF: UNLINK"
+                                                                                  : "KNOB 2: SYNC, IF IT DRAGS";
+    } else if (mode == BLE_APP_AUTO) {
+        str_cpy(t, "BLE ON: LOOKING", sizeof t);
+        str_cpy(a, "ANOTHER FM-1 ON: IT LINKS", sizeof a);
+        if (ble_app_name(nm) == 0) {
+            str_cpy(b, "PHONE, MAC: ", sizeof b);
+            ui_cat(b, sizeof b, nm);
+        } else
+            str_cpy(b, "PHONE, MAC: IT IS VISIBLE", sizeof b);
+        l[2] = fm1_ms - bg_since > 20000u ? "(NOTHING YET: THE OTHER ON?)" : "";
     } else if (st == BLE_APP_ST_ERROR) {
         tc = T_ACCENT;
         str_cpy(t, "NO CONNECTION", sizeof t);
@@ -3518,23 +3530,23 @@ static void ui_draw(void)
         fmt_int(v, (int32_t)(sys.midi_tx & 15u) + 1);
         ui_cell(T_C4, "4 OUT CH", v);
         } else if (sys.page == 21u) {
-        static const char *const MODE[3] = {"OFF", "DEVICE", "HOST"};
+        static const char *const MODE[4] = {"OFF", "DEVICE", "HOST", "ON"};
         static const char *const STATE[7] = {"OFF", "ADVERTISING", "SCANNING", "CONNECTING",
                                              "CONNECTED", "MIDI READY", "ERROR"};
         char dev[24];
         uint8_t count = ble_app_scan_count(), mode = ble_app_mode(), st = ble_app_status();
         int rssi = 0;
-        if (mode > BLE_APP_HOST) mode = BLE_APP_OFF;
+        if (mode > BLE_APP_AUTO) mode = BLE_APP_OFF;
         if (st > BLE_APP_ST_ERROR) st = BLE_APP_ST_ERROR;
         ui_cell(T_C1, "1 BLE MODE", MODE[mode]);
-        if (mode == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {   /* (DEVICE: SYNC, the delay for the follower:
+        if (mode != BLE_APP_HOST && ble_app_sync_ms(0) >= 0) {     /* (DEVICE, ON: SYNC, the delay for the follower:
                                                                     * measured with a HAWK CHUA, else estimated) */
             char ms[20];
             fmt_int(ms, ble_app_sync_ms(0));
             ui_cat(ms, sizeof ms, ble_app_sync_hawk_on() ? " MS MEAS" : " MS EST");
             ui_cell(T_C2, "2 SYNC", ms);
         } else
-            ui_cell(T_C2, "2 SCAN", st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
+            ui_cell(T_C2, "2 SCAN", mode == BLE_APP_AUTO ? "AUTO" : st == BLE_APP_ST_SCANNING ? "SCANNING" : "START");
         if (count) {
             if (ble_sel >= count) ble_sel = 0u;
             if (ble_app_scan_device(ble_sel, dev, &rssi) != 0)
@@ -3542,7 +3554,8 @@ static void ui_draw(void)
         } else
             str_cpy(dev, "NO DEVICE", sizeof dev);
         ui_cell(T_C3, "3 DEVICE", dev);
-        ui_cell(T_C4, "4 LINK", STATE[st]);
+        ui_cell(T_C4, "4 LINK", mode == BLE_APP_AUTO && (st == BLE_APP_ST_ADVERTISING || st == BLE_APP_ST_SCANNING)
+                                    ? "LOOKING" : STATE[st]);
     } else if (sys.page == 6u) {
         uint32_t bpm = arp_bpm_now();
         if (arp_ext()) {                         /* (CLOCK EXTERNAL: the knob does nothing; the tempo coming in) */
@@ -4838,15 +4851,20 @@ static void ui_input(void)
             ui_hot = 3; ui_hot_ms = fm1_ms;
         }
     } else if (sys.page == 21u) {               /* BLE MIDI: radio mode, scan, select and link */
-        if ((s = ui_enc(EN_K1)) != 0) {
-            int32_t mode = clamp((int32_t)ble_app_mode() + s, BLE_APP_OFF, BLE_APP_HOST);
-            int r = ble_app_set_mode((uint8_t)mode);
+        if ((s = ui_enc(EN_K1)) != 0) {          /* (OFF, ON, then by hand: DEVICE, HOST) */
+            static const uint8_t ORD[4] = {BLE_APP_OFF, BLE_APP_AUTO, BLE_APP_DEVICE, BLE_APP_HOST};
+            int32_t at = 0, mode;
+            int r;
+            while (at < 3 && ORD[at] != ble_app_mode())
+                at++;
+            mode = ORD[clamp(at + s, 0, 3)];
+            r = ble_app_set_mode((uint8_t)mode);
             ui_say(r ? "BLE MODE UNAVAILABLE" : mode == BLE_APP_OFF ? "BLE OFF" :
-                   ble_app_clock() == 1 ? "BLE ON, POWER SET" :
+                   ble_app_clock() == 1 ? "BLE ON, POWER SET" : mode == BLE_APP_AUTO ? "BLE ON" :
                    mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
             ui_hot = 0; ui_hot_ms = fm1_ms; ui_force = 1;
         }
-        if ((s = ui_enc(EN_K2)) != 0 && ble_app_mode() == BLE_APP_DEVICE && ble_app_sync_ms(0) >= 0) {
+        if ((s = ui_enc(EN_K2)) != 0 && ble_app_mode() != BLE_APP_HOST && ble_app_sync_ms(0) >= 0) {
             char m[24];
             ble_app_sync_ms(s);                  /* SYNC: its own offset */
             str_cpy(m, "SYNC OFFSET ", sizeof m);
@@ -4854,6 +4872,8 @@ static void ui_input(void)
             ui_cat(m, sizeof m, " MS");
             ui_say(m);
             ui_hot = 1; ui_hot_ms = fm1_ms; ui_force = 1;
+        } else if (s != 0 && ble_app_mode() == BLE_APP_AUTO) {
+            ui_say("BLE ON: IT LOOKS BY ITSELF");
         } else if (s != 0) {
             int r = ble_app_scan_start();
             ui_say(r == 0 ? "BLE SCANNING" : r == -2 ? "BLE: WAIT" :
@@ -4870,7 +4890,9 @@ static void ui_input(void)
                 ui_say("BLE: SCAN FIRST");
             ui_hot = 2; ui_hot_ms = fm1_ms;
         }
-        if ((s = ui_enc(EN_K4)) != 0) {
+        if ((s = ui_enc(EN_K4)) != 0 && ble_app_mode() == BLE_APP_AUTO) {
+            ui_say("BLE ON: KNOB 1 OFF TO UNLINK");
+        } else if (s != 0) {
             uint8_t st = ble_app_status();
             if (st == BLE_APP_ST_CONNECTED || st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTING) {
                 ble_app_disconnect();
