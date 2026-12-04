@@ -396,25 +396,22 @@ tape, FX), `screen out.png` (het plaatje), `button REC`, `turn "KNOB 1" 5`, `not
 `watch 10 map/` (elke halve seconde een plaatje). Nodig: `pip3 install mido python-rtmidi Pillow`. De USB-audio-ingang
 kan daarnaast met de gewone systeemtools worden opgenomen (ffmpeg of sox).
 
-**MOD FX (FX, eerste scherm).** De oscillatoren bewogen door een eigen Chua-circuit, per stem vóór de low pass gate: de
+**MOD FX (FX, eerste scherm).** De oscillatoren bewogen door een eigen golfvorm (KNOB 2 WAVE), per stem vóór de low pass gate: de
 keten is oscillator → MOD FX → LPG → resonatoren (FX) → shimmer. De gate sluit dus over het bewogen geluid (een ring mod
 dooft met de noot uit, zonder klik), wat de resonatoren laten klinken is al bewogen, en het droge
-signaal ook (het werkt ook met FX MIX op 0; de panning beweegt mee). Het circuit heeft de klank die CHAOS en SHAPE op HOME
-instellen: geen sinus-LFO maar de chaos zelf. ALGORITHM kiest:
-VIBRATO (de toonhoogte zwiept: een korte lijn, ~4 ms ± 3,6 ms), RING MOD (vermenigvuldigd met het circuit, dat de noot volgt: key follow), TREMOLO
+signaal ook (het werkt ook met FX MIX op 0; de panning beweegt mee). (Tot 2.1.8 bewoog een eigen Chua-circuit ze;
+een gewone golfvorm bleek bruikbaarder.) ALGORITHM kiest:
+VIBRATO (de toonhoogte zwiept: een korte lijn, ~4 ms ± 3,6 ms), RING MOD (vermenigvuldigd met de golfvorm, die de noot volgt: key follow), TREMOLO
 (het volume), FM (PM) (de klank zelf uit de lijn van VIBRATO gelezen, op audiosnelheid bewogen door de draaggolf van RING MOD:
-fasemodulatie, de zijbanden van FM op elke oscillator, ook op het circuit; MIX is de index, 0..6, overal op het toetsenbord
-even sterk; presets FM E.PIANO, FM BELL, FM GLASS, FM BASS, FM BRASS, FM METAL, FM GROWL, FM CHAOS, FM OCTAVE, FM HARSH;
+fasemodulatie, de zijbanden van FM op elke oscillator, ook op het Chua-circuit; MIX is de index, 0..6, overal op het toetsenbord
+even sterk; presets FM E.PIANO, FM BELL, FM GLASS, FM BASS, FM BRASS, FM METAL, FM GROWL, FM RASP, FM OCTAVE, FM HARSH;
 klanken: E.PIANO 2, FM BELL EP, FM E.PIANO, SEQ FM, FM BELL) of SHIFT +/- (een frequency shifter die het hele spectrum tegelijk omhoog en omlaag schuift met de draaggolf
 van RING MOD, de noot × de RATIO: omhoog links, omlaag rechts, het midden, een ring mod, in de resonators; breed en
 metaalachtig, met RATIO 1 een zwevende unisono); uit is MIX op 0 (KNOB 4). KNOB 1 SYNC bij VIBRATO en TREMOLO (een notenwaarde van het tempo, de BPM of de MIDI clock: 4 BARS, 2 BARS,
-1 BAR, 1/2, 1/2T, 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32: één cyclus van het circuit), bij RING MOD en SHIFT de RATIO (de draaggolf is
-het circuit zelf: elke cyclus ervan wordt een golfvorm die elke noot speelt op de noot × 1/4, 1/3, 1/2, 2/3, 3/4, 1, 4/3,
-3/2, 5/3, 2, 5/2, 3, 4, 5, 6, 8, 10, 12, 16, 20 of 24, zodat de zijbanden harmonisch blijven; met CHAOS laag cyclisch en zuiver, hoger
-ruwer; licht voor de CPU, ook met twee parts),
-PRESETS 30 voorinstellingen (SLOW WOBBLE, TAPE WARBLE, SEASICK, CHAOS VIBRATO, TRIPLET SHIMMY, OCTAVE RING, FIFTH BELL,
+1 BAR, 1/2, 1/2T, 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32: één cyclus van de golfvorm), bij RING MOD, SHIFT en FM de RATIO (de draaggolf, de golfvorm op de noot × 1/4, 1/3, 1/2, 2/3, 3/4, 1, 4/3, 3/2, 5/3, 2, 5/2, 3, 4, 5, 6, 8, 10, 12, 16, 20 of 24, zodat de zijbanden harmonisch blijven),
+PRESETS 30 voorinstellingen (SLOW WOBBLE, TAPE WARBLE, SEASICK, WILD VIBRATO, TRIPLET SHIMMY, OCTAVE RING, FIFTH BELL,
 SUB RING, METAL BELL, ROBOT VOICE, GONG, DIRTY RING, HELICOPTER, PULSE GATE, SLOW SWELL, TRIPLET CHOP, EP TREMOLO, VIBES
-MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, CHAOS RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL; met een WAVE in plaats van het circuit: SINE VIBRATO, TRI VIBRATO, SINE TREMOLO, SAW TREMOLO, 2xSAW PUMP, SINE RING, TRI RING, SAW RING, SAW RING x24, SINE SHIFT, SAW SHIFT), KNOB 2 WAVE (wat er moduleert: van links SINE, die vloeiend morpht naar TRI, naar SAW en naar 2xSAW; helemaal rechts CHUA, het circuit),
+MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, RASP RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL; en SINE VIBRATO, TRI VIBRATO, SINE TREMOLO, SAW TREMOLO, 2xSAW PUMP, SINE RING, TRI RING, SAW RING, SAW RING x24, SINE SHIFT, SAW SHIFT), KNOB 2 WAVE (de golfvorm: van links SINE, die vloeiend morpht naar TRI, naar SAW en helemaal rechts 2xSAW),
 KNOB 3 RECTIFY (ORIGINAL, FULL: een octaaf hoger en scherper, HALF + of HALF −), KNOB 4 MIX (hoeveel: de diepte zelf staat
 vol, ~4 ms bij VIBRATO). Een golfvorm is voorspelbaar en
 schoon (zonder aliasing tot de 16e boventoon): RING en SHIFT krijgen er heldere, harmonische zijbanden van, VIBRATO en

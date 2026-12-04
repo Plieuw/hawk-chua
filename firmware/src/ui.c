@@ -73,37 +73,37 @@ static const char *const VIEW_NAME[V_COUNT] = {"3D", "X-Y", "X-Z", "Y-Z", "TIME"
 
 /* MOD FX's presets (PRESETS on its page; a sound preset's .mfx = MFP_..., its index + 1): a mode, KNOB 1's note value
  * (VIBRATO, TREMOLO: an index into MF_DIV) or ratio (RING: into MF_RATIO), the rectifier (0 .. 3), the mix, the WAVE
- * (KNOB 2: 0 the circuit) */
+ * (KNOB 2's, as MF_WAVE_OF has them) */
 typedef struct { const char *name; uint8_t mode, k1, rect, mix, wave; } mfx_preset_t;
-enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, MFP_TRIPLET_SHIMMY, MFP_OCTAVE_RING,
+enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_WILD_VIB, MFP_TRIPLET_SHIMMY, MFP_OCTAVE_RING,
        MFP_FIFTH_BELL, MFP_SUB_RING, MFP_METAL_BELL, MFP_ROBOT, MFP_GONG, MFP_DIRTY_RING, MFP_HELICOPTER,
        MFP_PULSE_GATE, MFP_SLOW_SWELL, MFP_TRIPLET_CHOP, MFP_EP_TREMOLO, MFP_VIBES_MOTOR, MFP_ORGAN_VIB, MFP_STRING_VIB,
-       MFP_BREATH_VIB, MFP_LEAD_VIB, MFP_BELL_RING, MFP_CHAOS_RING, MFP_SLOW_PULSE, MFP_SPLIT_UNISON, MFP_SPLIT_OCTAVE,
+       MFP_BREATH_VIB, MFP_LEAD_VIB, MFP_BELL_RING, MFP_RASP_RING, MFP_SLOW_PULSE, MFP_SPLIT_UNISON, MFP_SPLIT_OCTAVE,
        MFP_SPLIT_FIFTH, MFP_SPLIT_SUB, MFP_SPLIT_BELL, MFP_SINE_VIB, MFP_TRI_VIB, MFP_SINE_TREM, MFP_SAW_TREM,
        MFP_DSAW_PUMP, MFP_SINE_RING, MFP_TRI_RING, MFP_SAW_RING, MFP_SAW_RING_HI, MFP_SINE_SHIFT, MFP_SAW_SHIFT,
-       MFP_FM_EPIANO, MFP_FM_BELL, MFP_FM_GLASS, MFP_FM_BASS, MFP_FM_BRASS, MFP_FM_METAL, MFP_FM_GROWL, MFP_FM_CHAOS,
+       MFP_FM_EPIANO, MFP_FM_BELL, MFP_FM_GLASS, MFP_FM_BASS, MFP_FM_BRASS, MFP_FM_METAL, MFP_FM_GROWL, MFP_FM_RASP,
        MFP_FM_OCTAVE, MFP_FM_HARSH, MFP_COUNT };
 /* (2.1.8: the instruments' own movements on a WAVE, as the real ones are: an EP's, a vibraphone's and an organ's
  * sine, a lead's triangle, the bells' clean sine carrier, a chop's saw; the circuit stays where the chaos is the
  * point: the wobbles, warbles, breath, the dirty, metal, robot and chaos rings) */
 static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
-    {"SLOW WOBBLE", MF_VIBRATO, 2, 0, 55},   {"TAPE WARBLE", MF_VIBRATO, 5, 0, 40},
-    {"SEASICK", MF_VIBRATO, 1, 0, 90},       {"CHAOS VIBRATO", MF_VIBRATO, 8, 0, 70},
-    {"TRIPLET SHIMMY", MF_VIBRATO, 9, 1, 45}, {"OCTAVE RING", MF_RING, 9, 0, 60},
-    {"FIFTH BELL", MF_RING, 7, 0, 55, 1},        {"SUB RING", MF_RING, 2, 0, 65},
-    {"METAL BELL", MF_RING, 10, 0, 75},       {"ROBOT VOICE", MF_RING, 5, 1, 85},
-    {"GONG", MF_RING, 6, 0, 70},             {"DIRTY RING", MF_RING, 11, 2, 80},
-    {"HELICOPTER", MF_TREMOLO, 11, 0, 100},   {"PULSE GATE", MF_TREMOLO, 8, 2, 100},
-    {"SLOW SWELL", MF_TREMOLO, 2, 0, 85},    {"TRIPLET CHOP", MF_TREMOLO, 9, 0, 90, 5},
+    {"SLOW WOBBLE", MF_VIBRATO, 2, 0, 55, 1},   {"TAPE WARBLE", MF_VIBRATO, 5, 0, 40, 2},
+    {"SEASICK", MF_VIBRATO, 1, 0, 90, 1},       {"WILD VIBRATO", MF_VIBRATO, 8, 0, 70, 4},
+    {"TRIPLET SHIMMY", MF_VIBRATO, 9, 1, 45, 3}, {"OCTAVE RING", MF_RING, 9, 0, 60, 1},
+    {"FIFTH BELL", MF_RING, 7, 0, 55, 1},        {"SUB RING", MF_RING, 2, 0, 65, 1},
+    {"METAL BELL", MF_RING, 10, 0, 75, 6},       {"ROBOT VOICE", MF_RING, 5, 1, 85, 5},
+    {"GONG", MF_RING, 6, 0, 70, 4},             {"DIRTY RING", MF_RING, 11, 2, 80, 7},
+    {"HELICOPTER", MF_TREMOLO, 11, 0, 100, 5},   {"PULSE GATE", MF_TREMOLO, 8, 2, 100, 3},
+    {"SLOW SWELL", MF_TREMOLO, 2, 0, 85, 1},    {"TRIPLET CHOP", MF_TREMOLO, 9, 0, 90, 5},
     {"EP TREMOLO", MF_TREMOLO, 8, 0, 50, 1},    {"VIBES MOTOR", MF_TREMOLO, 9, 0, 55, 1},
     {"ORGAN VIBRATO", MF_VIBRATO, 12, 0, 35, 1}, {"STRING VIBRATO", MF_VIBRATO, 8, 0, 22, 1},
-    {"BREATH VIBRATO", MF_VIBRATO, 9, 0, 26}, {"LEAD VIBRATO", MF_VIBRATO, 8, 0, 35, 3},
-    {"BELL RING", MF_RING, 12, 0, 30, 1},        {"CHAOS RING", MF_RING, 5, 0, 55},
+    {"BREATH VIBRATO", MF_VIBRATO, 9, 0, 26, 2}, {"LEAD VIBRATO", MF_VIBRATO, 8, 0, 35, 3},
+    {"BELL RING", MF_RING, 12, 0, 30, 1},        {"RASP RING", MF_RING, 5, 0, 55, 7},
     {"SLOW PULSE", MF_TREMOLO, 5, 0, 50, 1},
-    {"SPLIT UNISON", MF_SHIFT, 5, 0, 45},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 55},   /* SHIFT +/-: up left, down right */
-    {"SPLIT FIFTH", MF_SHIFT, 7, 0, 50},      {"SPLIT SUB", MF_SHIFT, 2, 0, 60},
-    {"SPLIT BELL", MF_SHIFT, 12, 0, 65},
-    /* the WAVEs (SELECT): a plain LFO, a clean carrier */
+    {"SPLIT UNISON", MF_SHIFT, 5, 0, 45, 1},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 55, 1},   /* SHIFT +/-: up left, down right */
+    {"SPLIT FIFTH", MF_SHIFT, 7, 0, 50, 1},      {"SPLIT SUB", MF_SHIFT, 2, 0, 60, 1},
+    {"SPLIT BELL", MF_SHIFT, 12, 0, 65, 3},
+    /* more WAVEs (KNOB 2): a plain LFO, a clean carrier */
     {"SINE VIBRATO", MF_VIBRATO, 8, 0, 35, 1}, {"TRI VIBRATO", MF_VIBRATO, 9, 0, 30, 3},
     {"SINE TREMOLO", MF_TREMOLO, 8, 0, 70, 1}, {"SAW TREMOLO", MF_TREMOLO, 11, 0, 90, 5},
     {"2xSAW PUMP", MF_TREMOLO, 5, 0, 95, 7},   {"SINE RING", MF_RING, 9, 0, 60, 1},
@@ -114,7 +114,7 @@ static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
     {"FM E.PIANO", MF_PM, 5, 0, 28, 1},     {"FM BELL", MF_PM, 10, 0, 50, 1},
     {"FM GLASS", MF_PM, 11, 0, 35, 1},      {"FM BASS", MF_PM, 2, 0, 45, 1},
     {"FM BRASS", MF_PM, 5, 0, 60, 3},       {"FM METAL", MF_PM, 8, 0, 80, 1},
-    {"FM GROWL", MF_PM, 0, 0, 75, 5},       {"FM CHAOS", MF_PM, 5, 0, 55, 0},
+    {"FM GROWL", MF_PM, 0, 0, 75, 5},       {"FM RASP", MF_PM, 5, 0, 55, 6},
     {"FM OCTAVE", MF_PM, 9, 0, 40, 1},      {"FM HARSH", MF_PM, 14, 1, 70, 7},
 };
 #define MFX_NPRE (sizeof MFX_PRE / sizeof MFX_PRE[0])
@@ -520,7 +520,7 @@ static const preset_t PRESETS[] = {
     {"SHIMMER BELL", 6, 100, 64, 0, 84, 0, 90, 20, RZ_MODAL, 104, 127, 88, 20, 90, 127, 115, 110, 60, SI_2OCT, 110},
     {"GOBLIN SYNTH", 54, 90, 64, 40, 90, 100, 90, 60, RZ_HAWK, 40, 110, 58, 90, 100, 110, 88, 40, 22, SI_FIFTH, 90, .mfx = MFP_ROBOT},
     {"ECHO BELL", 85, 76, 0, 0, 70, 0, 80, 20, RZ_MODAL, 104, 110, 86, 12, 100, 127, 115, 0, 58, SI_OCT, 70, 5, 63, 0, 0, 0, 0, 0, SS_TEMPLE, 72, 0},
-    {"STARTHEME", NZK, 30, 90, 110, 96, 30, RZ_MODAL, 100, 120, 90, 30, 60, AIR, NZ(1, 9), 8, 80, .mfx = MFP_CHAOS_RING},
+    {"STARTHEME", NZK, 30, 90, 110, 96, 30, RZ_MODAL, 100, 120, 90, 30, 60, AIR, NZ(1, 9), 8, 80, .mfx = MFP_RASP_RING},
     /* ETHNIC 105-112 */
     {"SITAR 2", 85, 76, 0, 0, 50, 0, 50, 10, RZ_SYMP, 30, 125, 82, 40, 100, 30, 20, 0, 40, SI_OCT, 90, 12, 0, 63, 0, 0, 0, 0, SS_GUITAR, 72, 0},
     {"MUTED BANJO", 85, 76, 0, 0, 40, 0, 40, 0, RZ_STRING, 20, 127, 40, 20, 127, 30, 20, 0, 40, SI_OCT, 90, 12, 64, 25, 0, 0, 0, 0, SS_GUITAR, 127, 0},
@@ -669,7 +669,7 @@ static const preset_t PRESETS[] = {
     {"TUBE BELL SYN", 85, 76, 0, 0, 46, 0, 46, 0, RZ_MODAL, 104, 100, 78, 16, 115, 112, 55, 95, 26, 0, 30, 5, 63, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0, .mfx = MFP_BELL_RING},
     {"GLASS BELL", 6, 64, 64, 0, 84, 0, 86, 20, RZ_MODAL, 100, 127, 90, 40, 80, 64, 20, SH_DFILT, 34, 0, 10, 0, 0, 0, 0, 0, 0, 0, SS_BOUNCE, .mfx = MFP_FIFTH_BELL},
     {"CRYSTAL 2", 6, 64, 64, 0, 84, 0, 88, 20, RZ_MODAL, 100, 127, 90, 40, 80, 90, 98, 120, 60, SI_FIFTH, 110, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .mfx = MFP_FIFTH_BELL},
-    {"CHUA BELL", 54, 90, 64, 0, 70, 0, 80, 40, RZ_MODAL, 70, 100, 82, 12, 100, 112, 55, 95, 26, 0, 30, 0, 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_CHAOS_RING},
+    {"CHUA BELL", 54, 90, 64, 0, 70, 0, 80, 40, RZ_MODAL, 70, 100, 82, 12, 100, 112, 55, 95, 26, 0, 30, 0, 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_RASP_RING},
     {"TEMPLE BELL", 85, 76, 0, 0, 50, 0, 50, 34, 0, 110, 90, 90, 10, 127, 115, 96, 0, 40, 0, 80, 3, 30, 17, 80, 10, 0, 0, 1, 58, 64, .mfx = MFP_BELL_RING},   /* (yours: saved on the FM-1) */
     {"MUSIC BOX SYN", 85, 76, 0, 0, 36, 0, 36, 0, RZ_MODAL, 100, 127, 90, 40, 80, 64, 25, SH_DFILT, 30, 2, 30, 25, 63, 0, 0, 0, 0, 0, SS_BOUNCE, 127, .oct = 1},
     {"GAMELAN", 85, 76, 0, 0, 44, 0, 44, 0, RZ_MODAL, 116, 100, 80, 30, 110, 112, 55, 95, 26, 0, 30, 5, 63, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0, .mfx = MFP_GONG},
@@ -685,14 +685,14 @@ static const preset_t PRESETS[] = {
      * waveguides driven by SCREAM, FREE EG contours, the SPACEs; 16 per group) ---- */
     {"DOUBLE SCROLL", 100, 64, 64, 60, 100, 115, 100, 30, RZ_MODAL, 0, 0, 0, 0, 0, 110, 100, 60, 45, SI_OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0},
     {"OUTER ORBIT", 124, 64, 96, 80, 100, 115, 100, 34, RZ_MODAL, 70, 100, 82, 12, 60, 115, 96, 0, 40, SI_OCT, 80, 0, 0, 0, 0, 0, 0, 0, SS_TEMPLE, 0, 0},
-    {"STRANGE ATTRAC", 90, 100, 32, 100, 100, 115, 100, 38, RZ_SYMP, 60, 60, 86, 40, 60, 127, 118, 60, 55, SI_2OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_CATHEDRAL, 0, 0, .mfx = MFP_CHAOS_RING},
+    {"STRANGE ATTRAC", 90, 100, 32, 100, 100, 115, 100, 38, RZ_SYMP, 60, 60, 86, 40, 60, 127, 118, 60, 55, SI_2OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_CATHEDRAL, 0, 0, .mfx = MFP_RASP_RING},
     {"SPIRAL SINK", 56, 40, 64, 60, 100, 115, 100, 42, RZ_BOW, 120, 45, 93, 74, 90, 127, 120, 30, 50, SI_FIFTH, 60, 0, 0, 0, 0, 0, 0, 0, SS_MOSQUE, 0, 0},
     {"PERIOD DOUBLING", 44, 110, 64, 13, 110, 115, 100, 59, 8, 120, 45, 93, 74, 0, 110, 100, 60, 45, 0, 90, 2, 100, 120, 28, 5, 99, 0, 0, 127, 64},   /* (yours: saved on the FM-1) */
     {"CHAOS ORGAN", 100, 120, 127, 100, 100, 115, 100, 50, 0, 70, 100, 82, 12, 60, 115, 96, 0, 40, 0, 80, 0, 10, 0, 80, 10, 0, 0, 1, 57, 64, .oct = 2},   /* (yours: saved on the FM-1) */
     {"BIFURCATION", 48, 90, 96, 60, 100, 115, 100, 54, RZ_SYMP, 60, 60, 86, 40, 60, 127, 118, 60, 55, SI_2OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_CATHEDRAL, 0, 0},
     {"SCROLL DRONE", 104, 30, 0, 80, 100, 115, 100, 58, RZ_BOW, 120, 45, 93, 74, 90, 127, 120, 30, 50, SI_FIFTH, 60, 0, 0, 0, 0, 0, 0, 0, SS_MOSQUE, 0, 0},
     {"RUMBLE FIELD", 110, 20, 0, 100, 100, 115, 100, 62, RZ_MODAL, 0, 0, 0, 0, 0, 110, 100, 60, 45, SI_OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0},
-    {"EDGE OF CHAOS", 112, 80, 32, 60, 100, 115, 100, 66, RZ_MODAL, 70, 100, 82, 12, 60, 115, 96, 0, 40, SI_OCT, 80, 0, 0, 0, 0, 0, 0, 0, SS_TEMPLE, 0, 0, .mfx = MFP_CHAOS_RING},
+    {"EDGE OF CHAOS", 112, 80, 32, 60, 100, 115, 100, 66, RZ_MODAL, 70, 100, 82, 12, 60, 115, 96, 0, 40, SI_OCT, 80, 0, 0, 0, 0, 0, 0, 0, SS_TEMPLE, 0, 0, .mfx = MFP_RASP_RING},
     {"LIMIT CYCLE", 30, 64, 96, 80, 100, 115, 100, 70, RZ_SYMP, 60, 60, 86, 40, 60, 127, 118, 60, 55, SI_2OCT, 90, 0, 0, 0, 0, 0, 0, 0, SS_CATHEDRAL, 0, 0},
     {"HOMOCLINIC", 60, 64, 32, 100, 100, 115, 100, 74, RZ_BOW, 120, 45, 93, 74, 90, 127, 120, 30, 50, SI_FIFTH, 60, 0, 0, 0, 0, 0, 0, 0, SS_MOSQUE, 0, 0},
     {"BIG BANG", 70, 64, 0, 20, 100, 115, 100, 30, RZ_MODAL, 0, 0, 0, 0, 0, 127, 118, 60, 55, SI_OCT, 90, NZ(3, 0), 85, 0, .sh_space = SS_CATHEDRAL},
@@ -803,7 +803,7 @@ static const preset_t PRESETS[] = {
     {"CLAP CLOUD", 85, 76, 0, 0, 45, 0, 45, 75, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 4, 60, 90, 45, 5, 119, 0, SS_HALL, 127, 0},
     {"RIM SHOT LAB", 85, 76, 0, 0, 48, 0, 48, 86, RZ_MODAL, 116, 100, 60, 40, 90, 0, 0, 0, 0, SI_OCT, 0, 5, 100, 120, 12, 5, 61, 0, SS_HALL, 127, 0, .oct = 1},
     {"BOING", 6, 64, 64, 0, 31, 0, 31, 97, RZ_MODAL, 0, 0, 0, 0, 0, 64, 40, 100, 34, 0, 20, 0, 0, 0, 19, 5, 76, 0, SS_BOUNCE, 0, 0, .oct = -1},
-    {"LASER", 110, 64, 96, 0, 34, 0, 34, 108, RZ_DRUM, 0, 60, 80, 20, 110, 64, 40, 100, 34, 0, 20, 0, 0, 0, 26, 5, 90, 0, SS_BOUNCE, 0, 0, .oct = -2, .mfx = MFP_CHAOS_RING},
+    {"LASER", 110, 64, 96, 0, 34, 0, 34, 108, RZ_DRUM, 0, 60, 80, 20, 110, 64, 40, 100, 34, 0, 20, 0, 0, 0, 26, 5, 90, 0, SS_BOUNCE, 0, 0, .oct = -2, .mfx = MFP_RASP_RING},
     {"WATER DROP", 85, 76, 0, 0, 37, 0, 37, 29, RZ_MODAL, 0, 0, 0, 0, 0, 64, 40, 100, 34, 0, 20, 4, 60, 90, 33, 5, 103, 0, SS_BOUNCE, 127, 0},
     {"COIN", 85, 76, 0, 0, 40, 0, 40, 40, RZ_MODAL, 116, 100, 60, 40, 90, 64, 40, 100, 34, 0, 20, 5, 100, 120, 40, 5, 115, 0, SS_BOUNCE, 127, 0, .oct = 1},
     {"SPRING BOING", 6, 64, 64, 0, 43, 0, 43, 51, 10, 0, 60, 80, 20, 0, 64, 40, 100, 34, 0, 20, 0, 100, 120, 28, 5, 99, 0, SS_BOUNCE, 127, 64},   /* (yours: saved on the FM-1) */
@@ -1046,7 +1046,8 @@ static void pr_mfx_set(uint32_t b)               /* MOD FX from the 25 bits */
     mfx_norm();
 }
 /* MOD FX's WAVE in a saved preset: its 0 .. 127 in SLEW's bits (9-15, SLEW gone), marked by bit 7 of value PR_N + 1;
- * a beta's of before 2.1.8's release in bit 7 of values 26, 28, 29 (0 .. 7, MF_WAVE_OF), none: the CIRCUIT */
+ * a beta's of before 2.1.8's release in bit 7 of values 26, 28, 29 (0 .. 7, MF_WAVE_OF), none: SINE (the circuit
+ * of before, gone) */
 static uint32_t pr_wave_of(const uint8_t *v)
 {
     uint32_t b = 0, k;
@@ -1641,7 +1642,7 @@ static void settings_boot(void)    /* power-on, before the audio */
         sys.k_lq = (uint8_t)(s.snd >= 35u ? s.k_lq % LQ_N : LQ_OFF);   /* (35: QUANT acts always now: off once) */
         sys.c_inv = (int8_t)(s.snd >= 35u && s.c_inv >= -3 && s.c_inv <= 3 ? s.c_inv : 0);
         sys.c_voice = (uint8_t)(s.snd >= 35u ? s.c_voice & 3u : 0u);
-        sys.mfx_wave = (uint8_t)(s.snd >= 36u ? s.mfx_wave & 127u : s.snd == 35u ? MF_WAVE_OF[s.mfx_wave & 7u] : 127u);
+        sys.mfx_wave = (uint8_t)(s.snd >= 36u ? s.mfx_wave & 127u : s.snd == 35u ? MF_WAVE_OF[s.mfx_wave & 7u] : 0u);
         sys.k_root = (uint8_t)(s.snd >= 9u ? s.k_root % 13u : 0u);
         sys.arp_slen = (uint8_t)(s.snd >= 12u && s.arp_slen <= 8u ? s.arp_slen : 0u);   /* (12: the VELOCITY SEQ's) */
         sys.menv_target = (uint8_t)(s.snd >= 16u && s.menv_target <= FEG_NT ? s.menv_target : 0u);
