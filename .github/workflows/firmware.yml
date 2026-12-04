@@ -21,6 +21,10 @@ on:
         description: "the release as a draft (not published: to try its .fwsc first; publish it on GitHub later)"
         required: false
         default: "false"
+      ble:
+        description: "the release with Bluetooth MIDI (FELUCCA_BLE_RUNTIME, Device and Host: true / false)"
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -125,6 +129,9 @@ jobs:
             exit 1
           }
           if [ -n "${{ steps.ver.outputs.release }}" ]; then
+            if [ "${{ github.event.inputs.ble }}" = "true" ]; then   # (Bluetooth MIDI in the release: its runtime)
+              export FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3
+            fi
             ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
             cp "build/hawk-chua-${{ steps.ver.outputs.release }}.fwsc" build/hawk-chua.fwsc
           else
