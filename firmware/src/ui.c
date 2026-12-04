@@ -4113,8 +4113,11 @@ static uint32_t gen_keys(void)
     return k;
 }
 
+static uint8_t seq_last_arp;                     /* (the ARP played last, not KARMA: CHORD's PLAY; ui_leds keeps it) */
 static void ui_leds(void)
 {
+    if (sys.arp_on != sys.k_on)                  /* (the one playing: CHORD's PLAY starts it again) */
+        seq_last_arp = sys.arp_on;
     uint8_t nl[FM1_NCOL], ml[FM1_NCOL];
     uint32_t i, notes = fm1_in.notes, btns = fm1_in.buttons, mid = 0, played = gen_keys();
     if (fm1_led_anim_on())                               /* the power-on sweep still runs (hal/fm1_led_anim.h) */
@@ -4662,7 +4665,7 @@ static void ui_input(void)
                                                          * chosen yet: C major, latched) */
                 sys.arp_on = 1;
                 rt_auto = 3;
-                ui_say(sys.k_on ? "ARP + KARMA ON" : "ARP ON");
+                ui_say(sys.k_on ? "ARP ON, KARMA OFF" : "ARP ON");
             }
             sys.page = sys.page == 6u ? 18u : sys.page == 18u ? 0u : 6u;   /* (the ARP, its GROOVE, back) */
             play_last = 0;
@@ -4672,17 +4675,27 @@ static void ui_input(void)
             if (sys.page != 9u && sys.page != 17u && !sys.k_on) {   /* (opened: it plays at once, as the ARP) */
                 sys.k_on = 1;
                 rt_auto = 3;
-                ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
+                ui_say(sys.arp_on ? "KARMA ON, ARP OFF" : "KARMA ON");
             }
             sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, CHORD, back) */
             play_last = 1;
             ui_force = 1;
             break;
         case B_PLAY:                                    /* start / stop: the ARP or KARMA (the page's, else the last
-                                                         * one opened); what runs stops (the other one off) */
+                                                         * one opened; on CHORD: the one that played last); what
+                                                         * runs stops (the other one off) */
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: its transport */
                 tape.req = 1;
                 ui_say(tape.playing ? "TAPE STOP" : "TAPE PLAY");
+            } else if (sys.page == 17u && (sys.arp_on || sys.k_on)) {   /* CHORD (the two's): what plays stops */
+                sys.arp_on = sys.k_on = 0;
+                ui_say("STOP");
+            } else if (sys.page == 17u) {               /* (nothing plays: the one that played last) */
+                if (seq_last_arp)
+                    sys.arp_on = 1;
+                else
+                    sys.k_on = 1;
+                ui_say(seq_last_arp ? "ARP ON" : "KARMA ON");
             } else if (sys.page == 6u || sys.page == 18u || (sys.page != 9u && !play_last && !sys.k_on)) {
                 sys.arp_on = (uint8_t)!sys.arp_on;
                 ui_say(sys.arp_on ? (sys.k_on ? "ARP ON, KARMA OFF" : "ARP ON") : "ARP OFF");

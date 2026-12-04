@@ -170,51 +170,51 @@ static const ge_t KGE[] = {
      {MC_DENSITY, MC_RANGE, MC_GATE, MC_ACCENT}},   /* (the chord climbing its inversions) */
     /* ARRANGER (after the arranger keyboards' styles, as KARMA can be one): the chord is recognised whatever its
      * voicing (one key a major chord; NS_ARR: its root in the bass, its tones close in the middle), a bass and a comp
-     * in one phrase of 4 bars, the 4th a fill; a new chord changes the notes, not the groove (TR_KEEP). The phrases are
+     * in one phrase of a bar (BOSSA's two); a new chord changes the notes, not the groove (TR_KEEP). The phrases are
      * this firmware's own. Their indices: 0 the root in the bass, 1 its fifth, 2.. the chord's tones low to high (a
      * hit on a bass note with CLUSTER n: the bass and n - 1 chord tones) */
-    {"ARR POP 8BEAT", 12, "1.2211.21.2211.21.2211.21.1.1111",
-     "9.6786.69.6786.69.6786.69.7.6789",
-     "4.3113.34.3113.34.3113.34.1.1111",
-     "0.2102.20.2102.20.2102.20.2.3456",
+    {"ARR POP 8BEAT", 12, "1.2211.2",
+     "9.6786.6",
+     "4.3113.3",
+     "0.2102.2",
+     "00000000",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 60, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (pop: bass and chord on 1, the comp between, a run up to the next 4 bars) */
+    {"ARR BALLAD", 12, "1.212121",
+     "8.565656",
+     "1.111111",
+     "0.234342",
+     "00000000",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 90, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_RANGE, MC_ACCENT}},   /* (ballad: the root held, the chord broken over it) */
+    {"ARR DISCO", 6, "1.121.1.1.121.12",
+     "9.678.6.9.678.67",
+     "1.131.1.1.131.13",
+     "0.020.0.0.020.02",
+     "0.100.1.0.100.10",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 40, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (disco: octave bass, stabs on the off sixteenths) */
+    {"ARR BOSSA", 6, "1..2..2.1.2..2..1..2.2..1..2.2..",
+     "8..6..6.7.6..6..8..6.6..7..6.6..",
+     "1..3..3.1.3..3..1..3.3..1..3.3..",
+     "0..2..2.1.2..2..0..2.2..1..2.2..",
      "00000000000000000000000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 60, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (pop: bass and chord on 1, the comp between, a run up to the next 4 bars) */
-    {"ARR BALLAD", 12, "1.2121211.2121211.2121211.1.1.11",
-     "8.5656568.5656568.5656568.7.6.57",
-     "1.1111111.1111111.1111111.1.1.11",
-     "0.2343420.2343420.2343420.4.3.21",
-     "00000000000000000000000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 90, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_RANGE, MC_ACCENT}},   /* (ballad: the root held, the chord broken over it) */
-    {"ARR DISCO", 6, "1.121.1.1.121.121.121.1.1.121.121.121.1.1.121.121111111111111111",
-     "9.678.6.9.678.679.678.6.9.678.679.678.6.9.678.676666777788889999",
-     "1.131.1.1.131.131.131.1.1.131.131.131.1.1.131.131111111111111111",
-     "0.020.0.0.020.020.020.0.0.020.020.020.0.0.020.020000222233334444",
-     "0.100.1.0.100.100.100.1.0.100.100.100.1.0.100.100101010100000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 40, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (disco: octave bass, stabs on the off sixteenths) */
-    {"ARR BOSSA", 6, "1..2..2.1.2..2..1..2.2..1..2.2..1..2..2.1.2..2..1.2.2.2.1.2.2222",
-     "8..6..6.7.6..6..8..6.6..7..6.6..8..6..6.7.6..6..8.6.6.6.7.6.5656",
-     "1..3..3.1.3..3..1..3.3..1..3.3..1..3..3.1.3..3..1.1.1.1.1.1.1111",
-     "0..2..2.1.2..2..0..2.2..1..2.2..0..2..2.1.2..2..0.2.3.4.1.4.3232",
-     "0000000000000000000000000000000000000000000000000000000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 55, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_STRUM, MC_ACCENT}},   /* (bossa: root and fifth in the bass, the guitar's syncopated chords) */
-    {"ARR SWING", 8, "1..1.21..1.21..1.21..1.21..1.21..1.21..1.11..111",
-     "8..6.77..6.78..6.77..6.78..6.77..6.78..6.67..789",
-     "1..1.31..1.31..1.31..1.31..1.31..1.31..1.11..111",
-     "0..3.21..4.20..3.21..4.20..3.21..4.20..2.34..567",
-     "0..-.00..-.00..-.00..-.00..-.00..-.0000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 70, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (swing: a walking bass on the beats, the comp on the swung ands) */
-    {"ARR ROCK", 12, "1111111111111111111111111.1.1111",
-     "9676967696769676967696769.8.9789",
-     "4111411141114111411141114.3.4333",
-     "0000000000000000000000000.2.0222",
-     "00000000000000000000000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 50, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (rock: driving root eighths, the chord on 1 and 3) */
-    {"ARR REGGAE", 6, "1...2...1.1.2.2.1...2...1.1.2.2.1...2...1.1.2.2.1...2...1.1.1111",
-     "8...7...8.6.7.6.8...7...8.6.7.6.8...7...8.6.7.6.8...7...8.6.6789",
-     "1...3...1.1.3.3.1...3...1.1.3.3.1...3...1.1.3.3.1...3...1.1.1111",
-     "0...2...0.1.2.2.0...2...0.1.2.2.0...2...0.1.2.2.0...2...0.1.2345",
-     "0000000000000000000000000000000000000000000000000000000000000000",
-     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 25, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_REPEAT}},   /* (reggae: the skank on 2 and 4, the bass under it) */
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 55, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_STRUM, MC_ACCENT}},   /* (bossa: root and fifth in the bass, the guitar's syncopated chords) */
+    {"ARR SWING", 8, "1..1.21..1.2",
+     "8..6.77..6.7",
+     "1..1.31..1.3",
+     "0..3.21..4.2",
+     "0..-.00..-.0",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 70, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (swing: a walking bass on the beats, the comp on the swung ands) */
+    {"ARR ROCK", 12, "11111111",
+     "96769676",
+     "41114111",
+     "00000000",
+     "00000000",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 50, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (rock: driving root eighths, the chord on 1 and 3) */
+    {"ARR REGGAE", 6, "1...2...1.1.2.2.",
+     "8...7...8.6.7.6.",
+     "1...3...1.1.3.3.",
+     "0...2...0.1.2.2.",
+     "0000000000000000",
+NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 25, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_REPEAT}},   /* (reggae: the skank on 2 and 4, the bass under it) */
 };
 #define KGE_N (sizeof KGE / sizeof KGE[0])
 
