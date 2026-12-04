@@ -398,16 +398,6 @@ static uint32_t k_chord(uint32_t *root)          /* -> K_CHORDS' index */
     return best;
 }
 
-static uint32_t karma_pcs(uint32_t *lo)          /* (arp.c's QUANT: the chord held, from C; its lowest note) */
-{
-    uint32_t i, p = 0;
-    for (i = 0; i < kar.n; i++) {
-        p |= 1u << (kar.note[i] % 12u);
-        *lo = kar.note[i] < *lo ? kar.note[i] : *lo;
-    }
-    return p;
-}
-
 /* the note series: the chord held made into the notes the phrase is built of, low to high */
 static uint32_t k_series(uint8_t *ser, uint8_t *svel, const ge_t *G)
 {
@@ -424,8 +414,6 @@ static uint32_t k_series(uint8_t *ser, uint8_t *svel, const ge_t *G)
             uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
             t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
         }
-    if (G->series == NS_CHORD || G->series == NS_OCT)
-        n = chord_voice(s, v, n);                /* (the CHORD page: inverted, voiced) */
     if (G->series == NS_ARR && n) {              /* ARRANGER: the root (C2 .. B2), its fifth, the tones close from G3 */
         uint32_t root, c = k_chord(&root), k, t[4], o;
         int32_t ar = (int32_t)G->range + (k_mc(MC_RANGE) - 64) / 32;

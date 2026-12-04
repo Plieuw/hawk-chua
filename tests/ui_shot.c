@@ -481,8 +481,6 @@ int main(int argc, char **argv)
             ok &= ARP_PRE[i].type < ARP_NTYPE;
         for (i = 0; i < SEQ_NPRE; i++)
             ok &= SEQ_PRE[i].ge < KGE_N;
-        for (i = 0; i < CHORD_NPRE; i++)
-            ok &= CHORD_PRE[i].lq < LQ_N;
         if (!ok) { printf("presets: their targets FAIL\n"); bad = 1; }
     }
     {   /* MOD FX: KNOB 2 the WAVE (SLEW's place) */
@@ -490,22 +488,6 @@ int main(int argc, char **argv)
         sys.page = 20; sys.mfx_wave = 60; sys.mfx_mode = MF_RING; sys.mfx_mix = 80; ui_force = 1; ui_draw();
         bad |= shot(dir, "s_mfx_wave");
         sys.page = pg; sys.mfx_wave = w0; sys.mfx_mode = m0; sys.mfx_mix = x0; ui_force = 1; ui_draw();
-    }
-    {   /* the CHORD page: C E G inverted once, OPEN */
-        uint8_t pg = sys.page;
-        arp.n = 3; arp.note[0] = 60; arp.note[1] = 64; arp.note[2] = 67;
-        sys.c_inv = 1; sys.c_voice = 3; sys.k_lq = 0;
-        sys.page = 17; ui_force = 1; ui_draw();
-        bad |= shot(dir, "r_chord");
-        {
-            uint8_t s2[3] = {60, 64, 67}, v2[3] = {0, 0, 0};
-            uint32_t n2 = chord_voice(s2, v2, 3);
-            if (n2 != 3u || s2[0] != 64u || s2[1] != 72u || s2[2] != 79u) {   /* (E G C, OPEN: the G an octave up: E C G) */
-                printf("CHORD: inverted, voiced FAIL (%u: %u %u %u)\n", n2, s2[0], s2[1], s2[2]);
-                bad = 1;
-            }
-        }
-        arp.n = 0; sys.c_inv = 0; sys.c_voice = 0; sys.page = pg; ui_force = 1; ui_draw();
     }
     bad |= shot(dir, "a_splash");
     sys.ui_style = US_PSYCHE;            /* PSYCHEDELIC's splash: shut, opening, open */

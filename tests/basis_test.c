@@ -2075,35 +2075,144 @@ int main(int argc, char **argv)
               "FREE EG PHRASE", okk);
 #undef KOK
     }
-    {   /* CHORD (LOGIC's page since 2.1.8): the chord held inverted and voiced before the ARP plays it; NOTE QUANT on
-         * KARMA's notes too (a scale GE's run held to the chord's tones) */
-        uint32_t okk = 1, w0, i, g;
-        synth_kill(); keys_all_off(); run_ms(300);
-        sys.k_on = 0; sys.arp_type = AT_UP1; sys.arp_div = 7; sys.arp_swing = 0; sys.arp_gate = 60; sys.arp_hold = 0;
-        sys.arp_bpm = 120; sys.c_inv = 1; sys.c_voice = 0; sys.k_lq = 0; sys.arp_on = 1; run_ms(20);
-        midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
-        w0 = arp_view.w;
-        run_ms(800);
-        printf("   (CHORD INVERT +1, ARP UP: %u %u %u %u)\n", arp_view.note[w0 & 31u], arp_view.note[(w0 + 1u) & 31u],
-               arp_view.note[(w0 + 2u) & 31u], arp_view.note[(w0 + 3u) & 31u]);
-        okk &= arp_view.note[w0 & 31u] == 64u && arp_view.note[(w0 + 1u) & 31u] == 67u && arp_view.note[(w0 + 2u) & 31u] == 72u;
-        midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
-        sys.arp_on = 0; sys.c_inv = 0; run_ms(300);
-        for (g = 0; g < KGE_N && strcmp(KGE[g].name, "HARP GLISS"); g++)
-            ;
-        sys.k_ge = (uint8_t)g; sys.k_latch = 0; sys.k_lq = LQ_CHORD; sys.k_root = 0; sys.k_on = 1; run_ms(20);
-        midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
-        w0 = kar_view.w;
-        run_ms(1500);
-        for (i = w0; i != kar_view.w; i++) {
-            uint32_t pc = logic_q(kar_view.note[i & 31u]) % 12u;   /* (as it sounds: gen_on quantizes) */
-            if (kar_view.note[i & 31u] && pc != 0u && pc != 4u && pc != 7u)
-                okk = 0;
+    {   /* LOGIC: the ARP (UP, every sixteenth or eighth) with KARMA (PULSE ARP: 12 hits in 16 sixteenths, its ghosts
+         * rests) on one grid: OR both, AND only where both, XOR only where one; the notes made as many as let through;
+         * on its own clock and on MIDI clock */
+        uint32_t okk = 1, m, d, ext;
+        for (ext = 0; ext < 2u; ext++)
+            for (d = 0; d < 3u; d++)             /* (1/16, 1/8, 1/12: SUBDIVIDE its own on the one clock) */
+                for (m = 1; m <= 7u; m++) {      /* (7: OR INVERSE) */
+                    uint32_t w0, g0, i, na = 0, nk = 0, pa = 0, pk = 0, both = 0, b;
+                    synth_kill(); keys_all_off(); run_ms(300);
+                    sys.arp_type = 0; sys.arp_div = d == 2u ? 6 : d ? 4 : 7; sys.arp_swing = 0; sys.arp_gate = 60; sys.arp_hold = 0;
+                    sys.k_ge = 0; sys.k_latch = 0; sys.k_m[0] = sys.k_m[1] = sys.k_m[2] = sys.k_m[3] = 64;
+                    sys.clk_int = (uint8_t)!ext;
+                    sys.arp_bpm = 120; sys.k_logic = (uint8_t)(m == 7u ? 1u : m); sys.k_inv = (uint8_t)(m == 7u); sys.k_on = 1; sys.arp_on = 1;
+                    run_ms(20);
+                    if (ext) midi_in(0xFA, 0, 0);
+                    midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
+                    if (ext) for (b = 0; b < 12u; b++) { midi_in(0xF8, 0, 0); run_ms(20); }
+                    else run_ms(300);
+                    w0 = logic_view.w; g0 = gen_n;
+                    for (b = 0; b < (d == 2u ? 96u : 192u); b++) {   /* (two bars at 120, a clock 21 ms; triplets one) */
+                        if (ext) midi_in(0xF8, 0, 0);
+                        run_ms(ext ? 20 : 21);
+                    }
+                    for (i = w0; i != logic_view.w; i++) {
+                        uint8_t v = logic_view.v[i & 31u];
+                        na += v & 1u; nk += (v >> 1) & 1u; pa += (v >> 2) & 1u; pk += (v >> 3) & 1u;
+                        both += (v & 3u) == 3u;
+                        if (m == 2u && ((v >> 2 & 1u) != (v & 3u) / 3u || (v >> 3 & 1u) != (v & 3u) / 3u)) okk = 0;
+                        if (m == 3u && ((v >> 2 & 1u) != ((v & 3u) == 1u) || (v >> 3 & 1u) != ((v & 3u) == 2u))) okk = 0;
+                        if (m == 1u && (v >> 2) != (v & 3u)) okk = 0;
+                        if ((m == 4u || m == 7u) && (v >> 2)) okk = 0;   /* (NOR: UP hits every step, no gap; OR INVERSE: none) */
+                        if ((m == 5u || m == 6u) && (v >> 2) == 3u) okk = 0;   /* (ALT, S/R: one at a time) */
+                    }
+                    if (logic_view.w - w0 > 32u) okk = 0;   /* (the view keeps 32) */
+                    /* (the grid: the eighths' ARP hits on every 2nd sixteenth, on KARMA's own; all its hits met) */
+                    if (na < (d == 2u ? 11u : d ? 7u : 14u) || nk < (d == 2u ? 5u : 10u) || both < (d == 2u ? 3u : d ? 5u : 10u)) okk = 0;
+                    if (d == 2u && both > 5u) okk = 0;   /* (triplets meet the sixteenths once a beat) */
+                    if (gen_n - g0 + 2u < pa + pk || gen_n - g0 > pa + pk + 2u) okk = 0;
+                    if ((m == 5u || m == 6u) && (!pa || !pk)) okk = 0;   /* (each gets its turns) */
+                    if (!okk) {
+                        printf("   (LOGIC %u %s ext %u: entries %u arp %u karma %u both %u through %u + %u notes %u)\n", m,
+                               d == 2u ? "1/12" : d ? "1/8" : "1/16", ext, logic_view.w - w0, na, nk, both, pa, pk, gen_n - g0);
+                        break;
+                    }
+                    midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
+                    run_ms(300);
+                }
+        sys.clk_int = 1;                         /* (INTERNAL again) */
+        {   /* NOTE QUANT: C major held: C# to C, F# to F (the lower of two), in SCALE; D to C, F to E in CHORD; A minor:
+             * G# to G; off: as it is; the note made ends as the one it sounded as */
+            synth_kill(); keys_all_off(); run_ms(50);
+            sys.k_logic = 1; sys.arp_on = sys.k_on = 1; run_ms(5);
+            arp.n = 3; arp.note[0] = 60; arp.note[1] = 64; arp.note[2] = 67;
+            sys.k_root = 0;
+            sys.k_lq = LQ_AUTO;
+            okk &= logic_q(61) == 60u && logic_q(66) == 65u && logic_q(71) == 71u && logic_q(74) == 74u;
+            sys.k_lq = LQ_CHORD;
+            okk &= logic_q(62) == 60u && logic_q(65) == 64u && logic_q(76) == 76u && logic_q(70) == 72u;
+            arp.note[0] = 57; arp.note[1] = 60; arp.note[2] = 64; sys.k_lq = LQ_AUTO;
+            okk &= logic_q(56) == 55u && logic_q(68) == 67u && logic_q(62) == 62u;
+            sys.k_lq = LQ_SCALES + 2u; sys.k_root = 3;   /* (D DORIAN: F# to F, B stays, C# to C) */
+            okk &= !strcmp(logic_q_name(sys.k_lq), "DORIAN") && logic_q(66) == 65u && logic_q(71) == 71u && logic_q(61) == 60u;
+            sys.k_lq = LQ_SCALES + 9u; sys.k_root = 0;   /* (PENTA MAJOR from the lowest, A: B stays, D to C#) */
+            okk &= logic_q(71) == 71u && logic_q(62) == 61u;
+            sys.k_root = 0;
+            sys.k_lq = 0;
+            okk &= logic_q(61) == 61u;
+            sys.k_lq = LQ_AUTO;
+            gen_on(58, 100);                     /* (A#: sounds as A) */
+            run_ms(5);
+            {   uint32_t k, on57 = 0;
+                for (k = 0; k < NVOICE; k++) on57 |= voice[k].stage != ST_OFF && voice[k].stage != ST_RELEASE && voice[k].note == 57u;
+                gen_off(58); run_ms(5);
+                for (k = 0; k < NVOICE; k++) okk &= !(voice[k].stage != ST_OFF && voice[k].stage != ST_RELEASE && voice[k].note == 57u);
+                okk &= on57 != 0;
+            }
+            arp.n = 0;
+            if (!okk) printf("   (NOTE QUANT)\n");
         }
-        okk &= kar_view.w - w0 >= 8u;
-        midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
-        sys.k_on = 0; sys.k_lq = 0; run_ms(300);
-        check("CHORD: inverted before the ARP plays it; NOTE QUANT CHORD keeps KARMA's scale run on the chord's tones", okk);
+        {   /* joining at the bar: the ARP playing on its own, KARMA turned on mid-bar starts at the ARP's next bar
+             * (the ARP not restarted); KARMA playing, the ARP turned on starts at KARMA's next bar */
+            uint32_t tr0, w0, k3;
+            synth_kill(); keys_all_off(); sys.k_on = sys.arp_on = 0; run_ms(300);
+            sys.arp_type = 0; sys.arp_div = 7; sys.arp_swing = 0; sys.arp_hold = 0; sys.k_ge = 0; sys.k_latch = 0;
+            sys.arp_bpm = 120; sys.k_logic = 1; sys.k_inv = 0; sys.arp_on = 1;
+            run_ms(20);
+            midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
+            run_ms(700);                             /* (a bar: 2 s at 120) */
+            tr0 = kar.triggers;
+            sys.k_on = 1;
+            run_ms(600);
+            okk &= kar.triggers == tr0 && !arp.lslave && arp.bclk % 96u != 0u;   /* (still waiting for the bar) */
+            run_ms(900);
+            okk &= kar.triggers == tr0 + 1u && arp.lslave;   /* (joined at the ARP's bar) */
+            if (!okk) printf("   (LOGIC join: triggers %u -> %u, slave %u)\n", tr0, kar.triggers, arp.lslave);
+            midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
+            synth_kill(); keys_all_off(); sys.k_on = sys.arp_on = 0; run_ms(300);
+            sys.k_on = 1; run_ms(20);                /* (KARMA alone first) */
+            midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
+            run_ms(700);
+            w0 = arp_view.w;
+            sys.arp_on = 1;
+            run_ms(600);
+            okk &= arp_view.w == w0;                 /* (the ARP waits for KARMA's bar) */
+            for (k3 = 0; k3 < 90u && arp_view.w == w0; k3++)
+                run_ms(10);
+            okk &= arp_view.w != w0 && (kar.gt - kar.bar0) % 96u < 3u && arp.lslave;
+            if (arp_view.w == w0 || !arp.lslave) printf("   (LOGIC join 2: ARP steps %u, slave %u)\n", arp_view.w - w0, arp.lslave);
+            midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
+            run_ms(200);
+        }
+        {   /* both playing (LOGIC), a new chord: the two start again from it, together (LATCH on and off) */
+            uint32_t lt, tr0, w0, k3, ok2 = 1;
+            for (lt = 0; lt < 2u; lt++) {
+                synth_kill(); keys_all_off(); sys.k_on = sys.arp_on = 0; run_ms(300);
+                sys.arp_hold = sys.k_latch = (uint8_t)lt; sys.k_logic = 1; sys.arp_type = 0;
+                sys.k_on = 1; sys.arp_on = 1; run_ms(20);
+                midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);
+                run_ms(1333);
+                midi_in(0x80, 60, 0); midi_in(0x80, 64, 0); midi_in(0x80, 67, 0);
+                run_ms(lt ? 777 : 333);
+                tr0 = kar.triggers; w0 = arp_view.w;
+                midi_in(0x90, 62, 100); midi_in(0x90, 65, 100); midi_in(0x90, 69, 100);
+                for (k3 = 0; k3 < 40u && (kar.triggers == tr0 || arp_view.w == w0); k3++)
+                    run_ms(5);
+                if (!(kar.triggers == tr0 + 1u && arp_view.w != w0 && arp_view.note[w0 & 31u] == 62u && k3 * 5u <= 130u)) {
+                    printf("   (LOGIC new chord, LATCH %u: after %u ms triggers +%u, ARP steps %u, first %u, slave %u)\n", lt, k3 * 5u,
+                           kar.triggers - tr0, arp_view.w - w0, arp_view.note[w0 & 31u], arp.lslave);
+                    ok2 = 0;
+                }
+                midi_in(0x80, 62, 0); midi_in(0x80, 65, 0); midi_in(0x80, 69, 0);
+            }
+            sys.arp_hold = 0; sys.k_latch = 0;
+            okk &= ok2;
+        }
+        sys.k_on = sys.arp_on = 0; sys.k_logic = 0; sys.k_inv = 0;
+        run_ms(100);
+        check("LOGIC: the ARP and KARMA on one grid, OR / AND / XOR / NOR / ALT / S/R, INVERSE, own clock and MIDI clock; NOTE QUANT; joining at the bar; a new chord restarts both", okk);
     }
 
     /* a latched pattern plays on: ARP to KARMA and back (the latched notes go over), LOGIC with one turned off (the
@@ -2119,8 +2228,8 @@ int main(int argc, char **argv)
             switch (st) {
             case 0: sys.k_on = 1; break;                                   /* (KARMA on: the ARP off, its notes over) */
             case 1: sys.arp_on = 1; break;                                 /* (and back) */
-            case 2: sys.k_on = 1; break;                                   /* (KARMA again) */
-            case 3: sys.arp_on = 1; break;                                 /* (the ARP again) */
+            case 2: sys.k_logic = 1; sys.k_on = 1; break;                  /* (LOGIC: both) */
+            case 3: sys.arp_on = 0; break;                                 /* (LOGIC, the ARP off: KARMA on) */
             case 4: sys.ch_b = (uint8_t)((sys.ch_b + 1u) % 17u); keys_panic_req = 1; break;
             default: sys.multi = (uint8_t)!sys.multi; keys_panic_req = 1; break;
             }

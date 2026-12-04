@@ -19,8 +19,7 @@
 static uint8_t gen_ch[128], gen_out[128];
 static uint8_t gen_q[128];                       /* each note made: the one it sounds as (+1; LOGIC's NOTE QUANT) */
 static uint32_t gen_n;                           /* notes made (the tests count them) */
-static uint32_t logic_q(uint32_t note);          /* (the CHORD page's note quantize, below) */
-static uint32_t karma_pcs(uint32_t *lo);         /* (karma.c: the chord KARMA holds, as pitch classes) */
+static uint32_t logic_q(uint32_t note);          /* (LOGIC's note quantize, below) */
 /* the notes the ARP and KARMA sound, for the keys' LEDs (ui.c ui_leds): live while on, seen since the UI last looked
  * (a short step still lights a frame); set here in the audio interrupt, read and seen cleared by the main loop */
 static volatile uint32_t gen_live[4], gen_seen[4];
@@ -382,48 +381,6 @@ static void arp_hold_released(void)              /* HOLD turned off: the notes n
 }
 
 /* the held notes low to high (into s[]; their velocities into v[]) */
-/* the CHORD page (SEQ pressed twice; LOGIC's place before 2.1.8): the notes held, low to high, inverted and voiced
- * before the ARP or KARMA plays them. INVERT +k: the lowest an octave up, k times (-k: the highest down); VOICING
- * DROP 2 / DROP 3: the second / third from the top an octave down, OPEN: every second from the bottom an octave up.
- * The same pitch twice (an octave fold onto a note held): once. -> the count */
-static void chord_sort(uint8_t *s, uint8_t *v, uint32_t n)
-{
-    uint32_t i, j;
-    for (i = 1; i < n; i++)
-        for (j = i; j > 0 && s[j - 1u] > s[j]; j--) {
-            uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
-            t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
-        }
-}
-static uint32_t chord_voice(uint8_t *s, uint8_t *v, uint32_t n)
-{
-    int32_t k = sys.c_inv;
-    uint32_t i, m;
-    if (n < 2u)
-        return n;
-    for (; k > 0 && s[0] <= 115u; k--) {
-        s[0] = (uint8_t)(s[0] + 12u);
-        chord_sort(s, v, n);
-    }
-    for (; k < 0 && s[n - 1u] >= 12u; k++) {
-        s[n - 1u] = (uint8_t)(s[n - 1u] - 12u);
-        chord_sort(s, v, n);
-    }
-    switch (sys.c_voice & 3u) {
-    case 1: if (n >= 3u && s[n - 2u] >= 12u) s[n - 2u] = (uint8_t)(s[n - 2u] - 12u); break;
-    case 2: if (n >= 4u && s[n - 3u] >= 12u) s[n - 3u] = (uint8_t)(s[n - 3u] - 12u); break;
-    case 3: for (i = 1; i < n; i += 2u) if (s[i] <= 115u) s[i] = (uint8_t)(s[i] + 12u); break;
-    default: break;
-    }
-    chord_sort(s, v, n);
-    for (i = 1, m = 1; i < n; i++)
-        if (s[i] != s[m - 1u]) {
-            s[m] = s[i];
-            v[m++] = v[i];
-        }
-    return m;
-}
-
 static uint32_t arp_sorted(uint8_t *s, uint8_t *v)
 {
     uint32_t i, j, n = arp.n;
@@ -436,7 +393,7 @@ static uint32_t arp_sorted(uint8_t *s, uint8_t *v)
             uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
             t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
         }
-    return chord_voice(s, v, n);
+    return n;
 }
 
 static void arp_sound(uint32_t note, uint32_t vel)
@@ -720,16 +677,13 @@ static const char *logic_q_name(uint32_t q)
 static uint32_t logic_q(uint32_t note)
 {
     uint32_t i, lo = 127u, root, held = 0, mask, pc, d, q = sys.k_lq % LQ_N;
-    if (q == LQ_OFF || note > 127u)              /* (the ARP's or KARMA's notes: QUANT always, LOGIC or not) */
+    if (!logic_on() || q == LQ_OFF || !arp.n || note > 127u)
         return note;
     for (i = 0; i < arp.n; i++) {
         lo = arp.note[i] < lo ? arp.note[i] : lo;
         held |= 1u << (arp.note[i] % 12u);       /* (the chord's pitch classes, from C) */
     }
-    if (!arp.n)
-        held = karma_pcs(&lo);
-    if (!held)
-        return note;
+
     root = sys.k_root ? (sys.k_root - 1u) % 12u : lo % 12u;
     held = ((held >> root) | (held << (12u - root))) & 0xFFFu;   /* (from the root) */
     if (q == LQ_CHORD)
