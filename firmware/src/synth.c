@@ -363,8 +363,10 @@ static volatile uint8_t *const PART_SYS[PART_N_SYS] = {
     &sys.sh_space, &sys.np_level, &sys.menv_bend,
 };
 static uint8_t part_b[PART_N_SYS];               /* part B's sound (ui.c part_b_load: a preset's values) */
-static uint8_t part_b_mfx[5];                    /* and its MOD FX (mode, rate, slew, rectify, mix) */
-static volatile uint8_t *const PART_MFX[5] = {&sys.mfx_mode, &sys.mfx_rate, &sys.mfx_slew, &sys.mfx_rect, &sys.mfx_mix};
+#define MFX_NP 6u
+static uint8_t part_b_mfx[MFX_NP];               /* and its MOD FX (mode, rate, slew, rectify, mix, wave) */
+static volatile uint8_t *const PART_MFX[MFX_NP] = {&sys.mfx_mode, &sys.mfx_rate, &sys.mfx_slew, &sys.mfx_rect,
+                                                   &sys.mfx_mix, &sys.mfx_wave};
 static int8_t part_b_tr;                         /* and its octave */
 static uint16_t part_b_preset;                   /* (which preset: the GLO page shows its name) */
 /* the part the knobs edit (HOME held + OP1 / OP2, MULTI): its sound in sys, the other's in part_b (and the presets'
@@ -404,7 +406,7 @@ static void part_swap(void)                      /* B's sound into sys, A's out 
         *PART_SYS[k] = part_b[k];
         part_b[k] = a;
     }
-    for (k = 0; k < 5u; k++) {
+    for (k = 0; k < MFX_NP; k++) {
         uint8_t a = *PART_MFX[k];
         *PART_MFX[k] = part_b_mfx[k];
         part_b_mfx[k] = a;

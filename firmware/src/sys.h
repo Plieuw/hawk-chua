@@ -36,6 +36,8 @@ static volatile struct {
     uint8_t multi, ch_b;         /* MULTI (GLO page): two sounds; part B's MIDI channel (1 .. 16; A: RX) */
     uint8_t clk_int;             /* arp.c, GLO page (SELECT): 0 the tempo follows MIDI clock when it comes, 1 the internal BPM always */
     uint8_t mfx_mode, mfx_rate, mfx_slew, mfx_rect, mfx_mix;   /* fx_mod.c, the MOD page (FX once): MOD FX */
+    uint8_t mfx_wave;            /* fx_mod.c, the MOD page's SELECT: the modulator, 0 the CHUA circuit, 1 .. 7 a wave
+                                  * (SINE, SINE>TRI, TRI, TRI>SAW, SAW, SAW>2SAW, 2xSAW) */
     uint8_t tune432;             /* synth.c note_inc, GLO's UI STYLE page (SELECT): 0 A = 440 Hz, 1 A = 432 Hz */
     uint8_t analog;              /* synth.c, GLO's SOUND page (KNOB 4): 0 INITIAL (exact) .. 127 ANALORD (every voice off) */
     uint8_t mw_vib, mw_ringm;   /* fx_mod.c: VIBRATO, RING MOD as the mod wheel's (FREE EG's) targets: 0 off */

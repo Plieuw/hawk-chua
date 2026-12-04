@@ -15,11 +15,16 @@
  *              its jumps glided (the depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier)
  *   mfx_rect   KNOB 3: the modulator ORIGINAL, FULL-WAVE, HALF + or HALF - (rectified: an octave, sharper)
  *   mfx_mix    KNOB 4: dry .. wet
+ *   mfx_wave   SELECT: the modulator (VIBRATO, TREMOLO) or the carrier (RING, SHIFT): the CHUA circuit, or a wave, its
+ *              shape morphed in steps SINE, SINE>TRI, TRI, TRI>SAW, SAW, SAW>2SAW, 2xSAW (band-limited: 16 harmonics,
+ *              one table of 256 a part, made when it changes; no circuit run then). SLEW, RECTIFY on it as on the circuit
  */
 enum { MF_OFF, MF_VIBRATO, MF_RING, MF_TREMOLO, MF_SHIFT, MF_COUNT };
 static const char *const MF_NAME[MF_COUNT] = {"OFF", "VIBRATO", "RING MOD", "TREMOLO", "SHIFT +/-"};
 #define MF_KEYED(m) ((m) == MF_RING || (m) == MF_SHIFT)   /* (RING, SHIFT: the carrier at the note x the RATIO) */
 static const char *const MF_RECT[4] = {"ORIGINAL", "FULL", "HALF +", "HALF -"};
+static const char *const MF_WAVE_NAME[8] = {"CHUA", "SINE", "SIN>TRI", "TRI", "TRI>SAW", "SAW", "SAW>2SAW", "2xSAW"};
+#define MF_WLEN 256u                             /* a wave's table (as RING's circuit's cycle, ~256) */
 
 #define MF_VLEN 512u                             /* the vibrato's line (a power of two: ~11.6 ms; at most ~334 used) */
 #define MF_CH NVOICE                             /* the channels: the voices (a note each; before their gates) */
@@ -67,6 +72,8 @@ typedef struct {                                 /* a part's MOD FX (MULTI: A's,
     int32_t tsum, tthr, tprev;
     int32_t mix, sk;
     uint8_t on;
+    uint8_t wave;                                /* (the WAVE its tables hold: 0 none, the circuit's) */
+    uint32_t lph;                                /* (VIBRATO, TREMOLO with a WAVE: its phase) */
 } mf_t;
 static mf_t mfp[2];
 #define mf (mfp[0])                              /* (part A's: the MOD page, the tests) */
@@ -116,6 +123,51 @@ static uint32_t mf_steps(uint32_t inc, int32_t *hs, int32_t *ahs, int32_t *bhs)
 }
 
 static inline int32_t mf_clip(int32_t x) { return x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
+
+/* a WAVE's cycle (1 .. 7) into t[MF_WLEN]: sums of sines (a quarter-wave table, 16 harmonics at most: no aliasing
+ * from the table up to the 16th), neighbours mixed half and half, the peak at 0.6 of full (as the circuit's x) */
+static const int16_t MF_QSIN[65] = {
+    0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512,
+    10278, 11039, 11793, 12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530, 18204, 18868,
+    19519, 20159, 20787, 21403, 22005, 22594, 23170, 23731, 24279, 24811, 25329, 25832, 26319,
+    26790, 27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956, 30273, 30571, 30852, 31113,
+    31356, 31580, 31785, 31971, 32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757, 32767};
+static int32_t mf_sin(uint32_t i)                /* sin(2 pi i / 256), Q15 */
+{
+    i &= 255u;
+    return i < 64u ? MF_QSIN[i] : i < 128u ? MF_QSIN[128u - i] : i < 192u ? -MF_QSIN[i - 128u] : -MF_QSIN[256u - i];
+}
+static int32_t mf_shape(uint32_t sh, uint32_t i)   /* (0 SINE, 1 TRI, 2 SAW, 3 2xSAW: Q15 x 16, unnormalised) */
+{
+    int32_t a = 0;
+    uint32_t k;
+    for (k = 1; k <= 16u; k++) {
+        int32_t s = mf_sin(k * i);
+        if (sh == 0u) return s * 16;
+        if (sh == 1u && (k & 1u))                /* (TRI: the odd ones, 1 / k^2, signs alternating) */
+            a += ((k >> 1) & 1u ? -s : s) * 16 / (int32_t)(k * k);
+        else if (sh == 2u)                       /* (SAW: all, 1 / k) */
+            a += s * 16 / (int32_t)k;
+        else if (sh == 3u && !(k & 1u))          /* (2xSAW: the even ones: a saw an octave up) */
+            a += s * 32 / (int32_t)k;
+    }
+    return a;
+}
+static void mf_wave_fill(int16_t *t, uint32_t w)
+{
+    static const uint8_t A[8] = {0, 0, 0, 1, 1, 2, 2, 3}, B[8] = {0, 0, 1, 1, 2, 2, 3, 3};
+    int32_t pk = 1, v;
+    uint32_t i;
+    for (i = 0; i < MF_WLEN; i++) {              /* (twice through: the peak, then the table; no buffer, the stack
+                                                  * is the audio interrupt's) */
+        v = (mf_shape(A[w & 7u], i) + mf_shape(B[w & 7u], i)) / 2;
+        pk = v > pk ? v : -v > pk ? -v : pk;
+    }
+    for (i = 0; i < MF_WLEN; i++) {
+        v = (mf_shape(A[w & 7u], i) + mf_shape(B[w & 7u], i)) / 2;
+        t[i] = (int16_t)(((int64_t)v * 19660) / pk);
+    }
+}
 
 /* a sample of a circuit: stepped, read, rectified (its DC off: dc, k its speed), slewed (sl, sk: Q16) */
 static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k, int32_t *sl, int32_t sk);
@@ -192,11 +244,49 @@ static int mf_gen(uint32_t n, uint32_t pp)
     M->rect = rect;
     M->sk = slew ? (int32_t)(0xFFFFFFFFu / px_exp2((int32_t)(slew * 851968u / 127u))) : 65536;   /* (Q16: 13 octaves down) */
     M->n = n = n > CTL ? CTL : n;
+    {   /* a WAVE: its table (both RING's, read by the voices as the circuit's), made when it changes */
+        uint32_t wv = sys.mfx_wave & 7u;
+        if (wv && wv != M->wave) {
+            mf_wave_fill(M->tab[0], wv);
+            memcpy(M->tab[1], M->tab[0], MF_WLEN * sizeof M->tab[0][0]);
+            M->tlen[0] = M->tlen[1] = MF_WLEN;
+        }
+        if (!wv && M->wave) {                    /* (back to the circuit: its cycles from now) */
+            M->tn = 0;
+            M->tsum = 0;
+        }
+        M->wave = (uint8_t)wv;
+    }
     if (!MF_KEYED(mode)) {                       /* VIBRATO, TREMOLO: one slow circuit for all, at the tempo's note value */
         uint32_t bpm = arp_bpm_now();            /* inc (Q32 a sample) = BPM / 60 x cycles a quarter / 44100 x 2^32 */
-        ns = mf_steps((uint32_t)(((uint64_t)(bpm ? bpm : 120u) * MF_DIV_CPQ[mf_div()] * 1623u) >> 16), &hs, &ahs, &bhs);
+        uint32_t inc = (uint32_t)(((uint64_t)(bpm ? bpm : 120u) * MF_DIV_CPQ[mf_div()] * 1623u) >> 16);
+        if (M->wave) {                           /* (a WAVE: read at that rate, rectified and slewed as the circuit) */
+            const int16_t *t = M->tab[0];
+            for (i = 0; i < n; i++) {
+                uint32_t p = M->lph >> 24, f = M->lph >> 9 & 32767u;
+                int32_t m = t[p] + (((t[(p + 1u) & 255u] - t[p]) * (int32_t)f) >> 15);
+                M->lph += inc;
+                m = mf_post(m, rect, &M->dcl, 12u, &M->sl, M->sk);
+                M->m[i] = m;
+                if (!view)
+                    continue;
+                if (!(mf_view.c++ & 255u))
+                    mf_view.m[mf_view.w++ & 63u] = (int16_t)m;
+                if (i & 1u)
+                    mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
+            }
+            M->vb = M->vw;
+            M->vw += n;
+            return 1;
+        }
+        ns = mf_steps(inc, &hs, &ahs, &bhs);
     }
-    if (MF_KEYED(mode)) {                        /* RING, SHIFT: the reference circuit, its cycles into the tables */
+    if (MF_KEYED(mode) && M->wave) {             /* RING, SHIFT with a WAVE: its table, no circuit */
+        if (view)
+            for (i = 0; i < n; i++)
+                if (!(mf_view.c++ & 255u))
+                    mf_view.m[mf_view.w++ & 63u] = 0;
+    } else if (MF_KEYED(mode)) {                 /* RING, SHIFT: the reference circuit, its cycles into the tables */
         ns = mf_steps(MF_TINC, &hs, &ahs, &bhs);
         for (i = 0; i < n; i++) {
             uint32_t j;

@@ -119,6 +119,7 @@ static void mfx_set(uint32_t k)                  /* MOD FX as preset k (0: none,
     sys.mfx_slew = P->slew;
     sys.mfx_rect = (uint8_t)((P->rect & 3u) * 32u + 16u);
     sys.mfx_mix = P->mix;
+    sys.mfx_wave = 0;                            /* (the presets: the circuit's) */
 }
 
 static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets it */
@@ -127,7 +128,7 @@ static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets 
     if (!k || k > MFX_NPRE)
         return sys.mfx_mix != 0u && sys.mfx_mode % MF_COUNT != MF_OFF;
     P = &MFX_PRE[k - 1u];
-    return sys.mfx_mode != P->mode || sys.mfx_slew != P->slew || sys.mfx_mix != P->mix ||
+    return sys.mfx_mode != P->mode || sys.mfx_slew != P->slew || sys.mfx_mix != P->mix || sys.mfx_wave ||
            (sys.mfx_rect & 127u) >> 5 != P->rect ||
            (MF_KEYED(P->mode) ? (sys.mfx_rate & 127u) * MF_NRATIO / 128u : (sys.mfx_rate & 127u) * MF_NDIV / 128u) != P->k1;
 }
@@ -1025,6 +1026,8 @@ static void pr_mfx_set(uint32_t b)               /* MOD FX from the 25 bits */
     sys.mfx_mix = (uint8_t)(b >> 18 & 127u);
     mfx_norm();
 }
+/* MOD FX's WAVE in a saved preset: bit 7 of values 26, 28, 29 (free there; 0 in one saved before: the CIRCUIT) */
+static uint32_t pr_wave_of(const uint8_t *v) { return (uint32_t)(v[26] >> 7 | (v[28] >> 7) << 1 | (v[29] >> 7) << 2); }
 static uint32_t pr_mfx_norm(uint32_t b)          /* (a saved OFF as it loads: VIBRATO, MIX 0) */
 {
     return (b & 3u) == MF_OFF ? (b & ~(3u | 127u << 18)) | MF_VIBRATO : b;
@@ -1109,6 +1112,9 @@ static int upre_save(uint32_t i)                 /* the sound now over preset i:
         uint32_t b = pr_mfx_bits();
         for (k = 0; k < 25u; k++)                /* (+ MOD FX, in the free bits) */
             u->v[j][k] = (uint8_t)((u->v[j][k] & 127u) | (b >> k & 1u) << 7);
+        u->v[j][26] = (uint8_t)((u->v[j][26] & 127u) | (sys.mfx_wave & 1u) << 7);   /* (+ its WAVE) */
+        u->v[j][28] = (uint8_t)((u->v[j][28] & 127u) | (sys.mfx_wave >> 1 & 1u) << 7);
+        u->v[j][29] = (uint8_t)((u->v[j][29] & 127u) | (sys.mfx_wave >> 2 & 1u) << 7);
     }
     u->v[j][PR_N] = (uint8_t)(sys.mw_target % FEG_NT);       /* (+ the wheel and the velocity) */
     u->v[j][PR_N + 1u] = (uint8_t)(sys.mw_depth & 127u);
@@ -1185,6 +1191,7 @@ static void preset_apply(uint32_t i)
         for (k = 0; k < PR_N; k++)
             *PR_SYS[k] = pr_v(v, k);
         pr_mfx_set(pr_mfx_of(v));
+        sys.mfx_wave = (uint8_t)pr_wave_of(v);
         sys.fx_model = (uint8_t)(sys.fx_model % RZ_COUNT);
         sys.sh_interval = (uint8_t)(sys.sh_interval % SI_COUNT);
         {   /* (the octave rides in the SPACE's value: 3 bits two's complement above its 2) */
@@ -1310,13 +1317,13 @@ static void part_b_load(uint32_t i)              /* (B's preset: into B, edited 
 }
 static void part_b_load_(uint32_t i)
 {
-    uint8_t sa[PR_N], sm[5], mw;
+    uint8_t sa[PR_N], sm[MFX_NP], mw;
     int8_t tr;
     uint16_t pre;
     uint32_t k, irq = irq_save();
     for (k = 0; k < PR_N; k++)
         sa[k] = *PR_SYS[k];
-    for (k = 0; k < 5u; k++)
+    for (k = 0; k < MFX_NP; k++)
         sm[k] = *PART_MFX[k];
     tr = sys.transpose;
     pre = sys.preset;
@@ -1326,7 +1333,7 @@ static void part_b_load_(uint32_t i)
         part_b[k] = *PR_SYS[k];
         *PR_SYS[k] = sa[k];
     }
-    for (k = 0; k < 5u; k++) {                   /* (B's MOD FX: its preset's) */
+    for (k = 0; k < MFX_NP; k++) {               /* (B's MOD FX: its preset's) */
         part_b_mfx[k] = *PART_MFX[k];
         *PART_MFX[k] = sm[k];
     }
@@ -1400,7 +1407,7 @@ static int preset_edited_(void)
                                  (sys.mfx_mode % MF_COUNT == MF_SHIFT) != ((v[PR_N + 2u] & 128u) != 0u)))
             return 1;
         return (uint32_t)sys.sh_space != PR_SPACE(v[27]) || ((uint32_t)sys.transpose & 7u) != (v[27] >> 2 & 7u) ||
-               pr_mfx_norm(pr_mfx_of(v)) != pr_mfx_bits();
+               pr_mfx_norm(pr_mfx_of(v)) != pr_mfx_bits() || sys.mfx_wave != pr_wave_of(v);
     }
     return sys.chaos != p->chaos || sys.shape != p->shape || sys.output != p->output || sys.attack != p->attack ||
            sys.decay != dec_of_env(p->decay) || sys.sustain != p->sustain || sys.release != rel_of_env(p->release) || sys.ring != p->ring ||
@@ -1464,6 +1471,7 @@ typedef struct {
     int8_t c_inv;                                /* (35: the CHORD page, LOGIC's place: INVERT, VOICING; before:
                                                   * none, and NOTE QUANT off once: it acts always now) */
     uint8_t c_voice;
+    uint8_t mfx_wave;                            /* (35: MOD FX's WAVE; before: the CIRCUIT) */
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1597,6 +1605,7 @@ static void settings_boot(void)    /* power-on, before the audio */
         sys.k_lq = (uint8_t)(s.snd >= 35u ? s.k_lq % LQ_N : LQ_OFF);   /* (35: QUANT acts always now: off once) */
         sys.c_inv = (int8_t)(s.snd >= 35u && s.c_inv >= -3 && s.c_inv <= 3 ? s.c_inv : 0);
         sys.c_voice = (uint8_t)(s.snd >= 35u ? s.c_voice & 3u : 0u);
+        sys.mfx_wave = (uint8_t)(s.snd >= 35u ? s.mfx_wave & 7u : 0u);
         sys.k_root = (uint8_t)(s.snd >= 9u ? s.k_root % 13u : 0u);
         sys.arp_slen = (uint8_t)(s.snd >= 12u && s.arp_slen <= 8u ? s.arp_slen : 0u);   /* (12: the VELOCITY SEQ's) */
         sys.k_inv = (uint8_t)(s.snd >= 11u && s.k_inv);
@@ -1699,6 +1708,7 @@ static void settings_fill_now(settings_t *sp)
     s.k_root = sys.k_root;
     s.c_inv = sys.c_inv;
     s.c_voice = sys.c_voice;
+    s.mfx_wave = sys.mfx_wave;
     s.bend_range = sys.bend_range;
     s.spk_bass = sys.spk_bass;
     s.lvl_match = sys.lvl_match;
@@ -3820,6 +3830,8 @@ static void ui_draw(void)
         } else if (sys.page == 20u) {
             str_cpy(a, "MOD FX ", sizeof a);
             ui_cat(a, sizeof a, MF_NAME[sys.mfx_mode % MF_COUNT]);
+            ui_cat(a, sizeof a, "  ");
+            ui_cat(a, sizeof a, MF_WAVE_NAME[sys.mfx_wave & 7u]);   /* (SELECT: the WAVE) */
             ui_cat(a, sizeof a, " (ALGO)");
         } else if (sys.page == 2u) {
             str_cpy(a, RZ_NAME[sys.fx_model % RZ_COUNT], sizeof a);
@@ -5011,6 +5023,12 @@ static void ui_input(void)
             ui_cat(t, sizeof t, preset_name(sys.preset));
             ui_say(t);
         }
+    }
+    if (sys.page == 20u && (s = ui_enc(EN_SELECT)) != 0) {   /* MOD FX: SELECT the modulator's WAVE */
+        sys.mfx_wave = (uint8_t)clamp((int32_t)(sys.mfx_wave & 7u) + (s > 0 ? 1 : -1), 0, 7);
+        str_cpy(t, "MOD WAVE ", sizeof t);
+        ui_cat(t, sizeof t, MF_WAVE_NAME[sys.mfx_wave]);
+        ui_say(t);
     }
     if ((s = ui_enc(EN_SELECT)) != 0 && (sys.page == 12u || sys.page == 13u)) {   /* TAPE: its two menus */
         uint8_t pg = (uint8_t)(s > 0 ? 13u : 12u);
