@@ -129,7 +129,13 @@ static const char *const ARP_DIV_NAME[ARP_NDIV] = {"3/8", "1/4", "3/16", "1/6", 
  * ARP_STRUP / ARP_STRDN (the chord strummed up from the lowest / down from the highest, a few ms a string: the
  * guitar styles), acc AM (muted: short, a little softer: the MC-303's MUTE beat patterns, slap bass, the guitars'
  * chops, reggae's skank) */
-enum { ARP_REST = 100, ARP_TIE, ARP_ALL, ARP_UPPER, ARP_PREV, ARP_TOP, ARP_GLS, ARP_STRUP, ARP_STRDN };
+/* After Waldorf's arpeggiator (Blofeld, microQ: its step types): ARP_NEXT (NORMAL: the next note of an up order
+ * through the notes held, going on from step to step whatever the pattern does in between; the step's octave over
+ * it, folded into the chord's register as every pattern),
+ * ARP_NEXTD (the same down), ARP_FIRST / ARP_LAST (the first / last note played), ARP_FL (FIRST + LAST together),
+ * ARP_RND (a held note at random) */
+enum { ARP_REST = 100, ARP_TIE, ARP_ALL, ARP_UPPER, ARP_PREV, ARP_TOP, ARP_GLS, ARP_STRUP, ARP_STRDN,
+       ARP_NEXT, ARP_NEXTD, ARP_FIRST, ARP_LAST, ARP_FL, ARP_RND };
 enum { AN, AA, AS, AG, AM };                     /* (accents; AM muted) */
 typedef struct { uint8_t sel; int8_t oct; uint8_t acc; } arp_step_t;
 typedef struct { const char *name; uint8_t n; arp_step_t s[32]; } arp_pat_t;
@@ -209,6 +215,46 @@ static const arp_pat_t ARP_STEPS[] = {
     {"BOUND BALL", 32, {{0, 1, AA}, R_, R_, R_, R_, R_, R_, R_, {0, 1, AA}, R_, R_, R_, R_, R_, {0, 1, AN}, R_, R_, R_,
                         R_, {0, 1, AN}, R_, R_, R_, {0, 1, AS}, R_, R_, {0, 1, AS}, R_, {0, 1, AG}, {0, 1, AG},
                         {0, 1, AG}, R_}},
+    /* after Waldorf's step types (see above): the patterns are this firmware's own */
+#define N_(a) {ARP_NEXT, 0, a}
+#define D_(a) {ARP_NEXTD, 0, a}
+#define F_(a) {ARP_FIRST, 0, a}
+#define L_(a) {ARP_LAST, 0, a}
+#define B_(a) {ARP_FL, 0, a}
+#define X_(a) {ARP_RND, 0, a}
+#define T_ {ARP_TIE, 0, AN}
+    {"W PULSE", 16, {N_(AA), R_, N_(AN), N_(AS), R_, N_(AN), R_, N_(AS), N_(AA), R_, N_(AN), N_(AS), R_, N_(AN),
+                     N_(AS), R_}},
+    {"W FIRST LAST", 16, {B_(AA), N_(AN), N_(AS), N_(AN), L_(AA), N_(AN), N_(AS), N_(AN), F_(AA), N_(AN), N_(AS),
+                          N_(AN), B_(AA), N_(AS), N_(AN), N_(AS)}},
+    {"W CHORD CUT", 16, {C_(AA), R_, N_(AS), N_(AS), C_(AN), R_, N_(AN), N_(AS), C_(AA), R_, N_(AN), R_, C_(AN),
+                         N_(AS), N_(AS), R_}},
+    {"W GALLOP", 16, {N_(AA), N_(AS), N_(AS), R_, N_(AA), N_(AS), N_(AS), R_, N_(AA), N_(AS), N_(AS), R_, N_(AA),
+                      N_(AG), N_(AS), N_(AN)}},
+    {"W ECHO WALK", 16, {N_(AA), E_(AS), N_(AN), E_(AG), N_(AA), E_(AS), R_, N_(AN), N_(AA), E_(AS), N_(AN), E_(AG),
+                         N_(AA), R_, E_(AS), E_(AG)}},
+    {"W SPARKLE", 16, {N_(AA), X_(AS), N_(AN), X_(AG), N_(AA), X_(AS), N_(AN), R_, N_(AA), X_(AS), N_(AN), X_(AG),
+                       N_(AA), R_, X_(AS), X_(AG)}},
+    {"W DOWNHILL", 16, {D_(AA), T_, D_(AN), D_(AS), D_(AA), T_, D_(AN), D_(AS), D_(AA), D_(AS), D_(AN), D_(AS),
+                        D_(AA), T_, D_(AN), R_}},
+    {"W PEDAL", 16, {F_(AA), N_(AN), F_(AS), N_(AN), F_(AA), N_(AN), F_(AS), N_(AN), L_(AA), N_(AN), L_(AS), N_(AN),
+                     L_(AA), N_(AN), L_(AS), N_(AN)}},
+    {"W OFFBEAT", 16, {R_, N_(AA), R_, N_(AN), R_, N_(AA), R_, N_(AS), R_, N_(AA), R_, N_(AN), R_, N_(AA), N_(AS),
+                       N_(AG)}},
+    {"W THREES", 12, {N_(AA), R_, N_(AN), N_(AA), R_, N_(AN), N_(AA), R_, N_(AN), N_(AS), R_, N_(AG)}},
+    {"W STAB SEQ", 16, {C_(AA), R_, R_, C_(AN), R_, R_, C_(AA), R_, R_, C_(AN), R_, R_, C_(AA), R_, C_(AS), R_}},
+    {"W TIED LEAD", 16, {N_(AA), T_, N_(AN), T_, N_(AA), N_(AN), T_, N_(AS), N_(AA), T_, T_, N_(AN), N_(AA), T_,
+                         N_(AS), N_(AN)}},
+    {"W BOUNCE UP", 8, {F_(AA), N_(AN), F_(AS), N_(AN), F_(AA), N_(AN), F_(AS), N_(AA)}},
+    {"W RANDOM ACC", 16, {X_(AA), X_(AN), X_(AS), X_(AN), X_(AA), X_(AG), X_(AN), X_(AS), X_(AA), X_(AN), X_(AS),
+                          X_(AG), X_(AA), X_(AS), X_(AN), X_(AG)}},
+#undef N_
+#undef D_
+#undef F_
+#undef L_
+#undef B_
+#undef X_
+#undef T_
 };
 #undef R_
 #undef C_
@@ -363,6 +409,7 @@ static void arp_sound(uint32_t note, uint32_t vel)
 }
 
 static uint8_t arp_last;                          /* the last note played (ARP_PREV: the echo) */
+static uint8_t arp_wk;                            /* ARP_NEXT's place in its order (from the pattern's start) */
 
 /* GROOVE (the ARP's second page): the ARP VELOCITY SEQ, a short pattern over the steps: each step's level, 1 .. 9
  * (x 0.55 .. 1.75 with DEPTH 127), 0 no note on that step (a rest; the step pattern goes on). Shown as eight steps
@@ -494,6 +541,32 @@ static void arp_do_step_(void)
             if (arp_last)
                 arp_sound(arp_last, arp_vel(v[0], st->acc));
             arp_view.note[arp_view.w++ & 31u] = arp_last;
+            return;
+        }
+        if (arp.pos == 1u)                       /* (the pattern from its start: NORMAL's order too) */
+            arp_wk = 0;
+        if (st->sel >= ARP_NEXT) {               /* Waldorf's: NORMAL (up, down), FIRST, LAST, FIRST + LAST, RANDOM */
+            uint32_t k, nn = 1u, w[2];
+            int32_t x;
+            if (st->sel == ARP_NEXT || st->sel == ARP_NEXTD) {
+                uint32_t q = arp_wk++ % n;
+                w[0] = s[st->sel == ARP_NEXTD ? n - 1u - q : q];
+            } else if (st->sel == ARP_RND) {
+                arp.rng = arp.rng * 1664525u + 1013904223u;
+                w[0] = s[(arp.rng >> 16) % n];
+            } else {
+                w[0] = arp.note[st->sel == ARP_LAST ? arp.n - 1u : 0u];
+                if (st->sel == ARP_FL && arp.n > 1u)
+                    w[nn++] = arp.note[arp.n - 1u];
+            }
+            for (k = 0; k < nn; k++) {
+                x = arp_fold((int32_t)w[k] + 12 * st->oct, s, n);
+                arp_sound((uint32_t)x, arp_vel(v[0], st->acc));
+                if (!k) {
+                    arp_last = (uint8_t)x;
+                    arp_view.note[arp_view.w++ & 31u] = (uint8_t)x;
+                }
+            }
             return;
         }
         if (st->sel == ARP_GLS) {                /* semitone by semitone, lowest to highest and back */

@@ -32,12 +32,13 @@
  *   karma_block(n)                           keys.c: once a block (n samples), after the ARP */
 
 /* ------------------------------------------------------------------- the GEs --- */
-enum { NS_CHORD, NS_OCT, NS_SCALE, NS_PENTA };                     /* note series */
+enum { NS_CHORD, NS_OCT, NS_SCALE, NS_PENTA, NS_ARR };             /* note series (ARR: the arranger's, k_series) */
 enum { IX_UP, IX_DOWN, IX_UPDOWN, IX_RANDOM, IX_WALK, IX_SPIRAL, IX_DIRECT };   /* index */
 enum { PN_NONE, PN_ALT, PN_RANDOM, PN_SWEEP, PN_PITCH };           /* pan */
 enum { EV_NONE, EV_UP, EV_DOWN, EV_TRI };                          /* env shapes over the phrase */
 enum { ET_RING, ET_BRIGHT, ET_CHAOS, ET_OUTPUT, ET_FXMIX, ET_SHMIX, ET_NOISEX, ET_MENV };   /* env targets */
-enum { TR_ANY, TR_AKR };                                           /* trigger: any new note, all keys released first */
+enum { TR_ANY, TR_AKR, TR_KEEP };                                  /* trigger: any new note, all keys released first;
+                                                                    * KEEP only when stopped (a chord changes the notes) */
 /* the realtime controls (what a knob of a GE does; 64 is the GE as written) */
 enum { MC_DENSITY, MC_RANGE, MC_REPEAT, MC_ACCENT, MC_GATE, MC_RANDOM, MC_CLUSTER, MC_TRANSPOSE, MC_ENV, MC_STRUM,
        MC_COUNT };
@@ -167,6 +168,53 @@ static const ge_t KGE[] = {
      {MC_DENSITY, MC_RANDOM, MC_ACCENT, MC_GATE}},   /* (short interlocking chops, left and right) */
     {"CHORD STAIRS", 12, "11111111", "97979797", "33333333", "00001111", "00110011", NS_CHORD, 1, IX_UP, 0, 0, 1, 50, 60, 1, PN_PITCH, EV_NONE, 0, 0, 0, TR_AKR,
      {MC_DENSITY, MC_RANGE, MC_GATE, MC_ACCENT}},   /* (the chord climbing its inversions) */
+    /* ARRANGER (after the arranger keyboards' styles, as KARMA can be one): the chord is recognised whatever its
+     * voicing (one key a major chord; NS_ARR: its root in the bass, its tones close in the middle), a bass and a comp
+     * in one phrase of 4 bars, the 4th a fill; a new chord changes the notes, not the groove (TR_KEEP). The phrases are
+     * this firmware's own. Their indices: 0 the root in the bass, 1 its fifth, 2.. the chord's tones low to high (a
+     * hit on a bass note with CLUSTER n: the bass and n - 1 chord tones) */
+    {"ARR POP 8BEAT", 12, "1.2211.21.2211.21.2211.21.1.1111",
+     "9.6786.69.6786.69.6786.69.7.6789",
+     "4.3113.34.3113.34.3113.34.1.1111",
+     "0.2102.20.2102.20.2102.20.2.3456",
+     "00000000000000000000000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 60, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (pop: bass and chord on 1, the comp between, a run up to the next 4 bars) */
+    {"ARR BALLAD", 12, "1.2121211.2121211.2121211.1.1.11",
+     "8.5656568.5656568.5656568.7.6.57",
+     "1.1111111.1111111.1111111.1.1.11",
+     "0.2343420.2343420.2343420.4.3.21",
+     "00000000000000000000000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 90, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_RANGE, MC_ACCENT}},   /* (ballad: the root held, the chord broken over it) */
+    {"ARR DISCO", 6, "1.121.1.1.121.121.121.1.1.121.121.121.1.1.121.121111111111111111",
+     "9.678.6.9.678.679.678.6.9.678.679.678.6.9.678.676666777788889999",
+     "1.131.1.1.131.131.131.1.1.131.131.131.1.1.131.131111111111111111",
+     "0.020.0.0.020.020.020.0.0.020.020.020.0.0.020.020000222233334444",
+     "0.100.1.0.100.100.100.1.0.100.100.100.1.0.100.100101010100000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 40, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (disco: octave bass, stabs on the off sixteenths) */
+    {"ARR BOSSA", 6, "1..2..2.1.2..2..1..2.2..1..2.2..1..2..2.1.2..2..1.2.2.2.1.2.2222",
+     "8..6..6.7.6..6..8..6.6..7..6.6..8..6..6.7.6..6..8.6.6.6.7.6.5656",
+     "1..3..3.1.3..3..1..3.3..1..3.3..1..3..3.1.3..3..1.1.1.1.1.1.1111",
+     "0..2..2.1.2..2..0..2.2..1..2.2..0..2..2.1.2..2..0.2.3.4.1.4.3232",
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 55, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_STRUM, MC_ACCENT}},   /* (bossa: root and fifth in the bass, the guitar's syncopated chords) */
+    {"ARR SWING", 8, "1..1.21..1.21..1.21..1.21..1.21..1.21..1.11..111",
+     "8..6.77..6.78..6.77..6.78..6.77..6.78..6.67..789",
+     "1..1.31..1.31..1.31..1.31..1.31..1.31..1.11..111",
+     "0..3.21..4.20..3.21..4.20..3.21..4.20..2.34..567",
+     "0..-.00..-.00..-.00..-.00..-.00..-.0000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 70, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (swing: a walking bass on the beats, the comp on the swung ands) */
+    {"ARR ROCK", 12, "1111111111111111111111111.1.1111",
+     "9676967696769676967696769.8.9789",
+     "4111411141114111411141114.3.4333",
+     "0000000000000000000000000.2.0222",
+     "00000000000000000000000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 50, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_CLUSTER}},   /* (rock: driving root eighths, the chord on 1 and 3) */
+    {"ARR REGGAE", 6, "1...2...1.1.2.2.1...2...1.1.2.2.1...2...1.1.2.2.1...2...1.1.1111",
+     "8...7...8.6.7.6.8...7...8.6.7.6.8...7...8.6.7.6.8...7...8.6.6789",
+     "1...3...1.1.3.3.1...3...1.1.3.3.1...3...1.1.3.3.1...3...1.1.1111",
+     "0...2...0.1.2.2.0...2...0.1.2.2.0...2...0.1.2.2.0...2...0.1.2345",
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     NS_ARR, 1, IX_DIRECT, 0, 0, 1, 50, 25, 0, PN_NONE, EV_NONE, 0, 0, 0, TR_KEEP, {MC_DENSITY, MC_GATE, MC_ACCENT, MC_REPEAT}},   /* (reggae: the skank on 2 and 4, the bass under it) */
 };
 #define KGE_N (sizeof KGE / sizeof KGE[0])
 
@@ -279,6 +327,8 @@ static void karma_add(uint32_t note, uint32_t vel)
         return;
     kar.note[kar.n] = (uint8_t)note;
     kar.vel[kar.n++] = (uint8_t)vel;
+    if ((k_ge()->trig == TR_KEEP && (kar.running || kar.wait)) && kar.n > 0u)
+        return;                                  /* (ARRANGER: the groove goes on with the new chord) */
     if (k_ge()->trig == TR_ANY || fresh || (!kar.running && !kar.wait))
         k_trigger();
 }
@@ -311,6 +361,43 @@ static void karma_latch_released(void)           /* LATCH off: the notes no long
     }
 }
 
+/* ARRANGER: the chord held recognised whatever its voicing: its root and its tones (intervals over the root). Each
+ * held note tried as the root against the chords below, the most tones matched and the fewest left over; a tie to
+ * the lowest note. One key: a major chord on it (an arranger's single finger) */
+static const struct { uint16_t m; uint8_t n, iv[4]; } K_CHORDS[] = {
+    {0x091, 3, {0, 4, 7}}, {0x089, 3, {0, 3, 7}}, {0x491, 4, {0, 4, 7, 10}}, {0x891, 4, {0, 4, 7, 11}},
+    {0x489, 4, {0, 3, 7, 10}}, {0x0A1, 3, {0, 5, 7}}, {0x049, 3, {0, 3, 6}}, {0x111, 3, {0, 4, 8}},
+    {0x291, 4, {0, 4, 7, 9}}, {0x289, 4, {0, 3, 7, 9}}, {0x085, 3, {0, 2, 7}}, {0x449, 4, {0, 3, 6, 10}},
+};
+static uint32_t k_chord(uint32_t *root)          /* -> K_CHORDS' index */
+{
+    uint32_t pcs = 0, lo = 127u, i, r, c, best = 0;
+    int32_t bs = -1000;
+    for (i = 0; i < kar.n; i++) {
+        pcs |= 1u << (kar.note[i] % 12u);
+        lo = kar.note[i] < lo ? kar.note[i] : lo;
+    }
+    *root = lo % 12u;
+    if (kar.n < 2u)
+        return 0;
+    for (r = 0; r < 12u; r++) {
+        uint32_t rel;
+        if (!(pcs >> r & 1u))
+            continue;
+        rel = ((pcs >> r) | (pcs << (12u - r))) & 0xFFFu;
+        for (c = 0; c < sizeof K_CHORDS / sizeof K_CHORDS[0]; c++) {
+            int32_t sc = 3 * __builtin_popcount(rel & K_CHORDS[c].m) - 4 * __builtin_popcount(rel & ~K_CHORDS[c].m) -
+                         (int32_t)K_CHORDS[c].n + (r == lo % 12u ? 1 : 0);
+            if (sc > bs) {
+                bs = sc;
+                best = c;
+                *root = r;
+            }
+        }
+    }
+    return best;
+}
+
 /* the note series: the chord held made into the notes the phrase is built of, low to high */
 static uint32_t k_series(uint8_t *ser, uint8_t *svel, const ge_t *G)
 {
@@ -327,6 +414,28 @@ static uint32_t k_series(uint8_t *ser, uint8_t *svel, const ge_t *G)
             uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
             t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
         }
+    if (G->series == NS_ARR && n) {              /* ARRANGER: the root (C2 .. B2), its fifth, the tones close from G3 */
+        uint32_t root, c = k_chord(&root), k, t[4], o;
+        int32_t ar = (int32_t)G->range + (k_mc(MC_RANGE) - 64) / 32;
+        uint8_t vv = v[n - 1u];
+        ar = ar < 1 ? 1 : ar > 3 ? 3 : ar;
+        ser[m] = (uint8_t)(36u + root);
+        svel[m++] = vv;
+        ser[m] = (uint8_t)(36u + root + K_CHORDS[c].iv[2]);   /* (the fifth: the chord's own, a dim's or aug's too) */
+        svel[m++] = vv;
+        for (k = 0; k < K_CHORDS[c].n; k++)
+            t[k] = 55u + (root + K_CHORDS[c].iv[k] + 5u) % 12u;   /* (55 .. 66: G3 .. F#4) */
+        for (i = 1; i < K_CHORDS[c].n; i++)
+            for (j = i; j > 0 && t[j - 1u] > t[j]; j--) {
+                uint32_t x = t[j]; t[j] = t[j - 1u]; t[j - 1u] = x;
+            }
+        for (o = 0; o < (uint32_t)ar; o++)
+            for (k = 0; k < K_CHORDS[c].n; k++) {
+                ser[m] = (uint8_t)(t[k] + 12u * o);
+                svel[m++] = vv;
+            }
+        return m;
+    }
     if (G->series == NS_SCALE || G->series == NS_PENTA) {   /* the scale the chord implies, from its lowest note */
         static const uint8_t MAJ[7] = {0, 2, 4, 5, 7, 9, 11}, MIN[7] = {0, 2, 3, 5, 7, 8, 10};
         static const uint8_t PMAJ[5] = {0, 2, 4, 7, 9}, PMIN[5] = {0, 3, 5, 7, 10};
@@ -509,7 +618,7 @@ static void k_step(void)
     {
         int32_t cc = (int32_t)ncl + (k_mc(MC_CLUSTER) - 64) / 24;
         ncl = (uint32_t)(cc < 1 ? 1 : cc > 4 ? 4 : cc);
-        if (ncl > kar.n)
+        if (ncl > kar.n && G->series != NS_ARR)
             ncl = kar.n;
     }
     strum = (uint32_t)G->strum * (uint32_t)k_mc(MC_STRUM) / 64u * 44u;   /* samples between a strum's notes */
@@ -520,7 +629,10 @@ static void k_step(void)
         uint32_t ci = kar.strum_up ? ncl - 1u - c : c, idx = idx0;
         int32_t note, pan;
         uint32_t at = t0 + strum * c, rv = vel * (c ? 7u : 8u) / 8u;
-        if (ncl > 1u) {                          /* (the chord tones from this octave's lowest) */
+        if (ncl > 1u && G->series == NS_ARR) {   /* (ARRANGER: a bass note and the chord's tones, or the tones on) */
+            idx = idx0 < 2u ? (ci ? 1u + ci : idx0) : idx0 + ci;
+            idx = idx >= m ? m - 1u : idx;
+        } else if (ncl > 1u) {                   /* (the chord tones from this octave's lowest) */
             idx = idx0 / kar.n * kar.n + ci;
             idx = idx >= m ? m - 1u : idx;
         }
