@@ -11,13 +11,12 @@
  *   mfx_rate   KNOB 1: VIBRATO, TREMOLO a note value of the tempo (the BPM or MIDI clock: 4 BARS .. 1/32, dotted and
  *              triplets: a cycle of the circuit each); RING the RATIO to the note (key follow: each resonator's bus
  *              its own circuit at its note x 1/4 .. 24, whole-number ratios, so the sidebands stay harmonic)
- *   mfx_slew   KNOB 2: the circuit slewed at audio rate (a lag: 0 off, up to a corner of ~0.9 Hz): its edges rounded,
- *              its jumps glided (the depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier)
+ *   mfx_wave   KNOB 2 WAVE (SLEW's place until 2.1.8, SLEW gone): the modulator (VIBRATO, TREMOLO) or the carrier
+ *              (RING, SHIFT): the CHUA circuit, or a wave, its shape morphed in steps SINE, SIN>TRI, TRI, TRI>SAW, SAW,
+ *              SAW>2SAW, 2xSAW (band-limited: 16 harmonics, one table of 256 a part, made when it changes; no circuit
+ *              run then). The depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier
  *   mfx_rect   KNOB 3: the modulator ORIGINAL, FULL-WAVE, HALF + or HALF - (rectified: an octave, sharper)
  *   mfx_mix    KNOB 4: dry .. wet
- *   mfx_wave   SELECT: the modulator (VIBRATO, TREMOLO) or the carrier (RING, SHIFT): the CHUA circuit, or a wave, its
- *              shape morphed in steps SINE, SINE>TRI, TRI, TRI>SAW, SAW, SAW>2SAW, 2xSAW (band-limited: 16 harmonics,
- *              one table of 256 a part, made when it changes; no circuit run then). SLEW, RECTIFY on it as on the circuit
  */
 enum { MF_OFF, MF_VIBRATO, MF_RING, MF_TREMOLO, MF_SHIFT, MF_COUNT };
 static const char *const MF_NAME[MF_COUNT] = {"OFF", "VIBRATO", "RING MOD", "TREMOLO", "SHIFT +/-"};
@@ -52,12 +51,12 @@ typedef struct {
     int32_t sic1, sic2;                          /* (SHIFT: the side's gate, as the voice's: synth.c lpg_side) */
     int32_t sd[CTL];                             /* (SHIFT: the side made this block: voice_mix L -, R +) */
     uint32_t ph;                                 /* RING: its carrier's phase (Q32: a cycle of the part's table) */
-    int32_t sl, dc;                              /* (its slew, its rectifier's DC) */
+    int32_t dc;                                  /* (its rectifier's DC) */
     uint8_t act;                                 /* blocks it goes on after its input stopped (its tail) */
 } mf_ch_t;
 typedef struct {                                 /* a part's MOD FX (MULTI: A's, B's) */
     chua_t s;                                    /* the modulating circuit */
-    int32_t dcl, sl;                             /* the rectified modulator's DC, the slew's state (Q16) */
+    int32_t dcl;                                 /* the rectified modulator's DC */
     int32_t m[CTL];                              /* this block's modulator */
     uint32_t vw, vb;                             /* the vibrato's write position, this block's */
     uint32_t mode, n, rect;
@@ -70,7 +69,7 @@ typedef struct {                                 /* a part's MOD FX (MULTI: A's,
     uint16_t tlen[2], tn;
     uint8_t tcur;
     int32_t tsum, tthr, tprev;
-    int32_t mix, sk;
+    int32_t mix;
     uint8_t on;
     uint8_t wave;                                /* (the WAVE its tables hold: 0 none, the circuit's) */
     uint32_t lph;                                /* (VIBRATO, TREMOLO with a WAVE: its phase) */
@@ -163,10 +162,10 @@ static void mf_wave_fill(int16_t *t, int16_t *tq, uint32_t w)   /* (tq: its quad
     }
 }
 
-/* a sample of a circuit: stepped, read, rectified (its DC off: dc, k its speed), slewed (sl, sk: Q16) */
-static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k, int32_t *sl, int32_t sk);
+/* a sample of a circuit: stepped, read, rectified (its DC off: dc, k its speed) */
+static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k);
 static inline int32_t mf_sample(chua_t *S, uint32_t ns, int32_t hs, int32_t ahs, int32_t bhs, uint32_t rect, int32_t *dc,
-                         uint32_t k, int32_t *sl, int32_t sk)
+                         uint32_t k)
 {
     uint32_t j;
     int32_t m;
@@ -177,10 +176,10 @@ static inline int32_t mf_sample(chua_t *S, uint32_t ns, int32_t hs, int32_t ahs,
         S->y = S->z = 0;
     }
     m = mf_clip(S->x >> 6);                      /* (x: about +-2.5 on the double scroll: Q20 >> 6, +-0.6 of full) */
-    return mf_post(m, rect, dc, k, sl, sk);
+    return mf_post(m, rect, dc, k);
 }
-/* a circuit's sample made a modulator: rectified (its DC off: dc, k its speed), slewed (sl, sk: Q16) */
-static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k, int32_t *sl, int32_t sk)
+/* a circuit's sample made a modulator: rectified (its DC off: dc, k its speed) */
+static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k)
 {
     if (rect || k > 8u) {                        /* the rectifier (and RING always): its DC off, the level made up (a
                                                   * circuit cycling round one scroll is off the middle: a carrier must
@@ -189,11 +188,6 @@ static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k,
         *dc += (r2 - *dc) >> k;
         m = mf_clip(rect == 1u ? (r2 - *dc) * 2 : rect ? (r2 - *dc) * 7 / 4 : (r2 - *dc) * 3 / 2);
     }
-    if (sk < 65536) {                            /* SLEW: a one-pole lag on the circuit, every sample */
-        *sl += (int32_t)(((int64_t)(m * 65536 - *sl) * sk) >> 16);
-        m = *sl >> 16;
-    } else
-        *sl = m * 65536;
     return m;
 }
 
@@ -205,14 +199,14 @@ static int mf_gen(uint32_t n, uint32_t pp)
     uint32_t mode = sys.mfx_mode % MF_COUNT, rect = (sys.mfx_rect & 127u) >> 5, i;
     int32_t mix = (int32_t)(sys.mfx_mix & 127u) * 258;   /* Q15 (the depth is full: MIX sets how much) */
     {   /* the mod wheel's (or FREE EG's) targets VIBRATO, RING MOD: up, that one, as much as it is up (the page's
-         * RATE, SLEW, RECTIFY with it) */
+         * RATE, WAVE, RECTIFY with it) */
         uint32_t wv = sys.mw_vib & 127u, wr = sys.mw_ringm & 127u;
         if (wv | wr) {
             mode = wv >= wr ? MF_VIBRATO : MF_RING;
             mix = (int32_t)(wv >= wr ? wv : wr) * 258;
         }
     }
-    uint32_t slew = sys.mfx_slew & 127u, ns = 1;
+    uint32_t ns = 1;
     int32_t hs = 0, ahs = 0, bhs = 0;
     static lvg_t gm[2];                          /* MIX glided (synth.c lv_glide: no step as it is turned, by a CC, the
                                                   * wheel); off once it is down */
@@ -236,7 +230,6 @@ static int mf_gen(uint32_t n, uint32_t pp)
     M->mode = mode;
     M->mix = mix;
     M->rect = rect;
-    M->sk = slew ? (int32_t)(0xFFFFFFFFu / px_exp2((int32_t)(slew * 851968u / 127u))) : 65536;   /* (Q16: 13 octaves down) */
     M->n = n = n > CTL ? CTL : n;
     {   /* a WAVE: its table (both RING's, read by the voices as the circuit's), made when it changes */
         uint32_t wv = sys.mfx_wave & 7u;
@@ -254,13 +247,13 @@ static int mf_gen(uint32_t n, uint32_t pp)
     if (!MF_KEYED(mode)) {                       /* VIBRATO, TREMOLO: one slow circuit for all, at the tempo's note value */
         uint32_t bpm = arp_bpm_now();            /* inc (Q32 a sample) = BPM / 60 x cycles a quarter / 44100 x 2^32 */
         uint32_t inc = (uint32_t)(((uint64_t)(bpm ? bpm : 120u) * MF_DIV_CPQ[mf_div()] * 1623u) >> 16);
-        if (M->wave) {                           /* (a WAVE: read at that rate, rectified and slewed as the circuit) */
+        if (M->wave) {                           /* (a WAVE: read at that rate, rectified as the circuit) */
             const int16_t *t = M->tab[0];
             for (i = 0; i < n; i++) {
                 uint32_t p = M->lph >> 24, f = M->lph >> 9 & 32767u;
                 int32_t m = t[p] + (((t[(p + 1u) & 255u] - t[p]) * (int32_t)f) >> 15);
                 M->lph += inc;
-                m = mf_post(m, rect, &M->dcl, 12u, &M->sl, M->sk);
+                m = mf_post(m, rect, &M->dcl, 12u);
                 M->m[i] = m;
                 if (!view)
                     continue;
@@ -312,7 +305,7 @@ static int mf_gen(uint32_t n, uint32_t pp)
         }
     } else
         for (i = 0; i < n; i++) {
-            int32_t m = mf_sample(&M->s, ns, hs, ahs, bhs, rect, &M->dcl, 12u, &M->sl, M->sk);
+            int32_t m = mf_sample(&M->s, ns, hs, ahs, bhs, rect, &M->dcl, 12u);
             M->m[i] = m;
             if (!view)
                 continue;
@@ -384,8 +377,8 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                                                   * C->sd: up on the left, down on the right */
         uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
-        int32_t sk = M->sk, plain = !rect && sk >= 65536;
-        if (M->wave && !rect && sk >= 65536) {   /* (a WAVE: its quadrature from its table, not from a Hilbert pair
+        int32_t plain = !rect;
+        if (M->wave && !rect) {   /* (a WAVE: its quadrature from its table, not from a Hilbert pair
                                                   * of its own: half the work) */
             const int16_t *tq = M->tab[1];
             for (i = 0; i < n; i++) {
@@ -411,8 +404,8 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                 m = t[i0] + (((t[i1] - t[i0]) * (int32_t)(pos >> 1 & 32767u)) >> 15);
             }
             C->ph += f;
-            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u, &C->sl, sk);   /* (plain: the table's DC is
-                                                  * off already, no rectifier, no slew: mf_post's level only) */
+            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u);   /* (plain: the table's DC is off
+                                                  * already, no rectifier: mf_post's level only) */
             if (view && (i & 1u))
                 mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
             mf_hilbert(&C->hs, x, &xr, &xi);
@@ -426,7 +419,7 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                                                   * cycle of the circuit read at the note x the ratio */
         uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
-        int32_t sk = M->sk, plain = !rect && sk >= 65536;
+        int32_t plain = !rect;
         for (i = 0; i < n; i++) {
             int32_t x = w[i], m = 0, wet;
             if (L) {
@@ -434,8 +427,8 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                 m = t[i0] + (((t[i1] - t[i0]) * (int32_t)(pos >> 1 & 32767u)) >> 15);
             }
             C->ph += f;
-            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u, &C->sl, sk);   /* (plain: the table's DC is
-                                                  * off already, no rectifier, no slew: mf_post's level only) */
+            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u);   /* (plain: the table's DC is off
+                                                  * already, no rectifier: mf_post's level only) */
             if (view && (i & 1u))
                 mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
             wet = (int32_t)(((int64_t)x * m) >> 14);

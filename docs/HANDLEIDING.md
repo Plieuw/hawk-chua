@@ -407,15 +407,13 @@ het circuit zelf: elke cyclus ervan wordt een golfvorm die elke noot speelt op d
 ruwer; licht voor de CPU, ook met twee parts),
 PRESETS 30 voorinstellingen (SLOW WOBBLE, TAPE WARBLE, SEASICK, CHAOS VIBRATO, TRIPLET SHIMMY, OCTAVE RING, FIFTH BELL,
 SUB RING, METAL BELL, ROBOT VOICE, GONG, DIRTY RING, HELICOPTER, PULSE GATE, SLOW SWELL, TRIPLET CHOP, EP TREMOLO, VIBES
-MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, CHAOS RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL; met een WAVE in plaats van het circuit: SINE VIBRATO, TRI VIBRATO, SINE TREMOLO, SAW TREMOLO, 2xSAW PUMP, SINE RING, TRI RING, SAW RING, SAW RING x24, SINE SHIFT, SAW SHIFT), KNOB 2 SLEW (het circuit vertraagd op audiosnelheid: OFF, dan steeds ronder tot een hoek van ~0,9 Hz; de sprongen
-glijden),
+MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, CHAOS RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL; met een WAVE in plaats van het circuit: SINE VIBRATO, TRI VIBRATO, SINE TREMOLO, SAW TREMOLO, 2xSAW PUMP, SINE RING, TRI RING, SAW RING, SAW RING x24, SINE SHIFT, SAW SHIFT), KNOB 2 WAVE (wat er moduleert: CHUA, het circuit, of een vaste golfvorm, in stappen gemorpht: SINE, SIN>TRI, TRI, TRI>SAW, SAW, SAW>2SAW, 2xSAW),
 KNOB 3 RECTIFY (ORIGINAL, FULL: een octaaf hoger en scherper, HALF + of HALF −), KNOB 4 MIX (hoeveel: de diepte zelf staat
-vol, ~4 ms bij VIBRATO). SELECT kiest wat er moduleert (WAVE, onderaan het scherm): CHUA (het circuit, standaard) of een
-vaste golfvorm, in stappen gemorpht: SINE, SIN>TRI, TRI, TRI>SAW, SAW, SAW>2SAW, 2xSAW. Een golfvorm is voorspelbaar en
+vol, ~4 ms bij VIBRATO). Een golfvorm is voorspelbaar en
 schoon (zonder aliasing tot de 16e boventoon): RING en SHIFT krijgen er heldere, harmonische zijbanden van, VIBRATO en
-TREMOLO een gewone LFO; SLEW en RECTIFY werken er ook op. Opgeslagen met SAVE en in de eigen presets. Het mod wheel (MIDI CC 1) kan ze ook zelf spelen: kies op de EDIT-pagina als
+TREMOLO een gewone LFO; RECTIFY werkt er ook op (SLEW is weg sinds 2.1.8). Opgeslagen met SAVE en in de eigen presets. Het mod wheel (MIDI CC 1) kan ze ook zelf spelen: kies op de EDIT-pagina als
 parameter VIBRATO of RING MOD (ook in de lijst van FREE EG en MOD ENV). Wiel omhoog zet die stand aan, zo
-veel als het wiel op staat (met RATE, SLEW en RECTIFY van deze pagina), ook als MIX hier op 0 staat; wiel omlaag: weer zoals de pagina het zegt. Het scherm tekent per stand zijn eigen beeld. Het hoort bij de preset: zo'n 130 presets hebben een eigen MOD FX
+veel als het wiel op staat (met RATE, WAVE en RECTIFY van deze pagina), ook als MIX hier op 0 staat; wiel omlaag: weer zoals de pagina het zegt. Het scherm tekent per stand zijn eigen beeld. Het hoort bij de preset: zo'n 130 presets hebben een eigen MOD FX
 die bij hun klank past (de E.PIANO's en VIBRAPHONE een tremolo, de orgels, strijkers, fluiten en saxen een vibrato,
 klokken en sci-fi een ring mod met een harmonische ratio, pads een trage golf), de rest staat op OFF; SAVE bewaart het
 met de preset.

@@ -2753,11 +2753,11 @@ int main(int argc, char **argv)
         static int32_t wv[44100];
         uint32_t m2, i;
         int okk = 1;
-        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_slew, sys.mfx_rect, sys.mfx_mix};
+        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_wave, sys.mfx_rect, sys.mfx_mix};
         for (m2 = 1; m2 < MF_COUNT; m2++) {
             int32_t pk = 0;
             double diff = 0;
-            sys.mfx_mode = (uint8_t)m2; sys.mfx_rate = 70; sys.mfx_slew = (uint8_t)(m2 * 30u); sys.mfx_rect = (uint8_t)(m2 * 32u & 127u); sys.mfx_mix = 127;
+            sys.mfx_mode = (uint8_t)m2; sys.mfx_rate = 70; sys.mfx_rect = (uint8_t)(m2 * 32u & 127u); sys.mfx_mix = 127;
             mf.on = 0;
             for (i = 0; i < 44100u; i++)
                 wv[i] = (int32_t)(16000.0 * sin(2 * M_PI * 440.0 * i / 44100.0));
@@ -2770,7 +2770,7 @@ int main(int argc, char **argv)
             }
             if (pk > 40000 || diff < 1e9) { printf("   (MOD FX %s: peak %d, moved %.3g)\n", MF_NAME[m2], pk, diff); okk = 0; }
         }
-        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_slew = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
+        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_wave = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
         mf_reset(&mfp[0], 0);
         check("MOD FX: every mode bounded and audible", okk);
     }
@@ -2836,11 +2836,11 @@ int main(int argc, char **argv)
     }
     {   /* RING MOD's key follow: the carrier at the note x the RATIO (a steady input: out is the carrier; its zero
          * crossings a second ~ 2 x note x ratio while the circuit cycles) */
-        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_slew, sys.mfx_rect, sys.mfx_mix}, ch0 = sys.chaos;
+        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_wave, sys.mfx_rect, sys.mfx_mix}, ch0 = sys.chaos;
         static int32_t wv[CTL];
         uint32_t zc[2], q, i, b;
         int okk = 1;
-        sys.mfx_mode = MF_RING; sys.mfx_slew = 0; sys.mfx_rect = 0; sys.mfx_mix = 127;
+        sys.mfx_mode = MF_RING; sys.mfx_rect = 0; sys.mfx_mix = 127;
         sys.mfx_rate = 9u * 8u;                                  /* (x 2) */
         sys.chaos = 20; chua_params();
         for (q = 0; q < 2u; q++) {
@@ -2859,16 +2859,16 @@ int main(int argc, char **argv)
         }
         printf("   (RING key follow x 2: A 110 %u, A 220 %u zero crossings)\n", zc[0], zc[1]);
         okk &= zc[0] > 200u && zc[1] > zc[0] * 3u / 2u && zc[1] < zc[0] * 5u / 2u;
-        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_slew = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
+        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_wave = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
         sys.chaos = ch0; chua_params();
         mf_reset(&mfp[0], 0);
         check("MOD FX RING: key follow, the carrier an octave up with the note", okk);
     }
     {   /* VIBRATO, TREMOLO in step with the tempo: at 120 BPM a 1/4 cycles twice a second, a 1/16 eight times */
-        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_slew, sys.mfx_rect, sys.mfx_mix}, ch0 = sys.chaos, bpm0 = sys.arp_bpm;
+        uint8_t k0[5] = {sys.mfx_mode, sys.mfx_rate, sys.mfx_wave, sys.mfx_rect, sys.mfx_mix}, ch0 = sys.chaos, bpm0 = sys.arp_bpm;
         uint32_t zc[2], q, i, b;
         int okk = 1;
-        sys.mfx_mode = MF_TREMOLO; sys.mfx_slew = 0; sys.mfx_rect = 0; sys.mfx_mix = 127; sys.arp_bpm = 120;
+        sys.mfx_mode = MF_TREMOLO; sys.mfx_rect = 0; sys.mfx_mix = 127; sys.arp_bpm = 120;
         sys.chaos = 20; chua_params();
         for (q = 0; q < 2u; q++) {
             int32_t prev = 0;
@@ -2885,7 +2885,7 @@ int main(int argc, char **argv)
         }
         printf("   (TREMOLO at 120 BPM: 1/4 %u, 1/16 %u zero crossings in ~3.4 s)\n", zc[0], zc[1]);
         okk &= zc[0] >= 10u && zc[0] <= 18u && zc[1] >= 44u && zc[1] <= 66u;
-        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_slew = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
+        sys.mfx_mode = k0[0]; sys.mfx_rate = k0[1]; sys.mfx_wave = k0[2]; sys.mfx_rect = k0[3]; sys.mfx_mix = k0[4];
         sys.chaos = ch0; sys.arp_bpm = bpm0; chua_params();
         mf_reset(&mfp[0], 0);
         check("MOD FX VIBRATO, TREMOLO: in step with the BPM (1/4, 1/16)", okk);
@@ -2894,7 +2894,7 @@ int main(int argc, char **argv)
         uint8_t m0 = sys.multi, a0 = sys.mfx_mode, b0[5];
         memcpy(b0, part_b_mfx, 5);
         sys.multi = 1; sys.mfx_mode = MF_OFF;
-        part_b_mfx[0] = MF_TREMOLO; part_b_mfx[4] = 100;
+        part_b_mfx[0] = MF_TREMOLO; part_b_mfx[3] = 100;   /* (mode, rate, rectify, MIX, wave) */
         run_ms(20);
         check("MULTI: part B its own MOD FX", !mfp[0].on && mfp[1].on && mfp[1].mode == MF_TREMOLO && sys.mfx_mode == MF_OFF);
         sys.multi = m0; sys.mfx_mode = a0; memcpy(part_b_mfx, b0, 5);

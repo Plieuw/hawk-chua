@@ -16,7 +16,7 @@ static const zpar_t ZP[] = {
     {"FX MIX", &sys.fx_mix, PV_SYS, 1, 0},
     {"SP SIZE", &sys.sh_size, PV_SYS, 0, 1}, {"SP DECAY", &sys.sh_decay, PV_SYS, 0, 1},
     {"SP SHIMMER", &sys.sh_shimmer, PV_SYS, 0, 1}, {"SP TONE", &sys.sh_tone, PV_SYS, 0, 1}, {"SP MIX", &sys.sh_mix, PV_SYS, 0, 1},
-    {"MFX RATE", &sys.mfx_rate, PV_SYS, 0, 0}, {"MFX SLEW", &sys.mfx_slew, PV_SYS, 0, 0},
+    {"MFX RATE", &sys.mfx_rate, PV_SYS, 0, 0}, {"MFX WAVE", &sys.mfx_wave, PV_SYS, 0, 0},
     {"MFX RECT", &sys.mfx_rect, PV_SYS, 0, 0}, {"MFX MIX", &sys.mfx_mix, PV_SYS, 0, 0},
     {"WHEEL", &sys.mw, PV_SYS, 0, 0},
     {"CC7 VOL", 0, PV_VOL, 0, 0}, {"CC11 EXPR", 0, PV_EXPR, 0, 0}, {"CC10 PAN", 0, PV_PAN, 0, 0}, {"MASTER", 0, PV_MASTER, 0, 0},

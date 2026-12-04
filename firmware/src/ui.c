@@ -72,9 +72,9 @@ enum { V_3D, V_XY, V_XZ, V_YZ, V_TIME, V_COUNT };
 static const char *const VIEW_NAME[V_COUNT] = {"3D", "X-Y", "X-Z", "Y-Z", "TIME"};
 
 /* MOD FX's presets (PRESETS on its page; a sound preset's .mfx = MFP_..., its index + 1): a mode, KNOB 1's note value
- * (VIBRATO, TREMOLO: an index into MF_DIV) or ratio (RING: into MF_RATIO), the slew, the rectifier (0 .. 3), the mix,
- * the WAVE (SELECT: 0 the circuit) */
-typedef struct { const char *name; uint8_t mode, k1, slew, rect, mix, wave; } mfx_preset_t;
+ * (VIBRATO, TREMOLO: an index into MF_DIV) or ratio (RING: into MF_RATIO), the rectifier (0 .. 3), the mix, the WAVE
+ * (KNOB 2: 0 the circuit) */
+typedef struct { const char *name; uint8_t mode, k1, rect, mix, wave; } mfx_preset_t;
 enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, MFP_TRIPLET_SHIMMY, MFP_OCTAVE_RING,
        MFP_FIFTH_BELL, MFP_SUB_RING, MFP_METAL_BELL, MFP_ROBOT, MFP_GONG, MFP_DIRTY_RING, MFP_HELICOPTER,
        MFP_PULSE_GATE, MFP_SLOW_SWELL, MFP_TRIPLET_CHOP, MFP_EP_TREMOLO, MFP_VIBES_MOTOR, MFP_ORGAN_VIB, MFP_STRING_VIB,
@@ -86,29 +86,29 @@ enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, M
  * sine, a lead's triangle, the bells' clean sine carrier, a chop's saw; the circuit stays where the chaos is the
  * point: the wobbles, warbles, breath, the dirty, metal, robot and chaos rings) */
 static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
-    {"SLOW WOBBLE", MF_VIBRATO, 2, 60, 0, 55},   {"TAPE WARBLE", MF_VIBRATO, 5, 95, 0, 40},
-    {"SEASICK", MF_VIBRATO, 1, 30, 0, 90},       {"CHAOS VIBRATO", MF_VIBRATO, 8, 0, 0, 70},
-    {"TRIPLET SHIMMY", MF_VIBRATO, 9, 40, 1, 45}, {"OCTAVE RING", MF_RING, 9, 0, 0, 60},
-    {"FIFTH BELL", MF_RING, 7, 0, 0, 55, 1},        {"SUB RING", MF_RING, 2, 0, 0, 65},
-    {"METAL BELL", MF_RING, 10, 0, 0, 75},       {"ROBOT VOICE", MF_RING, 5, 0, 1, 85},
-    {"GONG", MF_RING, 6, 25, 0, 70},             {"DIRTY RING", MF_RING, 11, 0, 2, 80},
-    {"HELICOPTER", MF_TREMOLO, 11, 0, 0, 100},   {"PULSE GATE", MF_TREMOLO, 8, 0, 2, 100},
-    {"SLOW SWELL", MF_TREMOLO, 2, 80, 0, 85},    {"TRIPLET CHOP", MF_TREMOLO, 9, 10, 0, 90, 5},
-    {"EP TREMOLO", MF_TREMOLO, 8, 70, 0, 50, 1},    {"VIBES MOTOR", MF_TREMOLO, 9, 90, 0, 55, 1},
-    {"ORGAN VIBRATO", MF_VIBRATO, 12, 80, 0, 35, 1}, {"STRING VIBRATO", MF_VIBRATO, 8, 110, 0, 22, 1},
-    {"BREATH VIBRATO", MF_VIBRATO, 9, 100, 0, 26}, {"LEAD VIBRATO", MF_VIBRATO, 8, 60, 0, 35, 3},
-    {"BELL RING", MF_RING, 12, 0, 0, 30, 1},        {"CHAOS RING", MF_RING, 5, 0, 0, 55},
-    {"SLOW PULSE", MF_TREMOLO, 5, 50, 0, 50, 1},
-    {"SPLIT UNISON", MF_SHIFT, 5, 0, 0, 45},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 0, 55},   /* SHIFT +/-: up left, down right */
-    {"SPLIT FIFTH", MF_SHIFT, 7, 0, 0, 50},      {"SPLIT SUB", MF_SHIFT, 2, 0, 0, 60},
-    {"SPLIT BELL", MF_SHIFT, 12, 30, 0, 65},
+    {"SLOW WOBBLE", MF_VIBRATO, 2, 0, 55},   {"TAPE WARBLE", MF_VIBRATO, 5, 0, 40},
+    {"SEASICK", MF_VIBRATO, 1, 0, 90},       {"CHAOS VIBRATO", MF_VIBRATO, 8, 0, 70},
+    {"TRIPLET SHIMMY", MF_VIBRATO, 9, 1, 45}, {"OCTAVE RING", MF_RING, 9, 0, 60},
+    {"FIFTH BELL", MF_RING, 7, 0, 55, 1},        {"SUB RING", MF_RING, 2, 0, 65},
+    {"METAL BELL", MF_RING, 10, 0, 75},       {"ROBOT VOICE", MF_RING, 5, 1, 85},
+    {"GONG", MF_RING, 6, 0, 70},             {"DIRTY RING", MF_RING, 11, 2, 80},
+    {"HELICOPTER", MF_TREMOLO, 11, 0, 100},   {"PULSE GATE", MF_TREMOLO, 8, 2, 100},
+    {"SLOW SWELL", MF_TREMOLO, 2, 0, 85},    {"TRIPLET CHOP", MF_TREMOLO, 9, 0, 90, 5},
+    {"EP TREMOLO", MF_TREMOLO, 8, 0, 50, 1},    {"VIBES MOTOR", MF_TREMOLO, 9, 0, 55, 1},
+    {"ORGAN VIBRATO", MF_VIBRATO, 12, 0, 35, 1}, {"STRING VIBRATO", MF_VIBRATO, 8, 0, 22, 1},
+    {"BREATH VIBRATO", MF_VIBRATO, 9, 0, 26}, {"LEAD VIBRATO", MF_VIBRATO, 8, 0, 35, 3},
+    {"BELL RING", MF_RING, 12, 0, 30, 1},        {"CHAOS RING", MF_RING, 5, 0, 55},
+    {"SLOW PULSE", MF_TREMOLO, 5, 0, 50, 1},
+    {"SPLIT UNISON", MF_SHIFT, 5, 0, 45},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 55},   /* SHIFT +/-: up left, down right */
+    {"SPLIT FIFTH", MF_SHIFT, 7, 0, 50},      {"SPLIT SUB", MF_SHIFT, 2, 0, 60},
+    {"SPLIT BELL", MF_SHIFT, 12, 0, 65},
     /* the WAVEs (SELECT): a plain LFO, a clean carrier */
-    {"SINE VIBRATO", MF_VIBRATO, 8, 0, 0, 35, 1}, {"TRI VIBRATO", MF_VIBRATO, 9, 0, 0, 30, 3},
-    {"SINE TREMOLO", MF_TREMOLO, 8, 0, 0, 70, 1}, {"SAW TREMOLO", MF_TREMOLO, 11, 0, 0, 90, 5},
-    {"2xSAW PUMP", MF_TREMOLO, 5, 0, 0, 95, 7},   {"SINE RING", MF_RING, 9, 0, 0, 60, 1},
-    {"TRI RING", MF_RING, 7, 0, 0, 55, 3},        {"SAW RING", MF_RING, 5, 0, 0, 55, 5},
-    {"SAW RING x24", MF_RING, 20, 0, 0, 40, 5},   {"SINE SHIFT", MF_SHIFT, 5, 0, 0, 45, 1},
-    {"SAW SHIFT", MF_SHIFT, 9, 0, 0, 50, 5},
+    {"SINE VIBRATO", MF_VIBRATO, 8, 0, 35, 1}, {"TRI VIBRATO", MF_VIBRATO, 9, 0, 30, 3},
+    {"SINE TREMOLO", MF_TREMOLO, 8, 0, 70, 1}, {"SAW TREMOLO", MF_TREMOLO, 11, 0, 90, 5},
+    {"2xSAW PUMP", MF_TREMOLO, 5, 0, 95, 7},   {"SINE RING", MF_RING, 9, 0, 60, 1},
+    {"TRI RING", MF_RING, 7, 0, 55, 3},        {"SAW RING", MF_RING, 5, 0, 55, 5},
+    {"SAW RING x24", MF_RING, 20, 0, 40, 5},   {"SINE SHIFT", MF_SHIFT, 5, 0, 45, 1},
+    {"SAW SHIFT", MF_SHIFT, 9, 0, 50, 5},
 };
 #define MFX_NPRE (sizeof MFX_PRE / sizeof MFX_PRE[0])
 static void mfx_norm(void)                       /* (no OFF among the modes: MIX 0 is off; an OFF of before: so) */
@@ -129,7 +129,6 @@ static void mfx_set(uint32_t k)                  /* MOD FX as preset k (0: none,
     P = &MFX_PRE[k - 1u];
     sys.mfx_mode = (uint8_t)(P->mode % MF_COUNT);
     sys.mfx_rate = (uint8_t)(MF_KEYED(P->mode) ? P->k1 * 128u / MF_NRATIO + 4u : P->k1 * 128u / MF_NDIV + 4u);
-    sys.mfx_slew = P->slew;
     sys.mfx_rect = (uint8_t)((P->rect & 3u) * 32u + 16u);
     sys.mfx_mix = P->mix;
     sys.mfx_wave = (uint8_t)(P->wave & 7u);
@@ -141,7 +140,7 @@ static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets 
     if (!k || k > MFX_NPRE)
         return sys.mfx_mix != 0u && sys.mfx_mode % MF_COUNT != MF_OFF;
     P = &MFX_PRE[k - 1u];
-    return sys.mfx_mode != P->mode || sys.mfx_slew != P->slew || sys.mfx_mix != P->mix || sys.mfx_wave != P->wave ||
+    return sys.mfx_mode != P->mode || sys.mfx_mix != P->mix || sys.mfx_wave != P->wave ||
            (sys.mfx_rect & 127u) >> 5 != P->rect ||
            (MF_KEYED(P->mode) ? (sys.mfx_rate & 127u) * MF_NRATIO / 128u : (sys.mfx_rate & 127u) * MF_NDIV / 128u) != P->k1;
 }
@@ -1009,13 +1008,13 @@ static volatile uint8_t *const PR_SYS[PR_N] = {
     &sys.osc, &sys.np_x, &sys.np_y, &sys.menv_len, &sys.menv_skew, &sys.menv_height, &sys.scream,
     &sys.sh_space, &sys.np_level, &sys.menv_bend,
 };
-/* MOD FX in a saved preset: its 25 bits (mode 2, SYNC / RATIO 7, SLEW 7, RECTIFY 2, MIX 7) in bit 7 of values 0 .. 24,
+/* MOD FX in a saved preset: its 25 bits (mode 2, SYNC / RATIO 7, SLEW 7 (gone: 0), RECTIFY 2, MIX 7) in bit 7 of values 0 .. 24,
  * free there (HEIGHT's and the SPACE's, 25 and 27, use theirs): a preset saved before has them 0, MOD FX off */
 static uint8_t pr_v(const uint8_t *v, uint32_t k) { return k == PR_MH || k == 27u ? v[k] : (uint8_t)(v[k] & 127u); }
 static uint32_t pr_mfx_bits(void)                /* MOD FX now, as the 25 bits (SHIFT: RING's two, its own bit with the
                                                   * velocity, upre_save) */
 {
-    return (sys.mfx_mode % MF_COUNT == MF_SHIFT ? (uint32_t)MF_RING : sys.mfx_mode % MF_COUNT) | (uint32_t)(sys.mfx_rate & 127u) << 2 | (uint32_t)(sys.mfx_slew & 127u) << 9 |
+    return (sys.mfx_mode % MF_COUNT == MF_SHIFT ? (uint32_t)MF_RING : sys.mfx_mode % MF_COUNT) | (uint32_t)(sys.mfx_rate & 127u) << 2 |   /* (bits 9-15: SLEW's, gone: 0) */
            (uint32_t)((sys.mfx_rect & 127u) >> 5) << 16 | (uint32_t)(sys.mfx_mix & 127u) << 18;
 }
 /* RING's RATIO saved before 2.1.8 (16 ratios up to 8, now 21 up to 24): the same ratio's value now */
@@ -1026,6 +1025,7 @@ static uint32_t pr_mfx_of(const uint8_t *v)      /* a saved preset's */
     uint32_t b = 0, k;
     for (k = 0; k < 25u; k++)
         b |= (uint32_t)(v[k] >> 7) << k;
+    b &= ~(127u << 9);                           /* (SLEW's bits: gone in 2.1.8) */
     if ((b & 3u) == MF_RING && !(v[PR_N] != 0xFFu && (v[PR_N + 2u] & PR_MF2)))
         b = (b & ~(127u << 2)) | mf_ratio_old(b >> 2) << 2;
     return b;
@@ -1034,7 +1034,6 @@ static void pr_mfx_set(uint32_t b)               /* MOD FX from the 25 bits */
 {
     sys.mfx_mode = (uint8_t)((b & 3u) % MF_COUNT);
     sys.mfx_rate = (uint8_t)(b >> 2 & 127u);
-    sys.mfx_slew = (uint8_t)(b >> 9 & 127u);
     sys.mfx_rect = (uint8_t)((b >> 16 & 3u) * 32u + 16u);
     sys.mfx_mix = (uint8_t)(b >> 18 & 127u);
     mfx_norm();
@@ -1627,7 +1626,6 @@ static void settings_boot(void)    /* power-on, before the audio */
             sys.mfx_mode = (uint8_t)(s.mfx[0] % MF_COUNT);   /* (an OFF of before: MIX 0, below) */
             sys.mfx_rate = (uint8_t)(s.snd < 34u && MF_KEYED(s.mfx[0] % MF_COUNT) ? mf_ratio_old(s.mfx[1])
                                                                                    : s.mfx[1] & 127u);
-            sys.mfx_slew = (uint8_t)(s.mfx[2] & 127u);
             sys.mfx_rect = (uint8_t)(s.mfx[3] & 127u);
             sys.mfx_mix = (uint8_t)(s.mfx[4] & 127u);
             mfx_norm();
@@ -1698,7 +1696,7 @@ static void settings_fill_now(settings_t *sp)
     s.tape4 = 1;
     s.snd = 35;
     s.autoplay = sys.autoplay;
-    s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
+    s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = 0; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
     s.analog = sys.analog;
     s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
@@ -2007,6 +2005,8 @@ static int ui_cstep(uint32_t c, int32_t *i, int32_t *n)
 {
     int32_t a = -1, m = 0;
     switch (sys.page) {
+    case 20u: if (c == 1u) { a = sys.mfx_wave & 7u; m = 8; }   /* (MOD FX's WAVE: its 8 steps) */
+              break;
     case 5u: if (c == 2u) { int32_t h = (int32_t)(sys.menv_height & 127u) * (sys.menv_height & 0x80u ? -1 : 1);
                             a = (h + 127) / 2; }
              break;
@@ -3778,13 +3778,7 @@ static void ui_draw(void)
         } else
             str_cpy(b, MF_DIV_NAME[mf_div()], sizeof b);
         ui_cell(T_C1, MF_KEYED(mode) ? "1 RATIO" : "1 SYNC", b);
-        if (sys.mfx_slew) {                      /* (the slew's corner: 0.9 Hz .. full) */
-            fmt_int(v, (int32_t)(sys.mfx_slew * 100u / 127u));
-            str_cpy(b, v, sizeof b);
-            ui_cat(b, sizeof b, " %");
-        } else
-            str_cpy(b, "OFF", sizeof b);
-        ui_cell(T_C2, "2 SLEW", b);
+        ui_cell(T_C2, "2 WAVE", MF_WAVE_NAME[sys.mfx_wave & 7u]);
         ui_cell(T_C3, "3 RECTIFY", MF_RECT[(sys.mfx_rect & 127u) >> 5]);
         fmt_int(v, (int32_t)(sys.mfx_mix * 100u / 127u));
         str_cpy(b, v, sizeof b);
@@ -3841,8 +3835,6 @@ static void ui_draw(void)
         } else if (sys.page == 20u) {
             str_cpy(a, "MOD FX ", sizeof a);
             ui_cat(a, sizeof a, MF_NAME[sys.mfx_mode % MF_COUNT]);
-            ui_cat(a, sizeof a, "  ");
-            ui_cat(a, sizeof a, MF_WAVE_NAME[sys.mfx_wave & 7u]);   /* (SELECT: the WAVE) */
             ui_cat(a, sizeof a, " (ALGO)");
         } else if (sys.page == 2u) {
             str_cpy(a, RZ_NAME[sys.fx_model % RZ_COUNT], sizeof a);
@@ -5006,9 +4998,12 @@ static void ui_input(void)
         knob(&sys.sh_decay, EN_K2, 1);
         knob(&sys.sh_shimmer, EN_K3, 2);
         knob(&sys.sh_mix, EN_K4, 3);
-    } else if (sys.page == 20u) {               /* MOD FX: RATE, SLEW, RECTIFY, MIX */
+    } else if (sys.page == 20u) {               /* MOD FX: RATE, WAVE, RECTIFY, MIX */
         knob(&sys.mfx_rate, EN_K1, 0);
-        knob(&sys.mfx_slew, EN_K2, 1);
+        if ((s = ui_enc(EN_K2)) != 0) {          /* WAVE: the CHUA circuit, then the waves in steps */
+            sys.mfx_wave = (uint8_t)clamp((int32_t)(sys.mfx_wave & 7u) + (s > 0 ? 1 : -1), 0, 7);
+            ui_hot = 1; ui_hot_ms = fm1_ms;
+        }
         knob(&sys.mfx_rect, EN_K3, 2);
         knob(&sys.mfx_mix, EN_K4, 3);
     } else if (sys.page == 2u) {
@@ -5056,12 +5051,6 @@ static void ui_input(void)
             ui_cat(t, sizeof t, preset_name(sys.preset));
             ui_say(t);
         }
-    }
-    if (sys.page == 20u && (s = ui_enc(EN_SELECT)) != 0) {   /* MOD FX: SELECT the modulator's WAVE */
-        sys.mfx_wave = (uint8_t)clamp((int32_t)(sys.mfx_wave & 7u) + (s > 0 ? 1 : -1), 0, 7);
-        str_cpy(t, "MOD WAVE ", sizeof t);
-        ui_cat(t, sizeof t, MF_WAVE_NAME[sys.mfx_wave]);
-        ui_say(t);
     }
     if ((s = ui_enc(EN_SELECT)) != 0 && (sys.page == 12u || sys.page == 13u)) {   /* TAPE: its two menus */
         uint8_t pg = (uint8_t)(s > 0 ? 13u : 12u);

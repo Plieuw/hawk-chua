@@ -485,6 +485,12 @@ int main(int argc, char **argv)
             ok &= CHORD_PRE[i].lq < LQ_N;
         if (!ok) { printf("presets: their targets FAIL\n"); bad = 1; }
     }
+    {   /* MOD FX: KNOB 2 the WAVE (SLEW's place) */
+        uint8_t pg = sys.page, w0 = sys.mfx_wave, m0 = sys.mfx_mode, x0 = sys.mfx_mix;
+        sys.page = 20; sys.mfx_wave = 5; sys.mfx_mode = MF_RING; sys.mfx_mix = 80; ui_force = 1; ui_draw();
+        bad |= shot(dir, "s_mfx_wave");
+        sys.page = pg; sys.mfx_wave = w0; sys.mfx_mode = m0; sys.mfx_mix = x0; ui_force = 1; ui_draw();
+    }
     {   /* the CHORD page: C E G inverted once, OPEN */
         uint8_t pg = sys.page;
         arp.n = 3; arp.note[0] = 60; arp.note[1] = 64; arp.note[2] = 67;
