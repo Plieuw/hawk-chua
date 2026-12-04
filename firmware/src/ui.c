@@ -1461,6 +1461,9 @@ typedef struct {
     uint8_t analog;                              /* (30: saved; before: INITIAL) */
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
     int8_t ble_sync;                             /* (33: BLE SYNC's own offset, ms; before: 0) */
+    int8_t c_inv;                                /* (35: the CHORD page, LOGIC's place: INVERT, VOICING; before:
+                                                  * none, and NOTE QUANT off once: it acts always now) */
+    uint8_t c_voice;
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1590,8 +1593,10 @@ static void settings_boot(void)    /* power-on, before the audio */
             sys.tape_len = 3;
         sys.spk_bass = (uint8_t)(s.snd >= 2u ? s.spk_bass & 127u : 4u);   /* (1.9.2 saved 64: 4 now, once) */
         sys.lvl_match = (uint8_t)(s.snd ? s.lvl_match != 0 : 1u);
-        sys.k_logic = (uint8_t)(s.snd >= 6u ? s.k_logic % 7u : 1u);   /* (LOGIC OR, NOTE QUANT SCALE now, once) */
-        sys.k_lq = (uint8_t)(s.snd >= 9u ? s.k_lq % LQ_N : LQ_CHORD);   /* (NOTE QUANT CHORD after this install, once) */
+        sys.k_logic = 0;                         /* (LOGIC's page is the CHORD page since 2.1.8: one or the other) */
+        sys.k_lq = (uint8_t)(s.snd >= 35u ? s.k_lq % LQ_N : LQ_OFF);   /* (35: QUANT acts always now: off once) */
+        sys.c_inv = (int8_t)(s.snd >= 35u && s.c_inv >= -3 && s.c_inv <= 3 ? s.c_inv : 0);
+        sys.c_voice = (uint8_t)(s.snd >= 35u ? s.c_voice & 3u : 0u);
         sys.k_root = (uint8_t)(s.snd >= 9u ? s.k_root % 13u : 0u);
         sys.arp_slen = (uint8_t)(s.snd >= 12u && s.arp_slen <= 8u ? s.arp_slen : 0u);   /* (12: the VELOCITY SEQ's) */
         sys.k_inv = (uint8_t)(s.snd >= 11u && s.k_inv);
@@ -1671,7 +1676,7 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 34;
+    s.snd = 35;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
@@ -1692,6 +1697,8 @@ static void settings_fill_now(settings_t *sp)
     s.k_logic = sys.k_logic;
     s.k_lq = sys.k_lq;
     s.k_root = sys.k_root;
+    s.c_inv = sys.c_inv;
+    s.c_voice = sys.c_voice;
     s.bend_range = sys.bend_range;
     s.spk_bass = sys.spk_bass;
     s.lvl_match = sys.lvl_match;
@@ -2008,8 +2015,8 @@ static int ui_cstep(uint32_t c, int32_t *i, int32_t *n)
              break;
     case 16u: if (c == 1u) { a = sys.lvl_match != 0; m = 2; } else if (c == 2u) { a = sys.bend_range; m = 13; }
              break;
-    case 17u: if (c == 0u) { a = sys.k_logic % 7u; m = 7; } else if (c == 1u) { a = sys.k_lq % LQ_N; m = (int32_t)LQ_N; }
-              else if (c == 2u) { a = sys.k_root % 13u; m = 13; } else { a = sys.k_inv != 0; m = 2; }
+    case 17u: if (c == 0u) { a = sys.c_inv + 3; m = 7; } else if (c == 1u) { a = sys.c_voice & 3u; m = 4; }
+              else if (c == 2u) { a = sys.k_lq % LQ_N; m = (int32_t)LQ_N; } else { a = sys.k_root % 13u; m = 13; }
              break;
     case 18u: if (c == 0u) { a = (int32_t)arp_vlen() - 1; m = 8; } else if (c == 2u) { a = (int32_t)arp_glen() - 1; m = 8; }
               else if (c == 3u) { a = sys.arp_gp % ARP_NGP; m = (int32_t)ARP_NGP; }
@@ -2853,43 +2860,43 @@ static void draw_groove(void)
     cv_blit(0, PLOT_Y);
 }
 /* LOGIC: the mode, the last steps where either hit: the ARP's row, KARMA's, and what came through */
-static void draw_logic(void)
+static const char *const CHORD_VOICE_NAME[4] = {"CLOSE", "DROP 2", "DROP 3", "OPEN"};
+/* the CHORD page's picture: the chord held (the ARP's, else KARMA's) as it is played now, inverted and voiced: its
+ * notes on a keyboard's width (C1 .. C7), their names under them, low to high */
+static void draw_chord(void)
 {
-    static const char *const LG[7] = {"OFF", "OR", "AND", "XOR", "NOR", "ALT", "S/R"};
-    static const char *const LD[7] = {"ONE OR THE OTHER", "BOTH PLAY", "ONLY WHERE BOTH HIT", "ONLY WHERE ONE HITS",
-                                      "THE GAPS OF BOTH", "IN TURN", "ARP SETS, KARMA RESETS"};
-    uint32_t w = logic_view.w, i;
-    int on = logic_on();
+    uint8_t s[16], v[16];
+    uint32_t n = arp.n ? arp.n : kar.n, i;
+    char a[40];
+    for (i = 0; i < n && i < 16u; i++) {
+        s[i] = arp.n ? arp.note[i] : kar.note[i];
+        v[i] = 0;
+    }
+    n = i;
+    chord_sort(s, v, n);
+    n = chord_voice(s, v, n);
     cv_begin(240, PLOT_H, T_BG);
-    cv_text(8, 4, &AF_M, "ARP", on ? T_THEME : T_DIM);
-    cv_text(64, 4, &AF_M, LG[sys.k_logic % 7u], on ? T_ACCENT : T_DIM);
-    if (sys.k_inv)
-        cv_text(64, 22, &AF_S, "INVERSE", on ? T_ACCENT : T_DIM);
-    cv_text(140, 4, &AF_M, "KARMA", on ? T_THEME : T_DIM);
-    cv_text(8, 30, &AF_S, LD[sys.k_logic % 7u], T_DIM);
-    {
-        char q[24];
-        str_cpy(q, logic_q_name(sys.k_lq), sizeof q);
-        if (sys.k_lq >= LQ_AUTO) {
-            ui_cat(q, sizeof q, " ");
-            ui_cat(q, sizeof q, sys.k_root ? NOTE_NAME[(sys.k_root - 1u) % 12u] : "");
+    for (i = 0; i <= 72u; i += 12u)              /* (the octaves C1 .. C7) */
+        cv_rect(12 + (int32_t)i * 3, 34, 1, 40, T_LINE);
+    cv_rect(12, 74, 217, 1, T_LINE);
+    if (!n)
+        cv_text(8, 4, &AF_S, "HOLD A CHORD: ARP OR KARMA PLAYS IT", T_DIM);
+    else {
+        a[0] = 0;
+        for (i = 0; i < n; i++) {
+            int32_t x = 12 + ((int32_t)s[i] - 24) * 3;
+            x = x < 4 ? 4 : x > 232 ? 232 : x;
+            cv_rect(x - 1, 40, 4, 34, T_THEME);
+            if (str_len(a) < 32u) {
+                ui_cat(a, sizeof a, NOTE_NAME[s[i] % 12u]);
+                fmt_int(a + str_len(a), (int32_t)s[i] / 12 - 1);
+                ui_cat(a, sizeof a, " ");
+            }
         }
-        cv_text(150, 30, &AF_S, q, sys.k_lq ? T_TEXT : T_DIM);
+        cv_text(8, 4, &AF_S, a, T_TEXT);
     }
-    cv_text(8, 52, &AF_S, "A", T_DIM);
-    cv_text(8, 72, &AF_S, "K", T_DIM);
-    cv_text(8, 96, &AF_S, "OUT", T_DIM);
-    for (i = 0; i < 24u; i++) {                  /* (the oldest left) */
-        uint8_t b = logic_view.v[(w - 24u + i) & 31u];
-        int32_t x = 40 + (int32_t)i * 8;
-        if (w < 24u - i)
-            continue;
-        cv_rect(x, 54, 6, 10, b & 1u ? (b & 4u ? T_THEME : ux_mix(T_BG, T_THEME, 30)) : ux_mix(T_BG, T_DIM, 25));
-        cv_rect(x, 74, 6, 10, b & 2u ? (b & 8u ? T_THEME : ux_mix(T_BG, T_THEME, 30)) : ux_mix(T_BG, T_DIM, 25));
-        cv_rect(x, 98, 6, 10, b & 12u ? T_ACCENT : ux_mix(T_BG, T_DIM, 25));
-    }
-    if (!on)
-        cv_text(8, 112, &AF_S, sys.k_logic ? "PLAY: ARP + KARMA" : "KNOB 1: A LOGIC", T_DIM);
+    cv_text(8, 84, &AF_S, sys.c_inv || (sys.c_voice & 3u) ? "THE ARP AND KARMA PLAY IT SO" : "ROOT POSITION, CLOSE", T_DIM);
+    cv_text(8, 104, &AF_S, sys.k_lq ? "QUANT: THEIR NOTES IN THE KEY" : "QUANT OFF", T_DIM);
     cv_blit(0, PLOT_Y);
 }
 static void draw_sound(void)
@@ -3339,7 +3346,7 @@ static void ui_draw(void)
     } else {
         static const char *const TITLE[22] = {"", "LPG", "RESONATORS", "REVERB", "", "PITCH MOD", "ARPEGGIATOR", "MIDI",
                                               "LFO FREE EG", "SEQUENCER", "PANNING", "EDIT", "TAPE", "TAPE SPEED", "",
-                                              "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX", "BLE MIDI"};
+                                              "MULTI", "SOUND", "SEQ CHORD", "ARP GROOVE", "UI STYLE", "MOD FX", "BLE MIDI"};
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
     if (note < 128u && sys.voices) {
@@ -3481,12 +3488,14 @@ static void ui_draw(void)
         fmt_int(v, (int32_t)arp_glen());
         ui_cell(T_C3, "3 GATE LEN", v);
         ui_cell(T_C4, "4 GATE SEQ", ARP_GPAT[sys.arp_gp % ARP_NGP].name);
-    } else if (sys.page == 17u) {                /* LOGIC: how the ARP and KARMA meet */
-        static const char *const LG[7] = {"OFF", "OR", "AND", "XOR", "NOR", "ALT", "S/R"};
-        ui_cell(T_C1, "1 LOGIC", LG[sys.k_logic % 7u]);
-        ui_cell(T_C2, "2 QUANT", logic_q_name(sys.k_lq));
-        ui_cell(T_C3, "3 ROOT", sys.k_root ? NOTE_NAME[(sys.k_root - 1u) % 12u] : "AUTO");
-        ui_cell(T_C4, "4 INVERSE", sys.k_inv ? "ON" : "OFF");
+    } else if (sys.page == 17u) {                /* CHORD: the chord held inverted and voiced, the notes to a key */
+        fmt_int(v, sys.c_inv);
+        str_cpy(b, sys.c_inv > 0 ? "+" : "", sizeof b);
+        ui_cat(b, sizeof b, v);
+        ui_cell(T_C1, "1 INVERT", sys.c_inv ? b : "ROOT");
+        ui_cell(T_C2, "2 VOICING", CHORD_VOICE_NAME[sys.c_voice & 3u]);
+        ui_cell(T_C3, "3 QUANT", logic_q_name(sys.k_lq));
+        ui_cell(T_C4, "4 ROOT", sys.k_root ? NOTE_NAME[(sys.k_root - 1u) % 12u] : "AUTO");
     } else if (sys.page == 16u) {                /* SOUND: SPEAKER BASS, LEVEL MATCH, BEND RANGE, ANALOG */
         fmt_int(v, (int32_t)(sys.spk_bass & 127u));
         ui_cell(T_C1, "1 BASS", sys.spk_bass & 127u ? v : "OFF");
@@ -3930,7 +3939,7 @@ static void ui_draw(void)
     else if (sys.page == 19u)
         draw_style();
     else if (sys.page == 17u)
-        draw_logic();
+        draw_chord();
     else if (sys.page == 18u)
         draw_groove();
     else if (sys.page == 12u || sys.page == 13u) {
@@ -4612,13 +4621,6 @@ static void ui_input(void)
             }
             break;
         case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME; PLAY starts it */
-            if (sys.k_on && !sys.arp_on && sys.page != 6u && sys.page != 18u) {   /* (KARMA playing: the ARP joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.arp_on = 1;
-                ui_say("ARP + KARMA ON");
-            }
             if (sys.page != 6u && sys.page != 18u && !sys.arp_on) {   /* (opened: it plays at once, AUTOPLAY: no notes
                                                          * chosen yet: C major, latched) */
                 sys.arp_on = 1;
@@ -4629,20 +4631,13 @@ static void ui_input(void)
             play_last = 0;
             ui_force = 1;
             break;
-        case B_SEQ:                                     /* the KARMA page, the LOGIC page, back HOME; PLAY starts it */
-            if (sys.arp_on && !sys.k_on && sys.page != 9u && sys.page != 17u) {   /* (the ARP playing: KARMA joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.k_on = 1;
-                ui_say("ARP + KARMA ON");
-            }
+        case B_SEQ:                                     /* the KARMA page, the CHORD page, back HOME; PLAY starts it */
             if (sys.page != 9u && sys.page != 17u && !sys.k_on) {   /* (opened: it plays at once, as the ARP) */
                 sys.k_on = 1;
                 rt_auto = 3;
                 ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
             }
-            sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, LOGIC, back) */
+            sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, CHORD, back) */
             play_last = 1;
             ui_force = 1;
             break;
@@ -4651,12 +4646,6 @@ static void ui_input(void)
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: its transport */
                 tape.req = 1;
                 ui_say(tape.playing ? "TAPE STOP" : "TAPE PLAY");
-            } else if (sys.page == 17u) {               /* LOGIC: the two together (with OR / AND / XOR), or stop */
-                int both = !(sys.arp_on && sys.k_on);
-                if (both && !sys.k_logic)
-                    sys.k_logic = 1;
-                sys.arp_on = sys.k_on = (uint8_t)both;
-                ui_say(both ? "ARP + KARMA ON" : "STOP");
             } else if (sys.page == 6u || sys.page == 18u || (sys.page != 9u && !play_last && !sys.k_on)) {
                 sys.arp_on = (uint8_t)!sys.arp_on;
                 ui_say(sys.arp_on ? (sys.k_on ? (sys.k_logic ? "ARP ON + KARMA" : "ARP ON, KARMA OFF") : "ARP ON") : "ARP OFF");
@@ -4785,31 +4774,30 @@ static void ui_input(void)
             sys.arp_glen = 0;
             ui_hot = 3; ui_hot_ms = fm1_ms;
         }
-    } else if (sys.page == 17u) {               /* LOGIC (ALGORITHM: the mode too) */
+    } else if (sys.page == 17u) {               /* CHORD (ALGORITHM: INVERT too) */
         if ((s = ui_enc(EN_K1) + ui_enc(EN_ALGO)) != 0) {
-            static const char *const LG[7] = {"LOGIC OFF: ONE OR THE OTHER", "LOGIC OR: BOTH", "LOGIC AND: WHERE BOTH HIT",
-                                              "LOGIC XOR: WHERE ONE HITS", "LOGIC NOR: THE GAPS", "LOGIC ALT: IN TURN",
-                                              "LOGIC S/R: ARP SETS"};
-            sys.k_logic = (uint8_t)clamp((int32_t)sys.k_logic + (s > 0 ? 1 : -1), 0, 6);
-            if (!sys.k_logic && sys.arp_on && sys.k_on)   /* (OFF: one of them, KARMA) */
-                sys.arp_on = 0;
-            ui_say(LG[sys.k_logic % 7u]);
+            sys.c_inv = (int8_t)clamp((int32_t)sys.c_inv + (s > 0 ? 1 : -1), -3, 3);
+            str_cpy(t, "INVERT ", sizeof t);
+            fmt_int(t + 7, sys.c_inv);
+            ui_say(sys.c_inv ? t : "INVERT: ROOT POSITION");
         }
         if ((s = ui_enc(EN_K2)) != 0) {
+            sys.c_voice = (uint8_t)clamp((int32_t)(sys.c_voice & 3u) + (s > 0 ? 1 : -1), 0, 3);
+            str_cpy(t, "VOICING ", sizeof t);
+            ui_cat(t, sizeof t, CHORD_VOICE_NAME[sys.c_voice & 3u]);
+            ui_say(t);
+        }
+        if ((s = ui_enc(EN_K3)) != 0) {
             sys.k_lq = (uint8_t)clamp((int32_t)sys.k_lq + (s > 0 ? 1 : -1), 0, (int32_t)LQ_N - 1);
             str_cpy(t, "NOTE QUANT ", sizeof t);
             ui_cat(t, sizeof t, logic_q_name(sys.k_lq));
             ui_say(t);
         }
-        if ((s = ui_enc(EN_K3)) != 0) {
+        if ((s = ui_enc(EN_K4)) != 0) {
             sys.k_root = (uint8_t)clamp((int32_t)sys.k_root + (s > 0 ? 1 : -1), 0, 12);
             str_cpy(t, "ROOT ", sizeof t);
             ui_cat(t, sizeof t, sys.k_root ? NOTE_NAME[(sys.k_root - 1u) % 12u] : "AUTO (LOWEST)");
             ui_say(t);
-        }
-        if ((s = ui_enc(EN_K4)) != 0) {
-            sys.k_inv = (uint8_t)(s > 0);
-            ui_say(sys.k_inv ? "INVERSE ON" : "INVERSE OFF");
         }
     } else if (sys.page == 19u) {               /* UI STYLE (ALGORITHM: the style too, as everywhere the kind) */
         if ((s = ui_enc(EN_K1) + ui_enc(EN_ALGO)) != 0) {

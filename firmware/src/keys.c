@@ -523,12 +523,9 @@ static void keys_block_(void)
     }
     if (rt_auto == 1u && (sys.arp_on || sys.k_on))   /* (one playing already: START only restarts it, arp.c) */
         rt_auto = 0;
-    if (rt_auto == 1u) {                         /* MIDI START (CLOCK EXTERNAL), nothing on: the ARP and KARMA on,
-                                                  * together (LOGIC OR if it was off) */
-        if (!sys.k_logic)
-            sys.k_logic = 1;
+    if (rt_auto == 1u) {                         /* MIDI START (CLOCK EXTERNAL), nothing on: the ARP on (the one of
+                                                  * the two since LOGIC's page became the CHORD page, 2.1.8) */
         sys.arp_on = 1;
-        sys.k_on = 1;
         rt_auto = 3;                             /* (the notes after arp_follow has moved what is held over) */
     } else if (rt_auto == 2u) {                  /* MIDI STOP: both off */
         sys.arp_on = 0;

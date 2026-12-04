@@ -472,6 +472,22 @@ int main(int argc, char **argv)
         bad |= shot(dir, "q_ble_7_popup_linked");
         sb_mode = sb_st = sb_n = 0; bg_pop_ms = 0; ui_force = 1; sys.page = pg; ui_draw();
     }
+    {   /* the CHORD page: C E G inverted once, OPEN */
+        uint8_t pg = sys.page;
+        arp.n = 3; arp.note[0] = 60; arp.note[1] = 64; arp.note[2] = 67;
+        sys.c_inv = 1; sys.c_voice = 3; sys.k_lq = 0;
+        sys.page = 17; ui_force = 1; ui_draw();
+        bad |= shot(dir, "r_chord");
+        {
+            uint8_t s2[3] = {60, 64, 67}, v2[3] = {0, 0, 0};
+            uint32_t n2 = chord_voice(s2, v2, 3);
+            if (n2 != 3u || s2[0] != 64u || s2[1] != 72u || s2[2] != 79u) {   /* (E G C, OPEN: the G an octave up: E C G) */
+                printf("CHORD: inverted, voiced FAIL (%u: %u %u %u)\n", n2, s2[0], s2[1], s2[2]);
+                bad = 1;
+            }
+        }
+        arp.n = 0; sys.c_inv = 0; sys.c_voice = 0; sys.page = pg; ui_force = 1; ui_draw();
+    }
     bad |= shot(dir, "a_splash");
     sys.ui_style = US_PSYCHE;            /* PSYCHEDELIC's splash: shut, opening, open */
     style_apply();

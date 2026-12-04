@@ -49,8 +49,11 @@ static volatile struct {
     uint8_t arp_gp, arp_glen;    /* arp.c, the GROOVE page's KNOB 4: the ARP GATE SEQ (0 off: GATE), KNOB 3 its length */
     uint8_t k_logic, k_inv;      /* karma.c, the LOGIC page (SEQ 2x): the ARP with KARMA: 0 one or the other, OR, AND, XOR,
                                   * NOR, ALT, S/R; KNOB 4 INVERSE: what it would let through held back, and the other way */
-    uint8_t k_lq, k_root;        /* arp.c, the LOGIC page: their notes to a key: 0 off, 1 the chord, 2 AUTO, 3.. a scale;
-                                  * its root: 0 AUTO (the lowest held), 1..12 C..B */
+    uint8_t k_lq, k_root;        /* arp.c, the CHORD page (SEQ 2x): the ARP's and KARMA's notes to a key: 0 off, 1 the
+                                  * chord, 2 AUTO, 3.. a scale; its root: 0 AUTO (the lowest held), 1..12 C..B */
+    int8_t c_inv;                /* arp.c chord_voice, the CHORD page: the chord held inverted, -3 .. +3 (+1: the lowest
+                                  * an octave up) */
+    uint8_t c_voice;             /* ... and voiced: 0 CLOSE, 1 DROP 2, 2 DROP 3, 3 OPEN */
     uint8_t mw, mw_target, mw_depth;   /* keys.c: MIDI CC 1 (the mod wheel), the parameter it moves (feg.c's list), how far */
     uint8_t mw_seen;
     int8_t transpose;              /* synth.c: the sound's octave (-3 .. +3: every oscillator, the FX tuned with it;

@@ -3062,8 +3062,8 @@ int main(int argc, char **argv)
         run_ms(50);
         midi_in(0xFA, 0, 0);
         run_ms(10);
-        okk &= sys.arp_on && sys.k_on && sys.k_logic == 1u;
-        okk &= arp.n == 3u && arp.note[0] == 60u && arp.note[1] == 64u && arp.note[2] == 67u && kar.n == 3u;
+        okk &= sys.arp_on && !sys.k_on && sys.k_logic == 0u;   /* (the ARP: LOGIC's page is the CHORD page now) */
+        okk &= arp.n == 3u && arp.note[0] == 60u && arp.note[1] == 64u && arp.note[2] == 67u;
         w0 = arp_view.w;
         for (b = 0; b < 96u; b++) {
             midi_in(0xF8, 0, 0);
@@ -3073,7 +3073,7 @@ int main(int argc, char **argv)
         midi_in(0xFC, 0, 0);
         run_ms(10);
         okk &= !sys.arp_on && !sys.k_on;
-        check("CLOCK EXTERNAL: MIDI START plays the ARP and KARMA (C major when no notes), STOP stops them", okk);
+        check("CLOCK EXTERNAL: MIDI START plays the ARP (C major when no notes), STOP stops it", okk);
         run_ms(700);
         sys.autoplay = 0;                                    /* AUTOPLAY OFF: START plays nothing */
         midi_in(0xFA, 0, 0);
