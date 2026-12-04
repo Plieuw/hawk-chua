@@ -210,6 +210,7 @@ int ble_app_clock(void) { return 9; }
 int ble_app_sync_ms(int step) { (void)step; return -1; }
 int ble_app_sync_adj(int set, int v) { (void)set; (void)v; return 0; }
 int ble_app_sync_hawk_on(void) { return 0; }
+int ble_app_name(char name[24]) { name[0] = 0; return -1; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }

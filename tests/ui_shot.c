@@ -83,21 +83,28 @@ static void midi_out_event(uint32_t pkt) { (void)pkt; }   /* (usb.c: not in this
 
 /* The screen test does not run a radio. Keep the new BLE MIDI page linkable
    while exercising its Off / Device / Host drawing and input paths. */
+static uint8_t sb_mode, sb_st, sb_n;              /* (the BLE guide's shots: a link as it would be) */
 int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
-uint8_t ble_app_mode(void) { return 0u; }
+uint8_t ble_app_mode(void) { return sb_mode; }
 int ble_app_clock(void) { return 9; }
 int ble_app_sync_ms(int step) { (void)step; return -1; }
 int ble_app_sync_adj(int set, int v) { (void)set; (void)v; return 0; }
 int ble_app_sync_hawk_on(void) { return 0; }
-uint8_t ble_app_status(void) { return 0u; }
+int ble_app_name(char name[24]) { strcpy(name, "Optimist A1B2"); return sb_mode ? 0 : -1; }
+uint8_t ble_app_status(void) { return sb_st; }
 int ble_app_scan_start(void) { return -1; }
-uint8_t ble_app_scan_count(void) { return 0u; }
+uint8_t ble_app_scan_count(void) { return sb_n; }
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 {
-    (void)index;
-    if (name) name[0] = 0;
-    if (rssi) *rssi = 0;
-    return -1;
+    static const char *const N[3] = {"Some Keyboard", "Optimist C3D4", "MIDI Pad"};
+    if (index >= sb_n) {
+        if (name) name[0] = 0;
+        if (rssi) *rssi = 0;
+        return -1;
+    }
+    if (name) strcpy(name, N[index % 3u]);
+    if (rssi) *rssi = index == 0u ? -40 : -80;
+    return 0;
 }
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
 void ble_app_disconnect(void) {}
@@ -442,6 +449,29 @@ int main(int argc, char **argv)
     bad |= preset_levels();
 
     draw_splash();
+    {   /* the BLE guide: the BLE page's card for each step, a popup when the link comes up (HOST picks the FM-1) */
+        static const struct { uint8_t m, st, n; const char *nm; } B[] = {
+            {0, 0, 0, "q_ble_0_off"}, {1, 1, 0, "q_ble_1_device_wait"}, {2, 2, 0, "q_ble_2_host_search"},
+            {2, 2, 3, "q_ble_3_host_found"}, {2, 3, 3, "q_ble_4_host_connecting"}, {2, 5, 3, "q_ble_5_linked"},
+            {2, 6, 3, "q_ble_6_error"}};
+        uint32_t i;
+        uint8_t pg = sys.page;
+        sys.page = 21;
+        for (i = 0; i < sizeof B / sizeof B[0]; i++) {
+            sb_mode = B[i].m; sb_st = B[i].st; sb_n = B[i].n;
+            bg_pop_ms = 0; ui_force = 1;
+            ui_draw();
+            if (B[i].st == 5u || B[i].st == 6u)  /* (the popup over another page) */
+                ui_draw();
+            if (i == 3u && ble_sel != 1u) { printf("BLE guide: the FM-1 not picked FAIL\n"); bad = 1; }
+            bg_pop_ms = 0; ui_force = 1;
+            ui_draw();
+            bad |= shot(dir, B[i].nm);
+        }
+        sb_mode = 0; sb_st = 2; ui_draw(); sb_st = 5; sys.page = 1; ui_force = 1; ui_draw();
+        bad |= shot(dir, "q_ble_7_popup_linked");
+        sb_mode = sb_st = sb_n = 0; bg_pop_ms = 0; ui_force = 1; sys.page = pg; ui_draw();
+    }
     bad |= shot(dir, "a_splash");
     sys.ui_style = US_PSYCHE;            /* PSYCHEDELIC's splash: shut, opening, open */
     style_apply();

@@ -2967,6 +2967,165 @@ static void draw_midi(void)
     cv_blit(0, PLOT_Y);
 }
 
+/* BLE MIDI's guide: on the BLE page, a card with the next step for where the link is (DEVICE: waiting to be found,
+ * linked; HOST: searching, found, connecting, linked; failed); on any page, a card for 3 s when the link comes up,
+ * is lost or fails. HOST picks the likeliest device itself (another FM-1 with this firmware, else the strongest),
+ * until KNOB 3 picks one */
+static uint8_t bg_st, bg_mode, bg_n, bg_pick;   /* (the link, mode and found count last seen; KNOB 3 turned) */
+static uint32_t bg_since, bg_pop_ms;             /* (in this mode since; the card's start) */
+static char bg_pop[3][32];
+
+static int ble_is_fm1(const char *n)             /* (our own names: ble_scan.c's BLE_KIND_FM1) */
+{
+    return !memcmp(n, "Optimist ", 9) || !memcmp(n, "FM-1 ", 5);
+}
+
+static void ble_popup(const char *t, const char *l1, const char *l2)
+{
+    str_cpy(bg_pop[0], t, sizeof bg_pop[0]);
+    str_cpy(bg_pop[1], l1, sizeof bg_pop[1]);
+    str_cpy(bg_pop[2], l2, sizeof bg_pop[2]);
+    bg_pop_ms = fm1_ms | 1u;
+}
+
+static int ble_popup_on(void)
+{
+    if (bg_pop_ms && fm1_ms - bg_pop_ms >= 3000u) {
+        bg_pop_ms = 0;
+        ui_force = 1;                            /* (the page under it, back) */
+    }
+    return bg_pop_ms != 0u;
+}
+
+static void ble_guide(void)                      /* (each frame: the link's changes) */
+{
+    uint8_t mode = ble_app_mode(), st = ble_app_status(), n = ble_app_scan_count();
+    if (mode != bg_mode) {
+        bg_mode = mode;
+        bg_since = fm1_ms;
+        bg_pick = 0;
+        bg_n = 0;
+    }
+    if (st != bg_st) {
+        if (st == BLE_APP_ST_READY)
+            ble_popup("BLE MIDI LINKED", sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "THIS ONE FOLLOWS THE CLOCK",
+                      mode == BLE_APP_HOST ? "BLE PAGE, KNOB 4: DISCONNECT" : "BLE PAGE, KNOB 2: SYNC");
+        else if (bg_st == BLE_APP_ST_READY && mode != BLE_APP_OFF)
+            ble_popup("BLE MIDI LINK LOST", mode == BLE_APP_HOST ? "IT RECONNECTS WHEN IT IS BACK"
+                                                                  : "WAITING FOR THE HOST AGAIN",
+                      "(KEEP THE TWO CLOSE)");
+        else if (st == BLE_APP_ST_ERROR)
+            ble_popup("BLE: NO CONNECTION", "BLE PAGE, KNOB 4: TRY AGAIN", "IS THE OTHER ON DEVICE?");
+        bg_st = st;
+    }
+    if (mode == BLE_APP_HOST && n != bg_n) {     /* (found more or fewer: the likeliest picked, unless KNOB 3 did) */
+        uint8_t i, best = 0;
+        int bs = -1000;
+        bg_n = n;
+        for (i = 0; !bg_pick && i < n; i++) {
+            char nm[24];
+            int r = -100;
+            if (ble_app_scan_device(i, nm, &r) == 0 && r + (ble_is_fm1(nm) ? 200 : 0) > bs) {
+                bs = r + (ble_is_fm1(nm) ? 200 : 0);
+                best = i;
+            }
+        }
+        if (!bg_pick)
+            ble_sel = best;
+        if (ble_sel >= n)
+            ble_sel = 0;
+    }
+}
+
+static void ble_card(const char *t, const char *l[3], uint16_t tc)
+{
+    char f[32];
+    uint32_t i;
+    cv_begin(240, PLOT_H, T_BG);
+    cv_frame(6, 4, 228, PLOT_H - 8, T_LINE);
+    cv_rect(6, 4, 4, PLOT_H - 8, tc);
+    ui_fit(f, sizeof f, t, 210);
+    cv_text(18, 14, &AF_S, f, tc);
+    for (i = 0; i < 3u; i++)
+        if (l[i] && l[i][0]) {
+            ui_fit(f, sizeof f, l[i], 210);
+            cv_text(18, 44 + (int32_t)i * 22, &AF_S, f, i ? T_MID : T_TEXT);
+        }
+    cv_blit(0, PLOT_Y);
+}
+
+static void draw_ble_popup(void)
+{
+    const char *l[3] = {bg_pop[1], bg_pop[2], ""};
+    ble_card(bg_pop[0], l, T_ACCENT);
+}
+
+static void draw_ble(void)                       /* the BLE page: the next step */
+{
+    uint8_t mode = ble_app_mode(), st = ble_app_status(), n = ble_app_scan_count();
+    char t[32], a[32], b[32], nm[24];
+    const char *l[3] = {a, b, ""};
+    uint16_t tc = T_THEME;
+    a[0] = b[0] = 0;
+    nm[0] = 0;
+    if (n && ble_sel < n && ble_app_scan_device(ble_sel, nm, 0) != 0)
+        nm[0] = 0;
+    if (mode == BLE_APP_OFF) {
+        str_cpy(t, "BLUETOOTH MIDI: KNOB 1", sizeof t);
+        str_cpy(a, "DEVICE: FOUND BY A HOST", sizeof a);
+        str_cpy(b, "HOST: FINDS ANOTHER FM-1", sizeof b);
+        l[2] = "TWO FM-1s: ONE OF EACH";
+    } else if (st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTED) {
+        tc = T_ACCENT;
+        str_cpy(t, st == BLE_APP_ST_READY ? "LINKED" : "LINKED, MIDI STARTING", sizeof t);
+        if (mode == BLE_APP_HOST && nm[0]) {
+            ui_cat(t, sizeof t, ": ");
+            ui_cat(t, sizeof t, nm);
+        }
+        str_cpy(a, sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "FOLLOWING THE CLOCK", sizeof a);
+        str_cpy(b, sys.clk_int ? "TO FOLLOW: CLOCK EXT (GLO)" : "SEQ QUANT AND ROOT FOLLOW TOO", sizeof b);
+        l[2] = mode == BLE_APP_HOST ? "KNOB 4: DISCONNECT" : "KNOB 2: SYNC, IF IT DRAGS";
+    } else if (st == BLE_APP_ST_ERROR) {
+        tc = T_ACCENT;
+        str_cpy(t, "NO CONNECTION", sizeof t);
+        str_cpy(a, "KNOB 4: TRY AGAIN", sizeof a);
+        str_cpy(b, "IS THE OTHER ON DEVICE, CLOSE?", sizeof b);
+    } else if (mode == BLE_APP_DEVICE) {
+        str_cpy(t, "1/2  WAITING FOR A HOST", sizeof t);
+        if (ble_app_name(nm) == 0) {
+            str_cpy(a, "SEEN AS ", sizeof a);
+            ui_cat(a, sizeof a, nm);
+        } else
+            str_cpy(a, "VISIBLE NOW", sizeof a);
+        str_cpy(b, "OTHER FM-1: BLE, KNOB 1 HOST", sizeof b);
+        l[2] = "MAC: MIDI SETUP, BLUETOOTH";
+    } else if (st == BLE_APP_ST_CONNECTING) {
+        str_cpy(t, "3/3  CONNECTING", sizeof t);
+        str_cpy(a, nm[0] ? nm : "TO THE DEVICE", sizeof a);
+        str_cpy(b, "(A FEW SECONDS)", sizeof b);
+    } else if (n) {
+        fmt_int(b, n);
+        str_cpy(t, "2/3  FOUND ", sizeof t);
+        ui_cat(t, sizeof t, b);
+        str_cpy(a, nm[0] ? nm : "A DEVICE", sizeof a);
+        if (ble_is_fm1(nm))
+            ui_cat(a, sizeof a, "  (FM-1)");
+        str_cpy(b, "KNOB 4: CONNECT", sizeof b);
+        l[2] = n > 1u ? "KNOB 3: ANOTHER ONE" : "";
+    } else {
+        str_cpy(t, "1/3  SEARCHING", sizeof t);
+        if (fm1_ms - bg_since > 8000u) {
+            str_cpy(a, "NOTHING FOUND YET", sizeof a);
+            str_cpy(b, "THE OTHER: BLE, KNOB 1 DEVICE", sizeof b);
+            l[2] = "(THE TWO CLOSE TOGETHER)";
+        } else {
+            str_cpy(a, "THE OTHER FM-1: BLE PAGE,", sizeof a);
+            str_cpy(b, "KNOB 1 DEVICE", sizeof b);
+        }
+    }
+    ble_card(t, l, tc);
+}
+
 /* the ARP page's picture: the last 8 steps as a roll (their notes' heights, their gates' lengths, rests empty), the
  * newest bright; ON / OFF and the tempo's beat flashing */
 static void draw_arp(void)
@@ -3716,7 +3875,12 @@ static void ui_draw(void)
         ui_cat(a, sizeof a, v);
         ui_status(a);                            /* (the CPU no longer shown: sys.cpu_q8 still kept) */
     }
-    if (sys.page == 1u)
+    ble_guide();
+    if (ble_popup_on())
+        draw_ble_popup();
+    else if (sys.page == 21u)
+        draw_ble();
+    else if (sys.page == 1u)
         draw_env();
     else if (sys.page == 2u) {
         if (sys.ui_style % US_COUNT == US_PSYCHE)
@@ -4700,6 +4864,7 @@ static void ui_input(void)
             uint8_t count = ble_app_scan_count();
             if (count) {
                 ble_sel = (uint8_t)(((int32_t)ble_sel + s + 6 * count) % count);
+                bg_pick = 1;                     /* (picked: the guide no longer picks) */
                 ui_say("BLE DEVICE SELECTED");
             } else
                 ui_say("BLE: SCAN FIRST");

@@ -56,6 +56,15 @@ A CRASH screen with only its title: the report's own code could not be read eith
   the measured wait of a clock for the radio (`ble_app_midi_pop`) + 5 ms ("EST"); + the user's offset (knob 2 in
   DEVICE, -20..+30 ms, saved in the settings, version 33).
 
+### The guide on screen (ui.c: ble_guide, draw_ble, ble_popup)
+
+The BLE page's picture is a card with the next step for the link's state (OFF: what DEVICE and HOST are; DEVICE:
+the name it is seen as, `ble_app_name`; HOST: searching, found, connecting; linked: who leads the clock; failed).
+On any page a card shows for 3 s when the link comes up, is lost or fails. HOST picks the likeliest device itself
+(an FM-1 with this firmware, "Optimist "/"FM-1 " as ble_scan.c's BLE_KIND_FM1, else the strongest) until KNOB 3
+picks one; it never connects by itself (HOST's own reconnect to the last chosen peer stays as it was). Screens:
+tests/ui_shot.c, `q_ble_*`.
+
 ### Rules that still hold
 - CLAUDE.md: nothing that touches the platform layer goes onto an install page untested; betas are the run's
   artifacts, installed with the installer's `?beta` page. The BLE builds are `hawk-chua-ble-runtime-*`.

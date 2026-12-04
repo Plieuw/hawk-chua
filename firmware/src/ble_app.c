@@ -337,6 +337,15 @@ int ble_app_sync_adj(int set, int v)             /* (the settings: SYNC's own of
     return ba_sync_adj;
 }
 int ble_app_sync_hawk_on(void) { return ble_app_sync_hawk(); }
+int ble_app_name(char name[24])                  /* (ble_host.c's GAP name, "Optimist A1B2") */
+{
+    const uint8_t *p;
+    uint32_t k, n = ba_up ? ble_gap_name(&p) : 0u;
+    for (k = 0; k < n && k < 23u; k++)
+        name[k] = (char)p[k];
+    name[k] = 0;
+    return k ? 0 : -1;
+}
 
 
 static void ble_app_radio_start(void)
@@ -652,6 +661,7 @@ int ble_app_clock(void) { return 9; }
 int ble_app_sync_ms(int step) { (void)step; return -1; }
 int ble_app_sync_adj(int set, int v) { (void)set; (void)v; return 0; }
 int ble_app_sync_hawk_on(void) { return 0; }
+int ble_app_name(char name[24]) { name[0] = 0; return -1; }
 uint8_t ble_app_status(void) { return BLE_APP_ST_OFF; }
 int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }
