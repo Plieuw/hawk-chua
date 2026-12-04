@@ -10,7 +10,7 @@
  *              right, their middle (a ring mod) into the resonators
  *   mfx_rate   KNOB 1: VIBRATO, TREMOLO a note value of the tempo (the BPM or MIDI clock: 4 BARS .. 1/32, dotted and
  *              triplets: a cycle of the circuit each); RING the RATIO to the note (key follow: each resonator's bus
- *              its own circuit at its note x 1/4 .. 8, whole-number ratios, so the sidebands stay harmonic)
+ *              its own circuit at its note x 1/4 .. 24, whole-number ratios, so the sidebands stay harmonic)
  *   mfx_slew   KNOB 2: the circuit slewed at audio rate (a lag: 0 off, up to a corner of ~0.9 Hz): its edges rounded,
  *              its jumps glided (the depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier)
  *   mfx_rect   KNOB 3: the modulator ORIGINAL, FULL-WAVE, HALF + or HALF - (rectified: an octave, sharper)
@@ -25,11 +25,19 @@ static const char *const MF_RECT[4] = {"ORIGINAL", "FULL", "HALF +", "HALF -"};
 #define MF_CH NVOICE                             /* the channels: the voices (a note each; before their gates) */
 #define MF_TINC 16777216u                        /* RING's reference circuit: 2^32 / 256 a sample (~172 Hz) */
 #define MF_TMAX 384u                             /* (a cycle at most: then it is closed anyway) */
-#define MF_NRATIO 16
+#define MF_NRATIO 21                             /* (16 up to 8 before 2.1.8: ui.c's mf_ratio_old moves a value saved
+                                                  * then to the same ratio now) */
 static const char *const MF_RATIO_NAME[MF_NRATIO] = {"1/4", "1/3", "1/2", "2/3", "3/4", "1", "4/3", "3/2", "5/3", "2",
-                                                      "5/2", "3", "4", "5", "6", "8"};
+                                                      "5/2", "3", "4", "5", "6", "8", "10", "12", "16", "20", "24"};
 static const uint32_t MF_RATIO[MF_NRATIO] = {16384, 21845, 32768, 43691, 49152, 65536, 87381, 98304, 109227, 131072,
-                                             163840, 196608, 262144, 327680, 393216, 524288};   /* Q16 */
+                                             163840, 196608, 262144, 327680, 393216, 524288, 655360, 786432,
+                                             1048576, 1310720, 1572864};   /* Q16 */
+static uint32_t mf_carrier(uint32_t inc, uint32_t ratio)   /* (the note x the ratio, Q32 a sample: at most Nyquist,
+                                                  * a high note x 24 held there instead of folding back down) */
+{
+    uint64_t f = ((uint64_t)inc * MF_RATIO[ratio % MF_NRATIO]) >> 16;
+    return f > 0x7FFFFFFFu ? 0x7FFFFFFFu : (uint32_t)f;
+}
 typedef struct {                                 /* a Hilbert pair's state (SHIFT): two chains of four all-passes */
     int32_t hx[8][2], hy[8][2], hd;
 } mf_hil_t;
@@ -287,7 +295,7 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                                                   * newest circuit cycle at the note x the ratio) and down by it at once:
                                                   * the middle (their sum, a ring mod) on, the side (up - down) into
                                                   * C->sd: up on the left, down on the right */
-        uint32_t rect = M->rect, L = M->tlen[M->tcur], f = (uint32_t)(((uint64_t)inc * MF_RATIO[M->ratio % MF_NRATIO]) >> 16);
+        uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
         int32_t sk = M->sk;
         for (i = 0; i < n; i++) {
@@ -309,7 +317,7 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
         }
     } else if (mode == MF_RING) {                       /* x times the carrier (x 2: its swing about full): the part's newest
                                                   * cycle of the circuit read at the note x the ratio */
-        uint32_t rect = M->rect, L = M->tlen[M->tcur], f = (uint32_t)(((uint64_t)inc * MF_RATIO[M->ratio % MF_NRATIO]) >> 16);
+        uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
         int32_t sk = M->sk;
         for (i = 0; i < n; i++) {

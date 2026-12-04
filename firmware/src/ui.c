@@ -1004,11 +1004,16 @@ static uint32_t pr_mfx_bits(void)                /* MOD FX now, as the 25 bits (
     return (sys.mfx_mode % MF_COUNT == MF_SHIFT ? (uint32_t)MF_RING : sys.mfx_mode % MF_COUNT) | (uint32_t)(sys.mfx_rate & 127u) << 2 | (uint32_t)(sys.mfx_slew & 127u) << 9 |
            (uint32_t)((sys.mfx_rect & 127u) >> 5) << 16 | (uint32_t)(sys.mfx_mix & 127u) << 18;
 }
+/* RING's RATIO saved before 2.1.8 (16 ratios up to 8, now 21 up to 24): the same ratio's value now */
+static uint32_t mf_ratio_old(uint32_t r) { return (((r & 127u) >> 3) * 2u + 1u) * 64u / MF_NRATIO; }
+#define PR_MF2 64u                               /* (value PR_N + 2's bit 6: saved with the 21 ratios) */
 static uint32_t pr_mfx_of(const uint8_t *v)      /* a saved preset's */
 {
     uint32_t b = 0, k;
     for (k = 0; k < 25u; k++)
         b |= (uint32_t)(v[k] >> 7) << k;
+    if ((b & 3u) == MF_RING && !(v[PR_N] != 0xFFu && (v[PR_N + 2u] & PR_MF2)))
+        b = (b & ~(127u << 2)) | mf_ratio_old(b >> 2) << 2;
     return b;
 }
 static void pr_mfx_set(uint32_t b)               /* MOD FX from the 25 bits */
@@ -1107,7 +1112,7 @@ static int upre_save(uint32_t i)                 /* the sound now over preset i:
     }
     u->v[j][PR_N] = (uint8_t)(sys.mw_target % FEG_NT);       /* (+ the wheel and the velocity) */
     u->v[j][PR_N + 1u] = (uint8_t)(sys.mw_depth & 127u);
-    u->v[j][PR_N + 2u] = (uint8_t)(sys.vel_to % VEL_TO_N | (sys.mfx_mode % MF_COUNT == MF_SHIFT ? 128u : 0u));
+    u->v[j][PR_N + 2u] = (uint8_t)(sys.vel_to % VEL_TO_N | PR_MF2 | (sys.mfx_mode % MF_COUNT == MF_SHIFT ? 128u : 0u));
     u->v[j][PR_N + 3u] = (uint8_t)(sys.vel_amt & 127u);
     u->has[j >> 3] |= (uint8_t)(1u << (j & 7u));
     upre_bits[(i % NPRESETS) >> 3] = u->has[j >> 3];
@@ -1191,7 +1196,7 @@ static void preset_apply(uint32_t i)
         if (v[PR_N] != 0xFFu) {                  /* (its wheel and velocity, if saved with them) */
             sys.mw_target = (uint8_t)(v[PR_N] % FEG_NT);
             sys.mw_depth = (uint8_t)(v[PR_N + 1u] & 127u);
-            sys.vel_to = (uint8_t)((v[PR_N + 2u] & 127u) % VEL_TO_N);
+            sys.vel_to = (uint8_t)((v[PR_N + 2u] & 63u) % VEL_TO_N);
             sys.vel_amt = (uint8_t)(v[PR_N + 3u] & 127u);
             if (v[PR_N + 2u] & 128u)             /* (MOD FX SHIFT: RING's bits, this one its own) */
                 sys.mfx_mode = MF_SHIFT;
@@ -1391,7 +1396,7 @@ static int preset_edited_(void)
             if (k != 27u && (*PR_SYS[k] & (k == PR_MH ? 255u : 127u)) != pr_v(v, k))
                 return 1;
         if (v[PR_N] != 0xFFu && (sys.mw_target != v[PR_N] % FEG_NT || sys.mw_depth != (v[PR_N + 1u] & 127u) ||
-                                 sys.vel_to != (v[PR_N + 2u] & 127u) % VEL_TO_N || sys.vel_amt != (v[PR_N + 3u] & 127u) ||
+                                 sys.vel_to != (v[PR_N + 2u] & 63u) % VEL_TO_N || sys.vel_amt != (v[PR_N + 3u] & 127u) ||
                                  (sys.mfx_mode % MF_COUNT == MF_SHIFT) != ((v[PR_N + 2u] & 128u) != 0u)))
             return 1;
         return (uint32_t)sys.sh_space != PR_SPACE(v[27]) || ((uint32_t)sys.transpose & 7u) != (v[27] >> 2 & 7u) ||
@@ -1595,7 +1600,8 @@ static void settings_boot(void)    /* power-on, before the audio */
         sys.autoplay = (uint8_t)(s.snd < 24u || s.autoplay);   /* (on after this install, once; then as saved) */
         if (s.snd >= 25u) {
             sys.mfx_mode = (uint8_t)(s.mfx[0] % MF_COUNT);   /* (an OFF of before: MIX 0, below) */
-            sys.mfx_rate = (uint8_t)(s.mfx[1] & 127u);
+            sys.mfx_rate = (uint8_t)(s.snd < 34u && MF_KEYED(s.mfx[0] % MF_COUNT) ? mf_ratio_old(s.mfx[1])
+                                                                                   : s.mfx[1] & 127u);
             sys.mfx_slew = (uint8_t)(s.mfx[2] & 127u);
             sys.mfx_rect = (uint8_t)(s.mfx[3] & 127u);
             sys.mfx_mix = (uint8_t)(s.mfx[4] & 127u);
@@ -1665,7 +1671,7 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 33;
+    s.snd = 34;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;

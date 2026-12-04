@@ -888,6 +888,14 @@ int main(int argc, char **argv)
         sys.fx_model = m0; sys.fx_struct = st0; sys.osc = o0; sys.np_y = y0;
         if (!ok) { printf("knob choices FAIL (struct %u y %u)\n", sys.fx_struct, sys.np_y); bad = 1; }
     }
+    {   /* RING's RATIO: 21 up to 24; a value saved with the 16 of before (up to 8) loads as the same ratio */
+        int ok = MF_RATIO[MF_NRATIO - 1u] == 24u * 65536u && !strcmp(MF_RATIO_NAME[MF_NRATIO - 1u], "24");
+        uint32_t r;
+        for (r = 0; r < 128u; r++)
+            ok &= MF_RATIO[mf_ratio_old(r) * MF_NRATIO / 128u] == MF_RATIO[r >> 3];
+        ok &= mf_carrier(0x10000000u, MF_NRATIO - 1u) == 0x7FFFFFFFu;   /* (a high note x 24: held at Nyquist) */
+        if (!ok) { printf("MOD FX RATIO FAIL\n"); bad = 1; }
+    }
     {   /* knob speed: slow, one a step; fast the same way, up to x8; slowing by halves; turning back: one */
         int ok = 1;
         uint32_t t0 = fm1_ms;

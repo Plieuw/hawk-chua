@@ -404,7 +404,7 @@ van RING MOD, de noot × de RATIO: omhoog links, omlaag rechts, het midden, een 
 metaalachtig, met RATIO 1 een zwevende unisono); uit is MIX op 0 (KNOB 4). KNOB 1 SYNC bij VIBRATO en TREMOLO (een notenwaarde van het tempo, de BPM of de MIDI clock: 4 BARS, 2 BARS,
 1 BAR, 1/2, 1/2T, 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32: één cyclus van het circuit), bij RING MOD en SHIFT de RATIO (de draaggolf is
 het circuit zelf: elke cyclus ervan wordt een golfvorm die elke noot speelt op de noot × 1/4, 1/3, 1/2, 2/3, 3/4, 1, 4/3,
-3/2, 5/3, 2, 5/2, 3, 4, 5, 6 of 8, zodat de zijbanden harmonisch blijven; met CHAOS laag cyclisch en zuiver, hoger
+3/2, 5/3, 2, 5/2, 3, 4, 5, 6, 8, 10, 12, 16, 20 of 24, zodat de zijbanden harmonisch blijven; met CHAOS laag cyclisch en zuiver, hoger
 ruwer; licht voor de CPU, ook met twee parts),
 PRESETS 30 voorinstellingen (SLOW WOBBLE, TAPE WARBLE, SEASICK, CHAOS VIBRATO, TRIPLET SHIMMY, OCTAVE RING, FIFTH BELL,
 SUB RING, METAL BELL, ROBOT VOICE, GONG, DIRTY RING, HELICOPTER, PULSE GATE, SLOW SWELL, TRIPLET CHOP, EP TREMOLO, VIBES
