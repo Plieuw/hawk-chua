@@ -727,7 +727,7 @@ static void clk_share(int ble)
 {
     static uint8_t lq_s = 0xFF, root_s = 0xFF, live_s;
     static uint32_t at;
-    if (ble && sys.clk_int &&
+    if (ble && sys.clk_int && (sys.arp_on || sys.k_on) &&   /* (leading: playing, first PLAY) */
         (sys.k_lq != lq_s || sys.k_root != root_s || !live_s || fm1_ms - at >= 2000u)) {
         uint32_t ch = sys.midi_tx & 15u;
         CLK_BLE_OUT(0x0Bu | (0xB0u | ch) << 8 | 102u << 16 | (uint32_t)(sys.k_lq & 127u) << 24);
@@ -863,6 +863,42 @@ static void arp_block(uint32_t n)
 }
 
 /* the tempo now, for the screen: BPM, or the MIDI clock's (0: not known yet) */
+static uint32_t arp_bpm_now(void);
+/* Two FM-1s over Bluetooth, CLOCK INTERNAL on both: the first to PLAY leads. The other, not playing when the leader's
+ * clock comes in, follows it (CLOCK EXTERNAL for the while, its PLAY joining on the leader's clock); the leader's
+ * STOP, or no clock for 1 s, hands it back: INTERNAL at the tempo it followed, and if it plays on, it leads now.
+ * keys.c calls clk_follow_rt for each Bluetooth clock event and clk_follow_tick each block. (CLOCK EXTERNAL set by
+ * hand: as before, this does nothing.) */
+static uint8_t clk_follow;
+static uint32_t clk_follow_seen;
+static void clk_follow_end(void)
+{
+    uint32_t bpm = arp_bpm_now();
+    if (bpm >= 40u && bpm <= 250u)
+        sys.arp_bpm = (uint8_t)bpm;              /* (the tempo it followed: kept) */
+    clk_follow = 0;
+    sys.clk_int = 1;
+}
+static void clk_follow_rt(uint32_t st)
+{
+    if (clk_follow) {
+        clk_follow_seen = fm1_ms;
+        if (st == 0xFCu)
+            clk_follow_end();
+        return;
+    }
+    if (!CLK_BLE() || !sys.clk_int || st == 0xFCu || sys.arp_on || sys.k_on)
+        return;                                  /* (playing: this one leads) */
+    clk_follow = 1;
+    clk_follow_seen = fm1_ms;
+    sys.clk_int = 0;
+}
+static void clk_follow_tick(void)
+{
+    if (clk_follow && (!CLK_BLE() || fm1_ms - clk_follow_seen > 1000u))
+        clk_follow_end();
+}
+
 static uint32_t arp_bpm_now(void)
 {
     if (!arp_ext())

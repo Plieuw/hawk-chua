@@ -384,8 +384,10 @@ static void midi_in_block(void)
         }
 #endif
         if (src == 3u && st == 0xB0u && (d1 == 102u || d1 == 103u)) {   /* Bluetooth: the other FM-1's SEQ NOTE QUANT, ROOT
-                                                  * (arp.c clk_share; any channel) */
-            if (d1 == 102u)
+                                                  * (arp.c clk_share; any channel): taken while following its clock */
+            if (sys.clk_int)
+                ;
+            else if (d1 == 102u)
                 sys.k_lq = (uint8_t)(d2 % LQ_N);
             else
                 sys.k_root = (uint8_t)(d2 % 13u);
@@ -554,6 +556,13 @@ static void keys_block_(void)
         ble_clock_due_t events[BLE_CLOCK_MAX_BLOCK_EVENTS];
         uint32_t count = ble_app_clock_collect(audio_sample_clock, CTL, events,
                                                BLE_CLOCK_MAX_BLOCK_EVENTS);
+        {   /* (Bluetooth: the first to PLAY leads, the other follows: arp.c) */
+            uint32_t i;
+            for (i = 0; i < count; i++)
+                if (events[i].source == 3u)
+                    clk_follow_rt(events[i].status);
+            clk_follow_tick();
+        }
         if (sys.clk_int) {
             /* Preserve legacy USB/TRS transport handling in Internal mode;
                never split the internally timed ARP block. */

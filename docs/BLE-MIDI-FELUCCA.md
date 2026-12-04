@@ -56,6 +56,14 @@ A CRASH screen with only its title: the report's own code could not be read eith
   the measured wait of a clock for the radio (`ble_app_midi_pop`) + 5 ms ("EST"); + the user's offset (knob 2 in
   DEVICE, -20..+30 ms, saved in the settings, version 33).
 
+### The first to PLAY leads the tempo (arp.c: clk_follow_*)
+
+Both FM-1s on CLOCK INTERNAL: the one that plays sends START and the clock (and SEQ's NOTE QUANT and ROOT); the
+other, not playing when that clock comes in, follows it (sys.clk_int 0 for the while, clk_follow set, settings
+still save INTERNAL) and its PLAY joins on that clock. The leader's STOP or 1 s without clock hands it back:
+INTERNAL at the tempo followed (sys.arp_bpm), and if it plays on it leads now. CLOCK EXTERNAL chosen by hand
+works as before. Untested on hardware (2026-12-04).
+
 ### ON: two FM-1s link by themselves (ble_app.c: BLE_APP_AUTO, ble_app_auto_task)
 
 KNOB 1 goes OFF, ON, DEVICE, HOST. ON is a DEVICE most of the time (phones and computers find it) and every

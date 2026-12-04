@@ -1677,7 +1677,7 @@ static void settings_fill_now(settings_t *sp)
     s.tune432 = sys.tune432;
     s.analog = sys.analog;
     s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
-    s.clk_int = sys.clk_int;
+    s.clk_int = (uint8_t)(sys.clk_int || clk_follow);   /* (following a Bluetooth leader: still INTERNAL) */
     s.k_inv = sys.k_inv;
     s.menv_target = sys.menv_target;
     s.ui_style = sys.ui_style;
@@ -2961,7 +2961,7 @@ static void draw_midi(void)
     ui_cat(a, sizeof a, v);
     cv_text(48, y, &AF_S, a, T_MID);
     y += 24;
-    cv_text(8, y, &AF_S, sys.clk_int ? "CLOCK  INTERNAL (SELECT)" : arp_ext_alive() ? "CLOCK  EXTERNAL: MIDI IN" : "CLOCK  EXTERNAL: WAITING", T_DIM);
+    cv_text(8, y, &AF_S, clk_follow ? "CLOCK  FOLLOWING BLUETOOTH" : sys.clk_int ? "CLOCK  INTERNAL (SELECT)" : arp_ext_alive() ? "CLOCK  EXTERNAL: MIDI IN" : "CLOCK  EXTERNAL: WAITING", T_DIM);
     if (!sys.clk_int)
         cv_text(8, y + 17, &AF_S, sys.autoplay ? "AUTOPLAY: START PLAYS (SELECT)" : "AUTOPLAY OFF (SELECT)", T_DIM);
     cv_blit(0, PLOT_Y);
@@ -3008,7 +3008,8 @@ static void ble_guide(void)                      /* (each frame: the link's chan
     }
     if (st != bg_st) {
         if (st == BLE_APP_ST_READY)
-            ble_popup("BLE MIDI LINKED", sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "THIS ONE FOLLOWS THE CLOCK",
+            ble_popup("BLE MIDI LINKED", sys.clk_int || clk_follow ? "THE FIRST TO PLAY LEADS THE TEMPO"
+                                                                   : "THIS ONE FOLLOWS THE CLOCK",
                       mode == BLE_APP_HOST ? "BLE PAGE, KNOB 4: DISCONNECT" : "BLE PAGE, KNOB 2: SYNC");
         else if (bg_st == BLE_APP_ST_READY && mode == BLE_APP_AUTO)
             ble_popup("BLE MIDI LINK LOST", "IT LINKS AGAIN BY ITSELF", "(KEEP THE TWO CLOSE)");
@@ -3084,8 +3085,9 @@ static void draw_ble(void)                       /* the BLE page: the next step 
             ui_cat(t, sizeof t, ": ");
             ui_cat(t, sizeof t, nm);
         }
-        str_cpy(a, sys.clk_int ? "THE CLOCK GOES OUT FROM HERE" : "FOLLOWING THE CLOCK", sizeof a);
-        str_cpy(b, sys.clk_int ? "TO FOLLOW: CLOCK EXT (GLO)" : "SEQ QUANT AND ROOT FOLLOW TOO", sizeof b);
+        str_cpy(a, clk_follow ? "FOLLOWING THE OTHER'S TEMPO" : !sys.clk_int ? "FOLLOWING THE CLOCK (EXT)" :
+                   sys.arp_on || sys.k_on ? "LEADING: THE TEMPO GOES OUT" : "THE FIRST TO PLAY LEADS", sizeof a);
+        str_cpy(b, clk_follow || !sys.clk_int ? "PLAY JOINS IN TIME, SEQ KEY TOO" : "THE OTHER TAKES ITS TEMPO", sizeof b);
         l[2] = mode == BLE_APP_HOST ? "KNOB 4: DISCONNECT" : mode == BLE_APP_AUTO ? "KNOB 1 OFF: UNLINK"
                                                                                   : "KNOB 2: SYNC, IF IT DRAGS";
     } else if (mode == BLE_APP_AUTO) {
@@ -5046,8 +5048,9 @@ static void ui_input(void)
     } else if (s && sys.page == 7u) {           /* MIDI: the CLOCK: INTERNAL (the BPM always), EXTERNAL (the tempo
                                                  * follows MIDI clock when it comes), EXTERNAL + AUTOPLAY (its START
                                                  * and STOP play and stop too) */
-        int32_t c = sys.clk_int ? 0 : sys.autoplay ? 2 : 1;
+        int32_t c = sys.clk_int || clk_follow ? 0 : sys.autoplay ? 2 : 1;
         c = clamp(c + (s > 0 ? 1 : -1), 0, 2);
+        clk_follow = 0;                          /* (chosen by hand: no longer following a Bluetooth leader) */
         sys.clk_int = (uint8_t)(c == 0);
         if (c)
             sys.autoplay = (uint8_t)(c == 2);
