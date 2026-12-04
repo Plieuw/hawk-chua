@@ -81,7 +81,8 @@ enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, M
        MFP_BREATH_VIB, MFP_LEAD_VIB, MFP_BELL_RING, MFP_CHAOS_RING, MFP_SLOW_PULSE, MFP_SPLIT_UNISON, MFP_SPLIT_OCTAVE,
        MFP_SPLIT_FIFTH, MFP_SPLIT_SUB, MFP_SPLIT_BELL, MFP_SINE_VIB, MFP_TRI_VIB, MFP_SINE_TREM, MFP_SAW_TREM,
        MFP_DSAW_PUMP, MFP_SINE_RING, MFP_TRI_RING, MFP_SAW_RING, MFP_SAW_RING_HI, MFP_SINE_SHIFT, MFP_SAW_SHIFT,
-       MFP_COUNT };
+       MFP_FM_EPIANO, MFP_FM_BELL, MFP_FM_GLASS, MFP_FM_BASS, MFP_FM_BRASS, MFP_FM_METAL, MFP_FM_GROWL, MFP_FM_CHAOS,
+       MFP_FM_OCTAVE, MFP_FM_HARSH, MFP_COUNT };
 /* (2.1.8: the instruments' own movements on a WAVE, as the real ones are: an EP's, a vibraphone's and an organ's
  * sine, a lead's triangle, the bells' clean sine carrier, a chop's saw; the circuit stays where the chaos is the
  * point: the wobbles, warbles, breath, the dirty, metal, robot and chaos rings) */
@@ -109,6 +110,12 @@ static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
     {"TRI RING", MF_RING, 7, 0, 55, 3},        {"SAW RING", MF_RING, 5, 0, 55, 5},
     {"SAW RING x24", MF_RING, 20, 0, 40, 5},   {"SINE SHIFT", MF_SHIFT, 5, 0, 45, 1},
     {"SAW SHIFT", MF_SHIFT, 9, 0, 50, 5},
+    /* FM (PM): the carrier moves the voice's phase (MIX the index) */
+    {"FM E.PIANO", MF_PM, 5, 0, 28, 1},     {"FM BELL", MF_PM, 10, 0, 50, 1},
+    {"FM GLASS", MF_PM, 11, 0, 35, 1},      {"FM BASS", MF_PM, 2, 0, 45, 1},
+    {"FM BRASS", MF_PM, 5, 0, 60, 3},       {"FM METAL", MF_PM, 8, 0, 80, 1},
+    {"FM GROWL", MF_PM, 0, 0, 75, 5},       {"FM CHAOS", MF_PM, 5, 0, 55, 0},
+    {"FM OCTAVE", MF_PM, 9, 0, 40, 1},      {"FM HARSH", MF_PM, 14, 1, 70, 7},
 };
 #define MFX_NPRE (sizeof MFX_PRE / sizeof MFX_PRE[0])
 static void mfx_norm(void)                       /* (no OFF among the modes: MIX 0 is off; an OFF of before: so) */
@@ -221,7 +228,7 @@ static const preset_t PRESETS[] = {
     {"ELECTRIC GRAND", 40, 76, 40, 24, 127, 127, 20, 0, RZ_PIANO, 0, 0, 0, 0, 0, 24, 20, 0, 30, SI_OCT, 90, 32, 100, 92, 0, 0, 0, 0, SS_HALL, 64, 0},   /* (PIANO: a CP-70: short strings, no board, a touch of chorus) */
     {"HONKY-TONK", 56, 76, 51, 0, 127, 127, 22, 0, RZ_PIANO, 0, 0, 0, 0, 0, 20, 18, 0, 30, SI_OCT, 80, 32, 86, 124, 0, 0, 0, 0, SS_HALL, 64, 0, .mfx = MFP_TAPE_WARBLE},   /* (PIANO: the unisons far apart, a small room) */
     {"E.PIANO 1", NZK, 0, 92, 0, 72, 20, NOFX, 64, 28, SH_DFILT, 18, 0, 20, NZ(1, 3), 2, 18, .sh_space = SS_PINGPONG, .mfx = MFP_EP_TREMOLO},
-    {"E.PIANO 2", NZK, 0, 88, 10, 70, 22, NOFX, 64, 28, SH_DFILT, 18, 0, 20, NZ(1, 3), 8, 45, .sh_space = SS_PINGPONG, .mfx = MFP_EP_TREMOLO},
+    {"E.PIANO 2", NZK, 0, 88, 10, 70, 22, NOFX, 64, 28, SH_DFILT, 18, 0, 20, NZ(1, 3), 8, 45, .sh_space = SS_PINGPONG, .mfx = MFP_FM_EPIANO},
     {"HARPSICHORD", 85, 100, 96, 0, 87, 52, 62, 6, 2, 40, 90, 45, 50, 90, 100, 78, 40, 0, 0, 90, 18, 0, 35, 6, 0, 55, 0, 0, 95, 64},   /* (yours: saved on the FM-1) */
     {"CLAVINET", 38, 100, 32, 0, 54, 66, 74, 110, 0, 52, 119, 76, 30, 0, 100, 78, 40, 0, 0, 90, 0, 39, 0, 6, 0, 55, 0, 0, 68, 64, .oct = 1},   /* (yours: saved on the FM-1) */
     /* CHROMATIC PERCUSSION 9-16 */
@@ -376,7 +383,7 @@ static const preset_t PRESETS[] = {
     {"SALOON PIANO", 50, 76, 51, 0, 127, 127, 22, 0, RZ_PIANO, 0, 0, 0, 0, 0, 0, 10, SH_DFILT, 36, 0, 0, 32, 94, 118, 0, 0, 0, 0, SS_PINGPONG, 64, 0, .mfx = MFP_TAPE_WARBLE},   /* (PIANO: an old upright, a slapback) */
     {"DETUNED EP 1", NZK, 0, 92, 0, 84, 20, RZ_MODAL, 10, 60, 62, 20, 40, 64, 28, SH_DFILT, 18, 0, 20, NZ(1, 3), 2, 18, .sh_space = SS_PINGPONG, .mfx = MFP_EP_TREMOLO},
     {"FM BELL EP", NZK, 0, 84, 0, 80, 22, RZ_MODAL, 60, 85, 60, 16, 38, 64, 28, SH_DFILT, 18, 0, 20, NZ(1, 3), 8,
-     70, .sh_space = SS_PINGPONG},
+     70, .sh_space = SS_PINGPONG, .mfx = MFP_FM_BELL},
     {"COUPLED HARPSI", 85, 76, 0, 0, 44, 0, 44, 0, RZ_SYMP, 40, 110, 50, 60, 90, 40, 30, 0, 72, SI_OCT, 90, 12, 0, 63, 0, 0, 0, 0, SS_PIANO, 72, 0},
     {"PULSE CLAV", 38, 120, 48, 0, 62, 40, 50, 120, RZ_STRING, 50, 110, 30, 10, 60},
     /* CHROMATIC PERCUSSION 9-16 */
@@ -560,14 +567,14 @@ static const preset_t PRESETS[] = {
     {"ACID LEAD", NZK, 24, 76, 40, 44, 122, NOFX, 64, 80, 105, 40, 1, 40, NZ(1, 0), 6, 0, 66, 0, 172, 0, SS_PINGPONG, 0, 96},
     {"BRASSY LEAD", 85, 76, 0, 6, 70, 110, 60, 50, RZ_BRASS, 110, 120, 63, 0, 80, 64, 60, SH_DFILT, 30, 1, 20, 11, 6, 20, 66, 0, 172, 0, SS_PINGPONG, 0, 96, .eg = EG_BLOOM, .mfx = MFP_LEAD_VIB},
     {"ATARI LEAD", 85, 76, 0, 2, 64, 115, 60, 77, 7, 110, 120, 63, 0, 0, 64, 60, SH_DFILT, 30, 1, 20, 22, 43, 8, 66, 0, 172, 0, SS_PINGPONG, 64, 96},   /* (yours: saved on the FM-1) */
-    {"PHASE LEAD", 85, 76, 0, 2, 64, 115, 60, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 55, SH_DFILT, 28, 2, 10, 20, 10, 60, 66, 0, 172, 0, SS_PINGPONG, .menv_bend = 96},
+    {"PHASE LEAD", 85, 76, 0, 2, 64, 115, 60, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 55, SH_DFILT, 28, 2, 10, 33, 80, 10, 66, 0, 172, 0, SS_PINGPONG, .menv_bend = 96},
     {"SEVENTH LEAD", 85, 76, 0, 24, 64, 115, 60, 50, RZ_SYMP, 70, 90, 75, 90, 70, 64, 60, SH_DFILT, 30, 1, 20, 11, 8, 0, 66, 0, 172, 0, SS_PINGPONG, 0, 96},
     {"SUB BASS", 6, 64, 64, 0, 70, 110, 40, 10, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"SAW BASS", 85, 76, 0, 24, 60, 100, 50, 60, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 11, 2, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"SQUARE BASS", 85, 76, 0, 24, 60, 100, 50, 50, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 12, 2, 64, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"CHUA BASS", 38, 64, 32, 0, 60, 100, 50, 80, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"ACID BASS 2", NZK, 0, 66, 16, 36, 124, NOFX, 64, 60, 90, 26, 1, 40, NZ(1, 0), 3, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .oct = -2},
-    {"RESO BASS", 85, 76, 0, 0, 60, 80, 50, 100, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 11, 4, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
+    {"RESO BASS", 85, 76, 0, 0, 60, 80, 50, 100, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 34, 60, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"FM BASS", 85, 76, 0, 0, 60, 100, 50, 40, 1, 70, 90, 75, 90, 0, 85, 72, 0, 0, 0, 70, 16, 2, 80, 64, 0, 117, 0, 0, 64, 127, .oct = -2},   /* (yours: saved on the FM-1) */
     {"PLUCK BASS", 85, 76, 0, 0, 62, 40, 50, 60, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 19, 2, 30, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -2},
     {"ZAP BASS", 85, 76, 0, 0, 60, 100, 50, 60, 1, 70, 90, 75, 90, 0, 85, 72, 0, 0, 0, 70, 11, 2, 0, 67, 0, 90, 0, 0, 64, 127, .oct = -2},   /* (yours: saved on the FM-1) */
@@ -595,7 +602,7 @@ static const preset_t PRESETS[] = {
     {"SPACE PAD", 85, 76, 0, 62, 100, 86, 104, 30, 8, 90, 70, 98, 100, 0, 127, 50, 49, 76, 3, 90, 16, 30, 20, 80, 10, 0, 0, 2, 64, 64, .eg = EG_SHIMRISE, .mfx = MFP_SLOW_WOBBLE},   /* (yours: saved on the FM-1) */
     {"SLOW STR PAD", 85, 76, 0, 110, 104, 115, 110, 20, RZ_MODAL, 0, 0, 0, 0, 0, 115, 96, 0, 40, SI_OCT, 80, 11, 40, 80, 0, 0, 0, 0, SS_HALL, 0, 0, .eg = EG_SHIMRISE, .mfx = MFP_SLOW_WOBBLE},
     {"SYNTH PIANO", 85, 76, 0, 0, 60, 30, 56, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 45, SH_DFILT, 24, 0, 20, 12, 4, 30, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_EP_TREMOLO},
-    {"FM E.PIANO", 85, 76, 0, 0, 90, 0, 72, 20, RZ_MODAL, 0, 0, 0, 0, 0, 64, 30, SH_DFILT, 18, 1, 20, 14, 2, 18, 0, 0, 0, 0, SS_PINGPONG, .mfx = MFP_EP_TREMOLO},
+    {"FM E.PIANO", 85, 76, 0, 0, 90, 0, 72, 20, RZ_MODAL, 0, 0, 0, 0, 0, 64, 30, SH_DFILT, 18, 1, 20, 14, 2, 18, 0, 0, 0, 0, SS_PINGPONG, .mfx = MFP_FM_EPIANO},
     {"BELL E.PIANO", 85, 76, 0, 0, 88, 10, 80, 22, RZ_MODAL, 60, 85, 60, 16, 35, 64, 28, SH_DFILT, 18, 0, 20, 14, 8, 45, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_EP_TREMOLO},
     {"SYNTH ORGAN", 85, 76, 0, 24, 64, 127, 50, 0, 0, 60, 100, 76, 16, 0, 20, 20, 0, 90, 0, 90, 29, 0, 12, 80, 10, 0, 0, 12, 64, 64, .mfx = MFP_ORGAN_VIB},   /* (yours: saved on the FM-1) */
     {"PERC SYN ORGAN", 85, 76, 0, 24, 60, 100, 50, 40, 0, 60, 100, 76, 16, 0, 20, 20, 0, 90, 0, 90, 30, 1, 20, 80, 10, 0, 0, 12, 64, 64, .mfx = MFP_ORGAN_VIB},   /* (yours: saved on the FM-1) */
@@ -613,7 +620,7 @@ static const preset_t PRESETS[] = {
     {"SAW PLUCK", 85, 76, 0, 0, 62, 40, 52, 60, RZ_MODAL, 0, 0, 0, 0, 0, 64, 60, SH_DFILT, 30, 1, 20, 11, 4, 0, 0, 0, 0, 0, SS_PINGPONG},
     {"SQUARE PLUCK", 85, 76, 0, 0, 62, 40, 50, 50, RZ_MODAL, 0, 0, 0, 0, 0, 32, 55, SH_DFILT, 30, 0, 30, 12, 4, 64, 0, 0, 0, 0, SS_PATTERN},
     {"CHUA PLUCK", 54, 90, 64, 0, 62, 40, 52, 80, RZ_MODAL, 0, 0, 0, 0, 0, 64, 55, SH_DFILT, 28, 0, 20, 0, 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0},
-    {"RESO PLUCK", 85, 76, 0, 0, 62, 40, 48, 110, RZ_MODAL, 0, 0, 0, 0, 0, 64, 70, 70, 32, 3, 60, 11, 4, 0, 0, 0, 0, 0, SS_PINGPONG},
+    {"RESO PLUCK", 85, 76, 0, 0, 62, 40, 48, 110, RZ_MODAL, 0, 0, 0, 0, 0, 64, 70, 70, 32, 3, 60, 34, 90, 40, 0, 0, 0, 0, SS_PINGPONG},
     {"KARPLUS PLUCK", 85, 76, 0, 0, 46, 0, 46, 10, RZ_STRING, 40, 90, 60, 40, 100, 64, 30, SH_DFILT, 34, 1, 20, 19, 0, 63, 0, 0, 0, 0, SS_BOUNCE, 127},
     {"HARP SYN", 85, 76, 0, 0, 50, 0, 50, 10, RZ_STRING, 40, 80, 72, 50, 90, 64, 55, SH_DFILT, 28, 0, 20, 19, 0, 63, 0, 0, 0, 0, SS_PINGPONG, 127, 0},
     {"KALIMBA SYN", 85, 76, 0, 0, 42, 0, 42, 0, 14, 50, 80, 84, 0, 105, 64, 55, SH_DFILT, 28, 0, 20, 5, 64, 0, 80, 10, 0, 0, SS_PINGPONG, 127, 64},   /* (yours: saved on the FM-1) */
@@ -646,19 +653,19 @@ static const preset_t PRESETS[] = {
     {"SEQ SQUARE", 85, 76, 0, 0, 44, 66, 22, 0, 9, 60, 90, 78, 60, 0, 64, 65, SH_DFILT, 30, 1, 20, 12, 2, 0, 80, 86, 42, 0, SS_PINGPONG, 64, 117, .mfx = MFP_PULSE_GATE},   /* (yours: saved on the FM-1) */
     {"SEQ CHUA", 40, 104, 32, 0, 127, 50, 44, 90, 11, 56, 90, 78, 81, 48, 64, 65, SH_DFILT, 30, 1, 20, 0, 2, 0, 80, 86, 65, 0, SS_PINGPONG, 64, 117, .oct = 2},   /* (yours: saved on the FM-1) */
     {"SEQ ACID", NZK, 0, 68, 10, 36, 120, NOFX, 64, 75, 100, 34, 1, 30, NZ(1, 0), 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0},
-    {"SEQ FM", 85, 76, 0, 0, 62, 50, 44, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 55, SH_DFILT, 28, 2, 10, 14, 4, 80, 0, 0, 0, 0, SS_PINGPONG},
+    {"SEQ FM", 85, 76, 0, 0, 62, 50, 44, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 55, SH_DFILT, 28, 2, 10, 14, 4, 80, 0, 0, 0, 0, SS_PINGPONG, .mfx = MFP_FM_METAL},
     {"SEQ BELL", 85, 76, 0, 0, 38, 0, 40, 0, RZ_MODAL, 100, 120, 80, 30, 90, 32, 50, SH_DFILT, 28, 2, 20, 5, 63, 0, 0, 0, 0, 0, SS_PATTERN, 127},
     {"SEQ PLUCK", 85, 76, 0, 0, 40, 0, 40, 30, RZ_STRING, 40, 100, 50, 40, 90, 32, 55, SH_DFILT, 30, 0, 30, 19, 0, 63, 0, 0, 0, 0, SS_PATTERN, 127},
     {"SEQ BLIP", 6, 64, 64, 0, 36, 0, 36, 40, RZ_MODAL, 0, 0, 0, 0, 0, 64, 30, SH_DFILT, 34, 1, 20, 0, 0, 0, 16, 5, 59, 0, SS_BOUNCE},
     {"SEQ ATARI", 85, 76, 0, 0, 62, 50, 44, 30, RZ_MODAL, 0, 0, 0, 0, 0, 64, 65, SH_DFILT, 30, 1, 20, 22, 40, 20, 0, 0, 0, 0, SS_PINGPONG, 0, 0},
-    {"SEQ RESO", 85, 76, 0, 0, 62, 50, 44, 120, RZ_MODAL, 0, 0, 0, 0, 0, 32, 85, 55, 34, 1, 80, 11, 4, 0, 0, 0, 0, 0, SS_PATTERN},
+    {"SEQ RESO", 85, 76, 0, 0, 62, 50, 44, 120, RZ_MODAL, 0, 0, 0, 0, 0, 32, 85, 55, 34, 1, 80, 34, 70, 100, 0, 0, 0, 0, SS_PATTERN},
     {"SEQ ZAP", 85, 76, 0, 0, 62, 50, 44, 60, RZ_MODAL, 0, 0, 0, 0, 0, 64, 65, SH_DFILT, 30, 1, 20, 12, 4, 64, 20, 5, 77, 0, SS_PINGPONG, 0, 0},
     {"SEQ DRUM", 85, 76, 0, 0, 40, 0, 40, 0, RZ_DRUM, 10, 80, 70, 40, 110, 64, 65, SH_DFILT, 30, 1, 20, 3, 126, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0},
     {"SEQ BASS", 85, 76, 0, 0, 48, 40, 46, 70, RZ_MODAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, SI_OCT, 0, 11, 2, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .oct = -1},
     {"SEQ ECHO", 85, 76, 0, 0, 62, 50, 50, 60, RZ_MODAL, 0, 0, 0, 0, 0, 64, 60, SH_DFILT, 30, 1, 20, 12, 4, 64, 0, 0, 0, 0, SS_PINGPONG, .mfx = MFP_TRIPLET_CHOP},
     {"SEQ GLASS", 85, 76, 0, 0, 40, 0, 42, 30, RZ_MODAL, 100, 127, 90, 40, 70, 32, 40, SH_DFILT, 30, 3, 40, 14, 10, 40, 0, 0, 0, 0, SS_PATTERN},
     {"SEQ METAL", 85, 76, 0, 0, 40, 0, 42, 40, 8, 100, 110, 83, 8, 127, 64, 65, SH_DFILT, 30, 1, 20, 16, 20, 40, 80, 10, 0, 0, SS_PINGPONG, 64, 64, .mfx = MFP_METAL_BELL},   /* (yours: saved on the FM-1) */
-    {"FM BELL", 85, 76, 0, 0, 80, 0, 86, 20, RZ_MODAL, 0, 0, 0, 0, 0, 112, 40, 95, 22, 0, 30, 14, 20, 70, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_BELL_RING},
+    {"FM BELL", 85, 76, 0, 0, 80, 0, 86, 20, RZ_MODAL, 0, 0, 0, 0, 0, 112, 40, 95, 22, 0, 30, 14, 20, 70, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_FM_BELL},
     {"TUBE BELL SYN", 85, 76, 0, 0, 46, 0, 46, 0, RZ_MODAL, 104, 100, 78, 16, 115, 112, 55, 95, 26, 0, 30, 5, 63, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0, .mfx = MFP_BELL_RING},
     {"GLASS BELL", 6, 64, 64, 0, 84, 0, 86, 20, RZ_MODAL, 100, 127, 90, 40, 80, 64, 20, SH_DFILT, 34, 0, 10, 0, 0, 0, 0, 0, 0, 0, SS_BOUNCE, .mfx = MFP_FIFTH_BELL},
     {"CRYSTAL 2", 6, 64, 64, 0, 84, 0, 88, 20, RZ_MODAL, 100, 127, 90, 40, 80, 90, 98, 120, 60, SI_FIFTH, 110, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .mfx = MFP_FIFTH_BELL},
@@ -1014,7 +1021,7 @@ static uint8_t pr_v(const uint8_t *v, uint32_t k) { return k == PR_MH || k == 27
 static uint32_t pr_mfx_bits(void)                /* MOD FX now, as the 25 bits (SHIFT: RING's two, its own bit with the
                                                   * velocity, upre_save) */
 {
-    return (sys.mfx_mode % MF_COUNT == MF_SHIFT ? (uint32_t)MF_RING : sys.mfx_mode % MF_COUNT) | (uint32_t)(sys.mfx_rate & 127u) << 2 |   /* (bits 9-15: SLEW's, gone: 0) */
+    return (sys.mfx_mode % MF_COUNT >= MF_SHIFT ? (uint32_t)MF_RING : sys.mfx_mode % MF_COUNT) | (uint32_t)(sys.mfx_rate & 127u) << 2 |   /* (bits 9-15: SLEW's, gone: 0) */
            (uint32_t)((sys.mfx_rect & 127u) >> 5) << 16 | (uint32_t)(sys.mfx_mix & 127u) << 18;
 }
 /* RING's RATIO saved before 2.1.8 (16 ratios up to 8, now 21 up to 24): the same ratio's value now */
@@ -1131,7 +1138,8 @@ static int upre_save(uint32_t i)                 /* the sound now over preset i:
     u->v[j][PR_N] = (uint8_t)(sys.mw_target % FEG_NT);       /* (+ the wheel and the velocity) */
     u->v[j][PR_N + 1u] = (uint8_t)(sys.mw_depth & 127u);
     u->v[j][PR_N + 2u] = (uint8_t)(sys.vel_to % VEL_TO_N | PR_MF2 | (sys.mfx_mode % MF_COUNT == MF_SHIFT ? 128u : 0u));
-    u->v[j][PR_N + 3u] = (uint8_t)(sys.vel_amt & 127u);
+    u->v[j][PR_N + 3u] = (uint8_t)((sys.vel_amt & 127u) | (sys.mfx_mode % MF_COUNT == MF_PM ? 128u : 0u));   /* (+ FM:
+                                                  * RING's bits, this its own, as SHIFT's) */
     u->has[j >> 3] |= (uint8_t)(1u << (j & 7u));
     upre_bits[(i % NPRESETS) >> 3] = u->has[j >> 3];
     upre_ncur = 0xFF;
@@ -1219,6 +1227,8 @@ static void preset_apply(uint32_t i)
             sys.vel_amt = (uint8_t)(v[PR_N + 3u] & 127u);
             if (v[PR_N + 2u] & 128u)             /* (MOD FX SHIFT: RING's bits, this one its own) */
                 sys.mfx_mode = MF_SHIFT;
+            if (v[PR_N + 3u] & 128u)             /* (MOD FX FM (PM): so) */
+                sys.mfx_mode = MF_PM;
         }
         return;
     }
@@ -1416,7 +1426,8 @@ static int preset_edited_(void)
                 return 1;
         if (v[PR_N] != 0xFFu && (sys.mw_target != v[PR_N] % FEG_NT || sys.mw_depth != (v[PR_N + 1u] & 127u) ||
                                  sys.vel_to != (v[PR_N + 2u] & 63u) % VEL_TO_N || sys.vel_amt != (v[PR_N + 3u] & 127u) ||
-                                 (sys.mfx_mode % MF_COUNT == MF_SHIFT) != ((v[PR_N + 2u] & 128u) != 0u)))
+                                 (sys.mfx_mode % MF_COUNT == MF_SHIFT) != ((v[PR_N + 2u] & 128u) != 0u) ||
+                                 (sys.mfx_mode % MF_COUNT == MF_PM) != ((v[PR_N + 3u] & 128u) != 0u)))
             return 1;
         return (uint32_t)sys.sh_space != PR_SPACE(v[27]) || ((uint32_t)sys.transpose & 7u) != (v[27] >> 2 & 7u) ||
                pr_mfx_norm(pr_mfx_of(v)) != pr_mfx_bits() || sys.mfx_wave != pr_wave_of(v);
@@ -2482,6 +2493,7 @@ static void mfx_scope(uint32_t mode, int on)
             py = y;
         }
         break;
+    case MF_PM:                                  /* (FM (PM): as RING, its carrier the same) */
     case MF_SHIFT:                               /* (SHIFT: as RING, its carrier the same) */
     case MF_RING:                                /* XY: the sound across, the circuit up */
         cv_line(120, 10, 120, PLOT_H - 10, grid);
@@ -2541,6 +2553,7 @@ static void mfx_psy(uint32_t mode, int on)
             us_poly(cx + 1, cy, r, 32u, t << 20, 230, ux_mix(T_BG, c, 50));
         }
         break;
+    case MF_PM:
     case MF_SHIFT:
     case MF_RING: {                              /* two rings linked, turning; the product's figure between */
         uint32_t a = t << 22;
@@ -4986,7 +4999,7 @@ static void ui_input(void)
     } else if (sys.page == 0u && sys.osc) {
         knob(&sys.np_x, EN_K1, 0);
         knob(&sys.np_y, EN_K2, 1);
-        if (sys.osc > NP_BIGBANG) {              /* BIG BANG: BANG, EXPAND; PIANO: DECAY, STIFF (on the circuit's
+        if (NP_OWNK(sys.osc)) {                  /* BIG BANG: BANG, EXPAND; PIANO: DECAY, STIFF (on the circuit's
                                                   * CHAOS and OUTPUT) */
             knob(&sys.chaos, EN_K3, 2);
             knob(&sys.output, EN_K4, 3);

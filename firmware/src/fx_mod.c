@@ -5,7 +5,10 @@
  * oscillator's knobs set (CHAOS, SHAPE: its alpha and beta), run at the RATE. After the Chua modulation core of the
  * feature/chua-mod-fx branch (ring, tremolo, the rectifier), with a vibrato added.
  *
- *   mfx_mode   1 VIBRATO, 2 RING, 3 TREMOLO, 4 SHIFT +/- (ALGORITHM; 0 OFF: of before, MIX 0 now): SHIFT moves the
+ *   mfx_mode   1 VIBRATO, 2 RING, 3 TREMOLO, 4 SHIFT +/-, 5 FM (PM) (ALGORITHM; 0 OFF: of before, MIX 0 now). FM:
+ *              the voice's sound read from VIBRATO's line at audio rate, moved by the carrier (the note x the RATIO,
+ *              its WAVE): phase modulation, FM's sidebands on any oscillator, the CHUA circuit too; MIX the index
+ *              (0 .. 6, the same over the keyboard: the swing in samples falls as the carrier rises). SHIFT moves the
  *              spectrum up and down at once by RING's carrier (the note x the RATIO): up on the left, down on the
  *              right, their middle (a ring mod) into the resonators
  *   mfx_rate   KNOB 1: VIBRATO, TREMOLO a note value of the tempo (the BPM or MIDI clock: 4 BARS .. 1/32, dotted and
@@ -18,9 +21,9 @@
  *   mfx_rect   KNOB 3: the modulator ORIGINAL, FULL-WAVE, HALF + or HALF - (rectified: an octave, sharper)
  *   mfx_mix    KNOB 4: dry .. wet
  */
-enum { MF_OFF, MF_VIBRATO, MF_RING, MF_TREMOLO, MF_SHIFT, MF_COUNT };
-static const char *const MF_NAME[MF_COUNT] = {"OFF", "VIBRATO", "RING MOD", "TREMOLO", "SHIFT +/-"};
-#define MF_KEYED(m) ((m) == MF_RING || (m) == MF_SHIFT)   /* (RING, SHIFT: the carrier at the note x the RATIO) */
+enum { MF_OFF, MF_VIBRATO, MF_RING, MF_TREMOLO, MF_SHIFT, MF_PM, MF_COUNT };
+static const char *const MF_NAME[MF_COUNT] = {"OFF", "VIBRATO", "RING MOD", "TREMOLO", "SHIFT +/-", "FM (PM)"};
+#define MF_KEYED(m) ((m) == MF_RING || (m) == MF_SHIFT || (m) == MF_PM)   /* (the carrier at the note x the RATIO) */
 static const char *const MF_RECT[4] = {"ORIGINAL", "FULL", "HALF +", "HALF -"};
 static const char *const MF_WAVE_NAME[8] = {"CHUA", "SINE", "SIN>TRI", "TRI", "TRI>SAW", "SAW", "SAW>2SAW", "2xSAW"};
 #define MF_WLEN 256u                             /* a wave's table (as RING's circuit's cycle, ~256) */
@@ -433,6 +436,34 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                 mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
             wet = (int32_t)(((int64_t)x * m) >> 14);
             w[i] = x + (int32_t)(((int64_t)(wet - x) * mix) >> 15);
+        }
+    } else if (mode == MF_PM) {                  /* FM (PM): the line read late by D + D x the carrier, D = index /
+                                                  * (2 pi f): the same index over the keyboard (at most 240 samples) */
+        uint32_t p = M->vb, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
+        const int16_t *t = M->tab[M->tcur];
+        int16_t *vl = C->vl;
+        uint64_t d8 = ((uint64_t)(uint32_t)mix * 32043100u) / (f ? f : 1u);   /* (Q8 samples: mix / 32767 x 6 x 2^32 /
+                                                  * (2 pi f) x 256) */
+        uint32_t dq = d8 > 240u * 256u ? 240u * 65536u : (uint32_t)d8 << 8;   /* (Q16) */
+        uint32_t c16 = dq + 2u * 65536u;          /* (the middle: past the swing, the line read never ahead) */
+        for (i = 0; i < n; i++, p++) {
+            int32_t x = w[i], m = 0, a0, a1;
+            uint32_t d16, di, fr;
+            if (L) {
+                uint32_t pos = (uint32_t)(((uint64_t)C->ph * L) >> 16), i0 = pos >> 16, i1 = i0 + 1u >= L ? 0u : i0 + 1u;
+                m = t[i0] + (((t[i1] - t[i0]) * (int32_t)(pos >> 1 & 32767u)) >> 15);
+            }
+            C->ph += f;
+            m = mf_clip(m * 5 / 3);              /* (the tables' 0.6 to full) */
+            if (view && (i & 1u))
+                mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
+            d16 = (uint32_t)((int64_t)c16 + (((int64_t)dq * m) >> 15));
+            di = d16 >> 16;
+            fr = d16 >> 1 & 32767u;
+            vl[p & (MF_VLEN - 1u)] = (int16_t)mf_clip(x);
+            a0 = vl[(p - di) & (MF_VLEN - 1u)];
+            a1 = vl[(p - di - 1u) & (MF_VLEN - 1u)];
+            w[i] = a0 + (((a1 - a0) * (int32_t)fr) >> 15);
         }
     } else if (mode == MF_VIBRATO) {             /* the line read late by 4 ms +- up to 3.6 ms (linear in between) */
         uint32_t p = M->vb;

@@ -321,8 +321,9 @@ static const uint8_t VEL_TO_MASK[] = {0, VT_BRIGHT, VT_SWEEP, VT_BRIGHT | VT_SWE
                                       VT_BRIGHT | VT_DECAY, VT_BRIGHT | VT_DECAY | VT_SUS, VT_SWEEP | VT_DECAY,
                                       VT_BRIGHT | VT_SUS, 15};
 #define VEL_TO_N (sizeof VEL_TO_MASK / sizeof VEL_TO_MASK[0])
-#define NP_COUNT 32                              /* the noise programs (noise.c, included below; the last: BIG BANG,
-                                                  * PIANO) */
+#define NP_COUNT 34                              /* the noise programs (noise.c, included below; the last: BIG BANG,
+                                                  * PIANO, CZ WAVES, CZ RESO) */
+#define NP_OWNK(osc) ((osc) == 31u || (osc) == 32u)   /* (BIG BANG, PIANO: their own knobs on CHAOS, OUTPUT) */
 static void np_start(uint32_t k, uint32_t seed);
 static uint32_t rz_assign(uint32_t note, uint32_t vel);
 /* BASIS: each of the four voices has its own place (left, right, half left, half right), always the same, and the

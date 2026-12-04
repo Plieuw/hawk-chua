@@ -12,6 +12,8 @@
  *                      5 EXIST. PAIN   6 WHO KNOWS      7 SATAN WORKOUT  8 RWALK BITCRUSH  9 RWALK LFREE
  *   D  ORDER           0 BIG BANG (this firmware's own: the standard waves, entropy, a bang, the series stretched)
  *                      1 PIANO (this firmware's own: a piano's tone from its partials, struck, see below)
+ *                      2 CZ WAVES, 3 CZ RESO (after Casio's phase distortion, the CZ series: one cosine read through
+ *                        a bent phase; X the bend (DCW), Y the wave; RESO a window's cosine at X's ratio, see there)
  *
  * Building blocks: phase accumulators (Q32 cycles), square / pulse / saw / triangle / sine (px_sin), xorshift noise,
  * random walkers in a box, a Chamberlin state-variable band-pass, a granular cell (a 1024-sample buffer read back
@@ -26,7 +28,7 @@
  *   np_start(k, seed)                 a voice's state at a new note
  *   np_render(k, alg, inc, out, n, ext)  voice k, program alg (0..29), the note's increment (ext: FREE EG FM's factor
  *                                     a sample, Q16, or 0): n samples Q15 into out */
-#define NP_COUNT 32
+#define NP_COUNT 34
 #define NP_BIGBANG 30u                           /* (the programs' numbers: osc = program + 1) */
 #define NP_PIANO 31u
 static const char *const NP_NAME[NP_COUNT] = {
@@ -36,19 +38,19 @@ static const char *const NP_NAME[NP_COUNT] = {
     "PRIME CLUSTER", "PRIME C NOISE", "FIBONACCI", "PARTIAL CLUST", "PHASING CLUST",
     "BASURA TOTAL", "ATARI", "WAKING FILOM.", "P S H", "ARRAY ROCKS",
     "EXIST. PAIN", "WHO KNOWS", "SATAN WORKOUT", "RWALK BITCRUSH", "RWALK LFREE",
-    "BIG BANG", "PIANO",
+    "BIG BANG", "PIANO", "CZ WAVES", "CZ RESO",
 };
 static const char *const NP_X[NP_COUNT] = {        /* what X and Y do, per program (the screen) */
     "OSC 2", "WALK", "OSC 2", "OSC 2", "RATIOS", "RATIO", "GRAIN", "GRAIN", "GRAIN", "LFO RATE",
     "SPREAD", "DETUNE", "DETUNE", "DETUNE", "DETUNE", "SPREAD", "SPREAD", "SPREAD", "SPREAD", "SPREAD",
     "BEND", "OSC 2", "BOX", "RATE", "RATIO", "SWEEP", "SWEEP", "FM", "BOX", "BOX",
-    "WAVE", "HAMMER",
+    "WAVE", "HAMMER", "DCW", "RESO",
 };
 static const char *const NP_Y[NP_COUNT] = {
     "PWM", "FLANGE", "FM", "FM", "FM", "FOLD", "FM", "FM", "FM", "WIDTH",
     "VOICES", "PW", "FM", "FM", "FM", "FM", "NOISE FM", "TONE", "TONE", "DRIFT",
     "REVERB", "FM", "FM", "REVERB", "MANGLE", "DEPTH", "DEPTH", "CRUSH", "REVERB", "REVERB",
-    "ENTROPY", "STRINGS",
+    "ENTROPY", "STRINGS", "WAVE", "WINDOW",
 };
 /* the output level per program: measured (tests/basis_test.c, NP_LEVELS=1 prints them) so that each sounds about as
  * loud as the circuit at X = Y = 64, a four-note chord (Q12) */
@@ -56,7 +58,7 @@ static const uint16_t NP_GAIN[NP_COUNT] = {
     1747, 1703, 1041, 2220, 1945, 510, 880, 879, 1531, 4523,
     3027, 1975, 1996, 2339, 2423, 2275, 2289, 2350, 2309, 1750,
     4035, 1169, 1285, 3241, 1548, 959, 382, 925, 2334, 1740,
-    4200, 5600,
+    4200, 5600, 1664, 2795,
 };
 
 #define NP_BUF 4096u
@@ -458,7 +460,7 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     }
     {   /* the knobs glide (no zipper noise as they turn: synth.c, ksm_glide); a new note, or a change made in silence,
          * takes them at once */
-        int32_t gt = (int32_t)NP_GAIN[alg % NP_COUNT] * (alg >= NP_BIGBANG ? 64 : (int32_t)(sys.np_level & 127u)) / 64;
+        int32_t gt = (int32_t)NP_GAIN[alg % NP_COUNT] * (NP_OWNK(alg + 1u) ? 64 : (int32_t)(sys.np_level & 127u)) / 64;
                                                  /* (BIG BANG, PIANO: their own knobs where LEVEL was: at 64) */
         if (voice[k].age != S->kage || S->kep != ksm_epoch) {
             S->kage = voice[k].age;
@@ -961,6 +963,50 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     case 31:    /* PIANO (above) */
         np_piano(k, S, inc, out, n, fk, fm);
         break;
+    case 32: {  /* CZ WAVES: a cosine read through a bent phase (Casio's phase distortion); X the bend (DCW: 0 a pure
+                 * cosine), Y the wave: SAW (the rise squeezed to a knee), SQUARE (each half hurried, then held),
+                 * PULSE (the whole cycle hurried, then held at the top), SAW PULSE (a saw's knee in a pulse) */
+        uint32_t wv = (uint32_t)y * 4u >> 15, d = (uint32_t)x * 31u / 32u;   /* (d: Q15, < 1) */
+        uint32_t kn = 0x80000000u - (uint32_t)(((uint64_t)d * 0x80000000u) >> 15);   /* (the knee: 1/2 .. ~0) */
+        uint32_t fast = (uint32_t)(((uint64_t)0x80000000u << 15) / (32768u - d));   /* (1 / (1 - d), Q31) */
+        if (kn < 0x01000000u)
+            kn = 0x01000000u;
+        for (i = 0; i < n; i++) {
+            uint32_t p = S->ph[0], q;
+            S->ph[0] += NPF(inc);
+            if (wv == 1u) {                      /* SQUARE: each half to its end at 1 / (1 - d), then held */
+                uint32_t h = p & 0x7FFFFFFFu;
+                uint64_t r = ((uint64_t)h * fast) >> 31;
+                q = (p & 0x80000000u) | (uint32_t)(r > 0x7FFFFFFFu ? 0x7FFFFFFFu : r);
+            } else if (wv >= 2u) {               /* PULSE (SAW PULSE: first the saw's knee) */
+                uint64_t r;
+                if (wv == 3u)
+                    p = p < kn ? (uint32_t)(((uint64_t)p << 31) / kn) :
+                                 0x80000000u + (uint32_t)(((uint64_t)(p - kn) << 31) / (0xFFFFFFFFu - kn + 1u));
+                r = ((uint64_t)p * fast) >> 31;
+                q = r > 0xFFFFFFFFu ? 0u : (uint32_t)r;
+            } else                               /* SAW: the first half of the cosine up to the knee, the rest after */
+                q = p < kn ? (uint32_t)(((uint64_t)p << 31) / kn) :
+                             0x80000000u + (uint32_t)(((uint64_t)(p - kn) << 31) / (0xFFFFFFFFu - kn + 1u));
+            out[i] = np_sin(q + 0x40000000u) * 3 / 4;
+        }
+        break;
+    }
+    case 33: {  /* CZ RESO: each cycle a cosine at X's ratio to the note (1 .. 16: the CZ's resonance), its phase from
+                 * the cycle's start, under a window that falls to 0 by the cycle's end (no jump): Y the window, a
+                 * saw's (RESO 1), a triangle's (RESO 2), a trapezoid's (RESO 3) */
+        uint32_t r16 = 65536u + (uint32_t)x * 30u, wv = (uint32_t)y * 3u >> 15;   /* (ratio Q16: 1 .. ~16) */
+        for (i = 0; i < n; i++) {
+            uint32_t p = S->ph[0], f = p >> 17, rp = (uint32_t)(((uint64_t)p * r16) >> 16);
+            int32_t win = wv == 0u ? 32767 - (int32_t)f :                           /* (f: Q15 of the cycle) */
+                          wv == 1u ? 32767 - (int32_t)(f > 16383u ? f - 16384u : 16384u - f) * 2 :
+                          (f < 24576u ? 32767 : (int32_t)(32767u - f) * 4);
+            S->ph[0] += NPF(inc);
+            win = win < 0 ? 0 : win;
+            out[i] = (int32_t)(((int64_t)np_sin(rp + 0x40000000u) * win) >> 15) * 3 / 4;
+        }
+        break;
+    }
     default: {  /* RWALK LFREE: four pulses, frequency and width walking in a box; reverb */
         int32_t box = 2000 + x * 3 / 2;
         for (i = 0; i < n; i++) {

@@ -120,7 +120,7 @@ static void us_beat(void)                        /* (once a frame) */
 static int32_t us_kn(uint32_t i)
 {
     uint8_t v = !sys.osc ? (i == 0u ? sys.chaos : i == 1u ? sys.shape : i == 2u ? sys.output : sys.ring)
-              : (i == 0u ? sys.np_x : i == 1u ? sys.np_y : sys.osc > NP_BIGBANG ? (i == 2u ? sys.chaos : sys.output)
+              : (i == 0u ? sys.np_x : i == 1u ? sys.np_y : NP_OWNK(sys.osc) ? (i == 2u ? sys.chaos : sys.output)
                                                                                   : (i == 2u ? sys.np_level : sys.ring));
     return (int32_t)(v & 127u);
 }
