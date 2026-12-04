@@ -157,11 +157,12 @@ static void mf_wave_fill(int16_t *t, int16_t *tq, uint32_t w)   /* (tq: its quad
         v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
         pk = v > pk ? v : -v > pk ? -v : pk;
     }
+    pk = (int32_t)((19660u << 12) / (uint32_t)pk);   /* (the scale, Q12: no 64-bit divide on this core) */
     for (i = 0; i < MF_WLEN; i++) {
         v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
-        t[i] = (int16_t)(((int64_t)v * 19660) / pk);
+        t[i] = (int16_t)mf_clip((v * pk) >> 12);
         v = (mf_shape(A[w & 7u], i, 1) + mf_shape(B[w & 7u], i, 1)) / 2;
-        tq[i] = (int16_t)mf_clip((int32_t)(((int64_t)v * 19660) / pk));
+        tq[i] = (int16_t)mf_clip((v * pk) >> 12);
     }
 }
 
@@ -442,8 +443,9 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
         uint32_t p = M->vb, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
         int16_t *vl = C->vl;
-        uint64_t d8 = ((uint64_t)(uint32_t)mix * 32043100u) / (f ? f : 1u);   /* (Q8 samples: mix / 32767 x 6 x 2^32 /
-                                                  * (2 pi f) x 256) */
+        uint32_t fk = f >> 10, k = fk ? 32043100u / fk : 0xFFFFFFFFu;   /* (no 64-bit divide on this core: Q8 samples
+                                                  * = mix / 32767 x 6 x 2^32 / (2 pi f) x 256, as mix x k / 1024) */
+        uint64_t d8 = ((uint64_t)(uint32_t)mix * k) >> 10;
         uint32_t dq = d8 > 240u * 256u ? 240u * 65536u : (uint32_t)d8 << 8;   /* (Q16) */
         uint32_t c16 = dq + 2u * 65536u;          /* (the middle: past the swing, the line read never ahead) */
         for (i = 0; i < n; i++, p++) {

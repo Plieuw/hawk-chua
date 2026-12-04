@@ -965,29 +965,28 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         break;
     case 32: {  /* CZ WAVES: a cosine read through a bent phase (Casio's phase distortion); X the bend (DCW: 0 a pure
                  * cosine), Y the wave: SAW (the rise squeezed to a knee), SQUARE (each half hurried, then held),
-                 * PULSE (the whole cycle hurried, then held at the top), SAW PULSE (a saw's knee in a pulse) */
+                 * PULSE (the whole cycle hurried, then held at the top), SAW PULSE (a saw's knee in a pulse). (No
+                 * divide a sample, none 64-bit: the knee's two slopes and the hurry as factors, once a block) */
         uint32_t wv = (uint32_t)y * 4u >> 15, d = (uint32_t)x * 31u / 32u;   /* (d: Q15, < 1) */
-        uint32_t kn = 0x80000000u - (uint32_t)(((uint64_t)d * 0x80000000u) >> 15);   /* (the knee: 1/2 .. ~0) */
-        uint32_t fast = (uint32_t)(((uint64_t)0x80000000u << 15) / (32768u - d));   /* (1 / (1 - d), Q31) */
+        uint32_t kn = 0x80000000u - (d << 16), fast = 0x80000000u / (32768u - d);   /* (the knee 1/2 .. ~0; 1/(1-d) Q16) */
+        uint32_t r1, r2;
         if (kn < 0x01000000u)
             kn = 0x01000000u;
+        r1 = 0x80000000u / (kn >> 16);           /* (below the knee: 1/2 over kn, a phase >> 16 times it) */
+        r2 = 0x80000000u / ((0xFFFFFFFFu - kn) >> 16);   /* (above: the other half over the rest) */
         for (i = 0; i < n; i++) {
             uint32_t p = S->ph[0], q;
             S->ph[0] += NPF(inc);
+            if (wv == 0u || wv == 3u)            /* SAW (and SAW PULSE's first): the knee */
+                p = p < kn ? (p >> 16) * r1 : 0x80000000u + ((p - kn) >> 16) * r2;
             if (wv == 1u) {                      /* SQUARE: each half to its end at 1 / (1 - d), then held */
-                uint32_t h = p & 0x7FFFFFFFu;
-                uint64_t r = ((uint64_t)h * fast) >> 31;
+                uint64_t r = ((uint64_t)(p & 0x7FFFFFFFu) * fast) >> 16;
                 q = (p & 0x80000000u) | (uint32_t)(r > 0x7FFFFFFFu ? 0x7FFFFFFFu : r);
-            } else if (wv >= 2u) {               /* PULSE (SAW PULSE: first the saw's knee) */
-                uint64_t r;
-                if (wv == 3u)
-                    p = p < kn ? (uint32_t)(((uint64_t)p << 31) / kn) :
-                                 0x80000000u + (uint32_t)(((uint64_t)(p - kn) << 31) / (0xFFFFFFFFu - kn + 1u));
-                r = ((uint64_t)p * fast) >> 31;
+            } else if (wv >= 2u) {               /* PULSE (SAW PULSE: after the knee): the cycle hurried, then held */
+                uint64_t r = ((uint64_t)p * fast) >> 16;
                 q = r > 0xFFFFFFFFu ? 0u : (uint32_t)r;
-            } else                               /* SAW: the first half of the cosine up to the knee, the rest after */
-                q = p < kn ? (uint32_t)(((uint64_t)p << 31) / kn) :
-                             0x80000000u + (uint32_t)(((uint64_t)(p - kn) << 31) / (0xFFFFFFFFu - kn + 1u));
+            } else
+                q = p;
             out[i] = np_sin(q + 0x40000000u) * 3 / 4;
         }
         break;
