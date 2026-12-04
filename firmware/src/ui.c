@@ -82,20 +82,23 @@ enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, M
        MFP_SPLIT_FIFTH, MFP_SPLIT_SUB, MFP_SPLIT_BELL, MFP_SINE_VIB, MFP_TRI_VIB, MFP_SINE_TREM, MFP_SAW_TREM,
        MFP_DSAW_PUMP, MFP_SINE_RING, MFP_TRI_RING, MFP_SAW_RING, MFP_SAW_RING_HI, MFP_SINE_SHIFT, MFP_SAW_SHIFT,
        MFP_COUNT };
+/* (2.1.8: the instruments' own movements on a WAVE, as the real ones are: an EP's, a vibraphone's and an organ's
+ * sine, a lead's triangle, the bells' clean sine carrier, a chop's saw; the circuit stays where the chaos is the
+ * point: the wobbles, warbles, breath, the dirty, metal, robot and chaos rings) */
 static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
     {"SLOW WOBBLE", MF_VIBRATO, 2, 60, 0, 55},   {"TAPE WARBLE", MF_VIBRATO, 5, 95, 0, 40},
     {"SEASICK", MF_VIBRATO, 1, 30, 0, 90},       {"CHAOS VIBRATO", MF_VIBRATO, 8, 0, 0, 70},
     {"TRIPLET SHIMMY", MF_VIBRATO, 9, 40, 1, 45}, {"OCTAVE RING", MF_RING, 9, 0, 0, 60},
-    {"FIFTH BELL", MF_RING, 7, 0, 0, 55},        {"SUB RING", MF_RING, 2, 0, 0, 65},
+    {"FIFTH BELL", MF_RING, 7, 0, 0, 55, 1},        {"SUB RING", MF_RING, 2, 0, 0, 65},
     {"METAL BELL", MF_RING, 10, 0, 0, 75},       {"ROBOT VOICE", MF_RING, 5, 0, 1, 85},
     {"GONG", MF_RING, 6, 25, 0, 70},             {"DIRTY RING", MF_RING, 11, 0, 2, 80},
     {"HELICOPTER", MF_TREMOLO, 11, 0, 0, 100},   {"PULSE GATE", MF_TREMOLO, 8, 0, 2, 100},
-    {"SLOW SWELL", MF_TREMOLO, 2, 80, 0, 85},    {"TRIPLET CHOP", MF_TREMOLO, 9, 10, 0, 90},
-    {"EP TREMOLO", MF_TREMOLO, 8, 70, 0, 50},    {"VIBES MOTOR", MF_TREMOLO, 9, 90, 0, 55},
-    {"ORGAN VIBRATO", MF_VIBRATO, 12, 80, 0, 35}, {"STRING VIBRATO", MF_VIBRATO, 8, 110, 0, 22},
-    {"BREATH VIBRATO", MF_VIBRATO, 9, 100, 0, 26}, {"LEAD VIBRATO", MF_VIBRATO, 8, 60, 0, 35},
-    {"BELL RING", MF_RING, 12, 0, 0, 30},        {"CHAOS RING", MF_RING, 5, 0, 0, 55},
-    {"SLOW PULSE", MF_TREMOLO, 5, 50, 0, 50},
+    {"SLOW SWELL", MF_TREMOLO, 2, 80, 0, 85},    {"TRIPLET CHOP", MF_TREMOLO, 9, 10, 0, 90, 5},
+    {"EP TREMOLO", MF_TREMOLO, 8, 70, 0, 50, 1},    {"VIBES MOTOR", MF_TREMOLO, 9, 90, 0, 55, 1},
+    {"ORGAN VIBRATO", MF_VIBRATO, 12, 80, 0, 35, 1}, {"STRING VIBRATO", MF_VIBRATO, 8, 110, 0, 22, 1},
+    {"BREATH VIBRATO", MF_VIBRATO, 9, 100, 0, 26}, {"LEAD VIBRATO", MF_VIBRATO, 8, 60, 0, 35, 3},
+    {"BELL RING", MF_RING, 12, 0, 0, 30, 1},        {"CHAOS RING", MF_RING, 5, 0, 0, 55},
+    {"SLOW PULSE", MF_TREMOLO, 5, 50, 0, 50, 1},
     {"SPLIT UNISON", MF_SHIFT, 5, 0, 0, 45},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 0, 55},   /* SHIFT +/-: up left, down right */
     {"SPLIT FIFTH", MF_SHIFT, 7, 0, 0, 50},      {"SPLIT SUB", MF_SHIFT, 2, 0, 0, 60},
     {"SPLIT BELL", MF_SHIFT, 12, 30, 0, 65},
@@ -660,7 +663,7 @@ static const preset_t PRESETS[] = {
     {"TUBE BELL SYN", 85, 76, 0, 0, 46, 0, 46, 0, RZ_MODAL, 104, 100, 78, 16, 115, 112, 55, 95, 26, 0, 30, 5, 63, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0, .mfx = MFP_BELL_RING},
     {"GLASS BELL", 6, 64, 64, 0, 84, 0, 86, 20, RZ_MODAL, 100, 127, 90, 40, 80, 64, 20, SH_DFILT, 34, 0, 10, 0, 0, 0, 0, 0, 0, 0, SS_BOUNCE, .mfx = MFP_FIFTH_BELL},
     {"CRYSTAL 2", 6, 64, 64, 0, 84, 0, 88, 20, RZ_MODAL, 100, 127, 90, 40, 80, 90, 98, 120, 60, SI_FIFTH, 110, 0, 0, 0, 0, 0, 0, 0, SS_HALL, 0, 0, .mfx = MFP_FIFTH_BELL},
-    {"CHUA BELL", 54, 90, 64, 0, 70, 0, 80, 40, RZ_MODAL, 70, 100, 82, 12, 100, 112, 55, 95, 26, 0, 30, 0, 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_BELL_RING},
+    {"CHUA BELL", 54, 90, 64, 0, 70, 0, 80, 40, RZ_MODAL, 70, 100, 82, 12, 100, 112, 55, 95, 26, 0, 30, 0, 0, 0, 0, 0, 0, 0, SS_PINGPONG, 0, 0, .mfx = MFP_CHAOS_RING},
     {"TEMPLE BELL", 85, 76, 0, 0, 50, 0, 50, 34, 0, 110, 90, 90, 10, 127, 115, 96, 0, 40, 0, 80, 3, 30, 17, 80, 10, 0, 0, 1, 58, 64, .mfx = MFP_BELL_RING},   /* (yours: saved on the FM-1) */
     {"MUSIC BOX SYN", 85, 76, 0, 0, 36, 0, 36, 0, RZ_MODAL, 100, 127, 90, 40, 80, 64, 25, SH_DFILT, 30, 2, 30, 25, 63, 0, 0, 0, 0, 0, SS_BOUNCE, 127, .oct = 1},
     {"GAMELAN", 85, 76, 0, 0, 44, 0, 44, 0, RZ_MODAL, 116, 100, 80, 30, 110, 112, 55, 95, 26, 0, 30, 5, 63, 0, 0, 0, 0, 0, SS_PINGPONG, 127, 0, .mfx = MFP_GONG},
