@@ -72,13 +72,16 @@ enum { V_3D, V_XY, V_XZ, V_YZ, V_TIME, V_COUNT };
 static const char *const VIEW_NAME[V_COUNT] = {"3D", "X-Y", "X-Z", "Y-Z", "TIME"};
 
 /* MOD FX's presets (PRESETS on its page; a sound preset's .mfx = MFP_..., its index + 1): a mode, KNOB 1's note value
- * (VIBRATO, TREMOLO: an index into MF_DIV) or ratio (RING: into MF_RATIO), the slew, the rectifier (0 .. 3), the mix */
-typedef struct { const char *name; uint8_t mode, k1, slew, rect, mix; } mfx_preset_t;
+ * (VIBRATO, TREMOLO: an index into MF_DIV) or ratio (RING: into MF_RATIO), the slew, the rectifier (0 .. 3), the mix,
+ * the WAVE (SELECT: 0 the circuit) */
+typedef struct { const char *name; uint8_t mode, k1, slew, rect, mix, wave; } mfx_preset_t;
 enum { MFP_NONE, MFP_SLOW_WOBBLE, MFP_TAPE_WARBLE, MFP_SEASICK, MFP_CHAOS_VIB, MFP_TRIPLET_SHIMMY, MFP_OCTAVE_RING,
        MFP_FIFTH_BELL, MFP_SUB_RING, MFP_METAL_BELL, MFP_ROBOT, MFP_GONG, MFP_DIRTY_RING, MFP_HELICOPTER,
        MFP_PULSE_GATE, MFP_SLOW_SWELL, MFP_TRIPLET_CHOP, MFP_EP_TREMOLO, MFP_VIBES_MOTOR, MFP_ORGAN_VIB, MFP_STRING_VIB,
        MFP_BREATH_VIB, MFP_LEAD_VIB, MFP_BELL_RING, MFP_CHAOS_RING, MFP_SLOW_PULSE, MFP_SPLIT_UNISON, MFP_SPLIT_OCTAVE,
-       MFP_SPLIT_FIFTH, MFP_SPLIT_SUB, MFP_SPLIT_BELL, MFP_COUNT };
+       MFP_SPLIT_FIFTH, MFP_SPLIT_SUB, MFP_SPLIT_BELL, MFP_SINE_VIB, MFP_TRI_VIB, MFP_SINE_TREM, MFP_SAW_TREM,
+       MFP_DSAW_PUMP, MFP_SINE_RING, MFP_TRI_RING, MFP_SAW_RING, MFP_SAW_RING_HI, MFP_SINE_SHIFT, MFP_SAW_SHIFT,
+       MFP_COUNT };
 static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
     {"SLOW WOBBLE", MF_VIBRATO, 2, 60, 0, 55},   {"TAPE WARBLE", MF_VIBRATO, 5, 95, 0, 40},
     {"SEASICK", MF_VIBRATO, 1, 30, 0, 90},       {"CHAOS VIBRATO", MF_VIBRATO, 8, 0, 0, 70},
@@ -96,6 +99,13 @@ static const mfx_preset_t MFX_PRE[MFP_COUNT - 1] = {
     {"SPLIT UNISON", MF_SHIFT, 5, 0, 0, 45},     {"SPLIT OCTAVE", MF_SHIFT, 9, 0, 0, 55},   /* SHIFT +/-: up left, down right */
     {"SPLIT FIFTH", MF_SHIFT, 7, 0, 0, 50},      {"SPLIT SUB", MF_SHIFT, 2, 0, 0, 60},
     {"SPLIT BELL", MF_SHIFT, 12, 30, 0, 65},
+    /* the WAVEs (SELECT): a plain LFO, a clean carrier */
+    {"SINE VIBRATO", MF_VIBRATO, 8, 0, 0, 35, 1}, {"TRI VIBRATO", MF_VIBRATO, 9, 0, 0, 30, 3},
+    {"SINE TREMOLO", MF_TREMOLO, 8, 0, 0, 70, 1}, {"SAW TREMOLO", MF_TREMOLO, 11, 0, 0, 90, 5},
+    {"2xSAW PUMP", MF_TREMOLO, 5, 0, 0, 95, 7},   {"SINE RING", MF_RING, 9, 0, 0, 60, 1},
+    {"TRI RING", MF_RING, 7, 0, 0, 55, 3},        {"SAW RING", MF_RING, 5, 0, 0, 55, 5},
+    {"SAW RING x24", MF_RING, 20, 0, 0, 40, 5},   {"SINE SHIFT", MF_SHIFT, 5, 0, 0, 45, 1},
+    {"SAW SHIFT", MF_SHIFT, 9, 0, 0, 50, 5},
 };
 #define MFX_NPRE (sizeof MFX_PRE / sizeof MFX_PRE[0])
 static void mfx_norm(void)                       /* (no OFF among the modes: MIX 0 is off; an OFF of before: so) */
@@ -119,7 +129,7 @@ static void mfx_set(uint32_t k)                  /* MOD FX as preset k (0: none,
     sys.mfx_slew = P->slew;
     sys.mfx_rect = (uint8_t)((P->rect & 3u) * 32u + 16u);
     sys.mfx_mix = P->mix;
-    sys.mfx_wave = 0;                            /* (the presets: the circuit's) */
+    sys.mfx_wave = (uint8_t)(P->wave & 7u);
 }
 
 static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets it */
@@ -128,7 +138,7 @@ static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets 
     if (!k || k > MFX_NPRE)
         return sys.mfx_mix != 0u && sys.mfx_mode % MF_COUNT != MF_OFF;
     P = &MFX_PRE[k - 1u];
-    return sys.mfx_mode != P->mode || sys.mfx_slew != P->slew || sys.mfx_mix != P->mix || sys.mfx_wave ||
+    return sys.mfx_mode != P->mode || sys.mfx_slew != P->slew || sys.mfx_mix != P->mix || sys.mfx_wave != P->wave ||
            (sys.mfx_rect & 127u) >> 5 != P->rect ||
            (MF_KEYED(P->mode) ? (sys.mfx_rate & 127u) * MF_NRATIO / 128u : (sys.mfx_rate & 127u) * MF_NDIV / 128u) != P->k1;
 }
@@ -4504,9 +4514,16 @@ static const arp_preset_t ARP_PRE[] = {
     {"REGGAE SKANK", 43, 7, 40, 20, 13, 10},     {"STRUMMER", 37, 7, 85, 10, 5, 0},
     {"CLAVE", 40, 7, 55, 25, 17, 6},             {"WALTZ", 41, 4, 70, 0, 7, 14},
     {"BOUNCING BALL", 47, 7, 60, 0, 5, 8},       {"SLOW FALL", 4, 1, 95, 0, 10, 11},
+    /* the Waldorf step types' patterns (ARP_STEPS' W ..: 48 ..) */
+    {"WALDORF PULSE", 48, 7, 55, 0, 0, 0},       {"FIRST + LAST", 49, 7, 60, 10, 1, 0},
+    {"CHORD CUT", 50, 7, 40, 0, 3, 0},           {"GALLOP", 51, 7, 50, 0, 0, 0},
+    {"ECHO WALK", 52, 7, 70, 15, 0, 0},          {"SPARKLE", 53, 9, 35, 0, 23, 0},
+    {"DOWNHILL", 54, 7, 80, 0, 0, 0},            {"PEDAL TONE", 55, 7, 60, 0, 0, 0},
+    {"OFFBEAT", 56, 7, 45, 20, 0, 0},            {"THREES", 57, 7, 55, 0, 0, 0},
+    {"STAB SEQ", 58, 7, 30, 0, 3, 0},            {"TIED LEAD", 59, 7, 95, 0, 0, 0},
 };
 #define ARP_NPRE (sizeof ARP_PRE / sizeof ARP_PRE[0])
-/* KARMA's presets (PRESETS on the KARMA and LOGIC pages): a GE and its four realtime knobs (a TRANSPOSE knob stays
+/* KARMA's presets (PRESETS on the KARMA page): a GE and its four realtime knobs (a TRANSPOSE knob stays
  * put) */
 typedef struct { const char *name; uint8_t ge, m[4]; } seq_preset_t;
 static const seq_preset_t SEQ_PRE[] = {
@@ -4518,9 +4535,24 @@ static const seq_preset_t SEQ_PRE[] = {
     {"ECHO CANYON", 14, {50, 64, 110, 50}},      {"DUB CHORDS", 40, {50, 40, 90, 60}},
     {"HOUSE PIANO", 34, {80, 50, 50, 80}},       {"AFROBEAT", 44, {90, 64, 64, 80}},
     {"SWELL PAD", 17, {30, 64, 64, 20}},         {"BIRD CALLS", 21, {60, 120, 70, 60}},
+    /* the ARRANGER GEs (46 ..): hold a chord (LATCH), change it, the groove goes on */
+    {"ARRANGER POP", 46, {64, 64, 64, 64}},      {"ARRANGER BALLAD", 47, {64, 90, 64, 64}},
+    {"ARRANGER DISCO", 48, {80, 40, 70, 64}},    {"ARRANGER BOSSA", 49, {64, 60, 64, 64}},
+    {"ARRANGER SWING", 50, {64, 70, 64, 64}},    {"ARRANGER ROCK", 51, {90, 50, 80, 64}},
+    {"ARRANGER REGGAE", 52, {64, 30, 64, 40}},
 };
+/* the CHORD page's presets (PRESETS there): INVERT, VOICING, QUANT, ROOT */
+typedef struct { const char *name; int8_t inv; uint8_t voice, lq, root; } chord_preset_t;
+static const chord_preset_t CHORD_PRE[] = {
+    {"ROOT POSITION", 0, 0, 0, 0},  {"FIRST INVERSION", 1, 0, 0, 0}, {"SECOND INVERSION", 2, 0, 0, 0},
+    {"BELOW", -1, 0, 0, 0},         {"DROP 2", 0, 1, 0, 0},          {"DROP 2 INVERTED", 1, 1, 0, 0},
+    {"DROP 3", 0, 2, 0, 0},         {"OPEN", 0, 3, 0, 0},            {"OPEN HIGH", 1, 3, 0, 0},
+    {"IN KEY: AUTO", 0, 0, 2, 0},   {"IN KEY: MAJOR", 0, 0, 3, 0},   {"IN KEY: MINOR", 0, 0, 4, 0},
+    {"PENTATONIC", 0, 0, 12, 0},    {"BLUES", 0, 0, 14, 0},          {"CHORD TONES ONLY", 0, 0, 1, 0},
+};
+#define CHORD_NPRE (sizeof CHORD_PRE / sizeof CHORD_PRE[0])
 #define SEQ_NPRE (sizeof SEQ_PRE / sizeof SEQ_PRE[0])
-static uint8_t arp_pre = 0xFF, seq_pre = 0xFF, mfx_pre = 0xFF;   /* (none chosen yet: the first turn right is the first) */
+static uint8_t arp_pre = 0xFF, seq_pre = 0xFF, mfx_pre = 0xFF, chord_pre = 0xFF;   /* (none chosen yet: the first turn right is the first) */
 
 static void ui_input(void)
 {
@@ -5167,7 +5199,20 @@ static void ui_input(void)
         ui_cat(t, sizeof t, P->name);
         ui_say(t);
         ui_force = 1;
-    } else if (s && (sys.page == 9u || sys.page == 17u)) {   /* KARMA, LOGIC: KARMA's presets */
+    } else if (s && sys.page == 17u) {                  /* CHORD: its presets */
+        const chord_preset_t *P;
+        chord_pre = (uint8_t)(chord_pre == 0xFFu ? (s > 0 ? 0 : (int32_t)CHORD_NPRE - 1) :
+                              ((int32_t)chord_pre + (int32_t)CHORD_NPRE * 8 + s) % (int32_t)CHORD_NPRE);
+        P = &CHORD_PRE[chord_pre];
+        sys.c_inv = P->inv;
+        sys.c_voice = P->voice;
+        sys.k_lq = (uint8_t)(P->lq % LQ_N);
+        sys.k_root = P->root;
+        str_cpy(t, "CHORD ", sizeof t);
+        ui_cat(t, sizeof t, P->name);
+        ui_say(t);
+        ui_force = 1;
+    } else if (s && sys.page == 9u) {                   /* KARMA: its presets */
         const seq_preset_t *P;
         uint32_t i;
         seq_pre = (uint8_t)(seq_pre == 0xFFu ? (s > 0 ? 0 : (int32_t)SEQ_NPRE - 1) :

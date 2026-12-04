@@ -140,7 +140,7 @@ USB-C naar USB-C tussen twee apparaten werkt niet, want USB heeft altijd een hos
 | Bediening | Functie |
 | --- | --- |
 | KNOB 1 BPM | 40..250 (bij CLOCK EXTERNAL staat er EXT, met het gemeten tempo, en draaien doet niets); de BPM-knop van de TAPE-pagina's |
-| PRESETS | **ARP-presets** (ook op de GROOVE-pagina): CLASSIC UP, TRANCE 16THS, ACID BASS, HOUSE STABS, TECHNO DRIVE, SWING UPDOWN, HARP RUN, TRIPLET DREAM, RANDOM SPARKLE, WALKING BASS, REGGAE SKANK, STRUMMER, CLAVE, WALTZ, BOUNCING BALL, SLOW FALL: elk zet het patroon, de nootwaarde, GATE, SWING en de GROOVE (velocity- en gate-seq); de BPM blijft |
+| PRESETS | **ARP-presets** (ook op de GROOVE-pagina): CLASSIC UP, TRANCE 16THS, ACID BASS, HOUSE STABS, TECHNO DRIVE, SWING UPDOWN, HARP RUN, TRIPLET DREAM, RANDOM SPARKLE, WALKING BASS, REGGAE SKANK, STRUMMER, CLAVE, WALTZ, BOUNCING BALL, SLOW FALL, en op de Waldorf-stappen: WALDORF PULSE, FIRST + LAST, CHORD CUT, GALLOP, ECHO WALK, SPARKLE, DOWNHILL, PEDAL TONE, OFFBEAT, THREES, STAB SEQ, TIED LEAD: elk zet het patroon, de nootwaarde, GATE, SWING en de GROOVE (velocity- en gate-seq); de BPM blijft |
 | KNOB 2 SUBDIVIDE | de tien van de AN1x: 3/8, 1/4, 3/16, 1/6, 1/8, 3/32, 1/12, 1/16, 1/24, 1/32 (standaard 1/8) |
 | KNOB 3 GATE | hoe lang elke noot klinkt: 8..100 % van de stap (GATE FIT: zolang de ARP of KARMA speelt is de attack van elk geluid hoogstens een kwart van de gate, zodat ook trage pads op korte stappen meteen spreken; op de toetsen hun eigen attack) |
 | KNOB 4 SWING | 50 % (geen) .. 83 % (de meeste), zoals de AN1x: elke tweede stap later |
@@ -234,7 +234,7 @@ Een GE is, zoals bij KARMA, een paar kleine generatoren die samenwerken:
 | ALGORITHM | de GE (24, zie hieronder) |
 | KNOB 1..4 | de vier *Realtime Controls* van die GE; de cellen tonen wat ze doen. 64 is de GE zoals hij geschreven is |
 | SELECT | LATCH (standaard aan): rechtsom aan (de frase loopt door als je loslaat, een nieuw akkoord vervangt het oude), linksom uit |
-| PRESETS | **SEQ-presets** (ook op de CHORD-pagina): PULSE ARP, ACID LINE, TRANCE GATE, GAMELAN, BOSSA NOVA, MONTUNO, FUNK CLAV, POLY 3 OVER 4, RAIN DROPS, CHAOS MACHINE, ECHO CANYON, DUB CHORDS, HOUSE PIANO, AFROBEAT, SWELL PAD, BIRD CALLS: elk kiest een GE en zet zijn vier realtime-knoppen (een OCTAVE-knop blijft staan); het tempo staat op KNOB 1 van de ARP-pagina |
+| PRESETS | **SEQ-presets**: PULSE ARP, ACID LINE, TRANCE GATE, GAMELAN, BOSSA NOVA, MONTUNO, FUNK CLAV, POLY 3 OVER 4, RAIN DROPS, CHAOS MACHINE, ECHO CANYON, DUB CHORDS, HOUSE PIANO, AFROBEAT, SWELL PAD, BIRD CALLS, en de arranger-stijlen: ARRANGER POP, BALLAD, DISCO, BOSSA, SWING, ROCK, REGGAE (akkoord vasthouden met LATCH, wisselen: de groove loopt door): elk kiest een GE en zet zijn vier realtime-knoppen (een OCTAVE-knop blijft staan); het tempo staat op KNOB 1 van de ARP-pagina |
 
 De Realtime Controls: DENSITY (0 niets, laag alleen de zware aanslagen, 64 het patroon, hoger ook de spooknoten en
 boven 96 noten in de rusten), RANGE (−3..+3 octaven), REPEAT (meer of minder echo's), ACCENT (dynamiek, boven 96 ook
@@ -272,7 +272,9 @@ als een rol; onderin de klok en de lengte ("20 x 1/16").
   akkoordtonen), AUTO (de toonladder van het akkoord, majeur of mineur, de akkoordtonen altijd erin), of een eigen
   toonladder: MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MIXOLYDIAN, LOCRIAN, HARM MINOR, MEL MINOR, PENTA MAJOR, PENTA
   MINOR, BLUES, WHOLE TONE, HIRAJOSHI, DOUBLE HARM; of OFF (standaard). KNOB 4 ROOT: de grondtoon, AUTO (de laagste
-  vastgehouden noot) of C .. B. Het scherm toont het akkoord zoals het nu klinkt, met de nootnamen. De ARRANGER-GE's
+  vastgehouden noot) of C .. B. Het scherm toont het akkoord zoals het nu klinkt, met de nootnamen. PRESETS op deze pagina: ROOT POSITION, FIRST INVERSION, SECOND
+  INVERSION, BELOW, DROP 2, DROP 2 INVERTED, DROP 3, OPEN, OPEN HIGH, IN KEY: AUTO, IN KEY: MAJOR, IN KEY: MINOR,
+  PENTATONIC, BLUES, CHORD TONES ONLY (elk zet INVERT, VOICING, QUANT en ROOT). De ARRANGER-GE's
   van KARMA herkennen het akkoord zelf en kiezen hun eigen ligging.
 - *Eén tempo.* KARMA loopt op de BPM van de ARP-pagina (CLOCK INTERNAL), of op MIDI clock (CLOCK EXTERNAL; START
   begint de frase opnieuw; met AUTOPLAY start PLAY op je sequencer of drumcomputer de ARP en KARMA samen), en neemt de SWING van de ARP-pagina over voor zijn zestienden (of achtsten). Een nieuwe frase begint op
@@ -405,7 +407,7 @@ het circuit zelf: elke cyclus ervan wordt een golfvorm die elke noot speelt op d
 ruwer; licht voor de CPU, ook met twee parts),
 PRESETS 30 voorinstellingen (SLOW WOBBLE, TAPE WARBLE, SEASICK, CHAOS VIBRATO, TRIPLET SHIMMY, OCTAVE RING, FIFTH BELL,
 SUB RING, METAL BELL, ROBOT VOICE, GONG, DIRTY RING, HELICOPTER, PULSE GATE, SLOW SWELL, TRIPLET CHOP, EP TREMOLO, VIBES
-MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, CHAOS RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL), KNOB 2 SLEW (het circuit vertraagd op audiosnelheid: OFF, dan steeds ronder tot een hoek van ~0,9 Hz; de sprongen
+MOTOR, ORGAN VIBRATO, STRING VIBRATO, BREATH VIBRATO, LEAD VIBRATO, BELL RING, CHAOS RING, SLOW PULSE, en voor SHIFT: SPLIT UNISON, SPLIT OCTAVE, SPLIT FIFTH, SPLIT SUB, SPLIT BELL; met een WAVE in plaats van het circuit: SINE VIBRATO, TRI VIBRATO, SINE TREMOLO, SAW TREMOLO, 2xSAW PUMP, SINE RING, TRI RING, SAW RING, SAW RING x24, SINE SHIFT, SAW SHIFT), KNOB 2 SLEW (het circuit vertraagd op audiosnelheid: OFF, dan steeds ronder tot een hoek van ~0,9 Hz; de sprongen
 glijden),
 KNOB 3 RECTIFY (ORIGINAL, FULL: een octaaf hoger en scherper, HALF + of HALF −), KNOB 4 MIX (hoeveel: de diepte zelf staat
 vol, ~4 ms bij VIBRATO). SELECT kiest wat er moduleert (WAVE, onderaan het scherm): CHUA (het circuit, standaard) of een

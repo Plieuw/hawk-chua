@@ -472,6 +472,19 @@ int main(int argc, char **argv)
         bad |= shot(dir, "q_ble_7_popup_linked");
         sb_mode = sb_st = sb_n = 0; bg_pop_ms = 0; ui_force = 1; sys.page = pg; ui_draw();
     }
+    {   /* the presets name what they set: the ARP's Waldorf ones, the ARRANGER GEs, the WAVE ones (no magic) */
+        int ok = !strcmp(arp_type_name(48), "W PULSE") && !strcmp(arp_type_name(59), "W TIED LEAD") &&
+                 !strcmp(KGE[46].name, "ARR POP 8BEAT") && !strcmp(KGE[52].name, "ARR REGGAE") &&
+                 MFX_PRE[MFP_SAW_RING_HI - 1].wave == 5u && (MFX_PRE[MFP_SAW_RING_HI - 1].k1 * 128u / MF_NRATIO + 4u) * MF_NRATIO / 128u == 20u;
+        uint32_t i;
+        for (i = 0; i < ARP_NPRE; i++)
+            ok &= ARP_PRE[i].type < ARP_NTYPE;
+        for (i = 0; i < SEQ_NPRE; i++)
+            ok &= SEQ_PRE[i].ge < KGE_N;
+        for (i = 0; i < CHORD_NPRE; i++)
+            ok &= CHORD_PRE[i].lq < LQ_N;
+        if (!ok) { printf("presets: their targets FAIL\n"); bad = 1; }
+    }
     {   /* the CHORD page: C E G inverted once, OPEN */
         uint8_t pg = sys.page;
         arp.n = 3; arp.note[0] = 60; arp.note[1] = 64; arp.note[2] = 67;
