@@ -44,9 +44,9 @@ static uint8_t note_sus[128];                    /* bit 0: let go under a pedal 
                                                   * went down (sostenuto holds it) */
 static uint8_t sost_on;                          /* SOSTENUTO (CC 66) down */
 
-enum { OWN_SYNTH, OWN_ARP, OWN_KARMA, OWN_BOTH };   /* who the notes held go to (BOTH: LOGIC) */
+enum { OWN_SYNTH, OWN_ARP, OWN_KARMA };           /* who the notes held go to (one at a time) */
 static uint8_t own_was, arp_was_hold, k_was_latch, k_was_on, arp_was_on;
-static uint32_t owner(void) { return logic_on() ? OWN_BOTH : sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
+static uint32_t owner(void) { return sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
 
 static void note_start(uint32_t note, uint32_t vel)
 {
@@ -61,7 +61,6 @@ static void note_start(uint32_t note, uint32_t vel)
     switch (own_was) {
     case OWN_ARP: arp_add(note, vel); break;
     case OWN_KARMA: karma_add(note, vel); break;
-    case OWN_BOTH: arp_add(note, vel); karma_add(note, vel); break;
     default: play_on(note, vel); break;
     }
 }
@@ -79,7 +78,6 @@ static void note_end(uint32_t note)
         switch (own_was) {
         case OWN_ARP: arp_remove(note); break;
         case OWN_KARMA: karma_remove(note); break;
-        case OWN_BOTH: arp_remove(note); karma_remove(note); break;
         default: play_off(note); break;
         }
     }
@@ -89,14 +87,14 @@ static void note_end(uint32_t note)
 static void pat_give(uint32_t o, uint32_t n, const uint8_t *nt, const uint8_t *vl)
 {
     uint32_t k;
-    if (o == OWN_ARP || o == OWN_BOTH) {
+    if (o == OWN_ARP) {
         sys.arp_hold = arp_was_hold = 1;
         for (k = 0; k < n; k++)
             arp_add(nt[k], vl[k]);
         for (k = 0; k < n; k++)
             arp_remove(nt[k]);
     }
-    if (o == OWN_KARMA || o == OWN_BOTH) {
+    if (o == OWN_KARMA) {
         sys.k_latch = k_was_latch = 1;
         for (k = 0; k < n; k++)
             karma_add(nt[k], vl[k]);
@@ -105,14 +103,14 @@ static void pat_give(uint32_t o, uint32_t n, const uint8_t *nt, const uint8_t *v
     }
 }
 
-/* ARP or KARMA turned on or off (or HOLD, LATCH off) under held notes: they move over. The two at once only with
- * LOGIC (the LOGIC page): else the one just turned on wins, the other goes off */
+/* ARP or KARMA turned on or off (or HOLD, LATCH off) under held notes: they move over. One at a time: the one just
+ * turned on wins, the other goes off */
 static void arp_follow(void)
 {
     uint32_t k, o;
-    if (!sys.k_logic && sys.k_on && !k_was_on && sys.arp_on)
+    if (sys.k_on && !k_was_on && sys.arp_on)
         sys.arp_on = 0;
-    else if (!sys.k_logic && sys.arp_on && !arp_was_on && sys.k_on)
+    else if (sys.arp_on && !arp_was_on && sys.k_on)
         sys.k_on = 0;
     k_was_on = sys.k_on;
     arp_was_on = sys.arp_on;
@@ -120,37 +118,17 @@ static void arp_follow(void)
     if (o != own_was) {
         uint32_t was = own_was;
         own_was = (uint8_t)o;
-        if (o == OWN_BOTH && (was == OWN_KARMA || was == OWN_ARP)) {
-            /* LOGIC: the one playing goes on, the one added joins at its bar with the same notes */
-            if (was == OWN_KARMA) {
-                arp_reset();
-                for (k = 0; k < kar.n; k++)
-                    arp_add(kar.note[k], kar.vel[k]);
-            } else {
-                for (k = 0; k < arp.n; k++)
-                    karma_add(arp.note[k], arp.vel[k]);
-            }
-            goto latch;
-        }
         uint8_t pn[16], pv[16];                  /* (nothing held: the pattern's notes, latched, go over) */
         uint32_t np = 0, held = 0;
         for (k = 0; k < 128u; k++)
             held |= note_held[k];
         if (!held) {
-            const uint8_t *sn = was == OWN_KARMA || ((was == OWN_BOTH) && !arp.n) ? kar.note : arp.note;
+            const uint8_t *sn = was == OWN_KARMA ? kar.note : arp.note;
             const uint8_t *sv = sn == kar.note ? kar.vel : arp.vel;
             np = sn == kar.note ? kar.n : arp.n;
             np = np > 16u ? 16u : np;
             for (k = 0; k < np; k++)
                 pn[k] = sn[k], pv[k] = sv[k];
-        }
-        if (was == OWN_BOTH && (o == OWN_ARP || o == OWN_KARMA)) {
-            /* LOGIC, one of the two off: the other goes on as it plays */
-            if (o == OWN_ARP)
-                karma_reset();
-            else
-                arp_reset();
-            goto latch;
         }
         arp_reset();
         karma_reset();
@@ -159,15 +137,14 @@ static void arp_follow(void)
             pat_give(o, np, pn, pv);
         for (k = 0; k < 128u; k++)               /* the notes held now: to the one on, or sounding again */
             if (note_held[k]) {
-                if (o == OWN_ARP || o == OWN_BOTH)
+                if (o == OWN_ARP)
                     arp_add(k, KEY_VEL);
-                if (o == OWN_KARMA || o == OWN_BOTH)
+                if (o == OWN_KARMA)
                     karma_add(k, KEY_VEL);
                 if (o == OWN_SYNTH)
                     play_on(k, KEY_VEL);
             }
     }
-latch:
     if (sys.arp_hold != arp_was_hold) {
         arp_was_hold = sys.arp_hold;
         if (!sys.arp_hold)
@@ -200,8 +177,8 @@ static void keys_all_off(void)
 static void keys_panic(void)
 {
     uint32_t k;
-    int ka = (own_was == OWN_ARP || own_was == OWN_BOTH) && sys.arp_hold && arp.n;
-    int kk = (own_was == OWN_KARMA || own_was == OWN_BOTH) && sys.k_latch && kar.n;
+    int ka = own_was == OWN_ARP && sys.arp_hold && arp.n;
+    int kk = own_was == OWN_KARMA && sys.k_latch && kar.n;
     if (!ka && !kk) {
         keys_all_off();
         synth_kill();
@@ -574,13 +551,10 @@ static void keys_block_(void)
             arp_block(CTL);
         } else {
             uint32_t pos = 0u, i;
-            uint8_t bar_now = 0u;
             for (i = 0; i < count; i++) {
                 uint32_t at = events[i].offset;
-                if (at > pos) {
+                if (at > pos)
                     arp_block(at - pos);
-                    bar_now |= arp.bar_now;
-                }
                 {
                     uint8_t accepted = (uint8_t)midi_clock_event_accept(
                         &midi_clock_owner, events[i].source, events[i].status,
@@ -596,13 +570,8 @@ static void keys_block_(void)
                 }
                 pos = at;
             }
-            if (pos < CTL) {
+            if (pos < CTL)
                 arp_block(CTL - pos);
-                bar_now |= arp.bar_now;
-            }
-            /* arp_block resets this per call; preserve a bar boundary across
-               segmented calls so KARMA sees it once after the complete block. */
-            arp.bar_now = bar_now;
         }
     }
 #else

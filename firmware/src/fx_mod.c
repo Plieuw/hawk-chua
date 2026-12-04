@@ -124,25 +124,17 @@ static uint32_t mf_steps(uint32_t inc, int32_t *hs, int32_t *ahs, int32_t *bhs)
 
 static inline int32_t mf_clip(int32_t x) { return x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
 
-/* a WAVE's cycle (1 .. 7) into t[MF_WLEN]: sums of sines (a quarter-wave table, 16 harmonics at most: no aliasing
+/* a WAVE's cycle (1 .. 7) into t[MF_WLEN]: sums of sines (noise.c's table, 16 harmonics at most: no aliasing
  * from the table up to the 16th), neighbours mixed half and half, the peak at 0.6 of full (as the circuit's x) */
-static const int16_t MF_QSIN[65] = {
-    0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512,
-    10278, 11039, 11793, 12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530, 18204, 18868,
-    19519, 20159, 20787, 21403, 22005, 22594, 23170, 23731, 24279, 24811, 25329, 25832, 26319,
-    26790, 27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956, 30273, 30571, 30852, 31113,
-    31356, 31580, 31785, 31971, 32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757, 32767};
-static int32_t mf_sin(uint32_t i)                /* sin(2 pi i / 256), Q15 */
-{
-    i &= 255u;
-    return i < 64u ? MF_QSIN[i] : i < 128u ? MF_QSIN[128u - i] : i < 192u ? -MF_QSIN[i - 128u] : -MF_QSIN[256u - i];
-}
-static int32_t mf_shape(uint32_t sh, uint32_t i)   /* (0 SINE, 1 TRI, 2 SAW, 3 2xSAW: Q15 x 16, unnormalised) */
+static inline int32_t np_sin(uint32_t ph);      /* (noise.c's sine table, Q32 phase -> Q15: shared) */
+static int32_t mf_sin(uint32_t i) { return np_sin(i << 24); }   /* sin(2 pi i / 256), Q15 */
+static int32_t mf_shape(uint32_t sh, uint32_t i, uint32_t q)   /* (0 SINE, 1 TRI, 2 SAW, 3 2xSAW: Q15 x 16,
+                                                  * unnormalised; q: its quadrature, each harmonic a quarter on) */
 {
     int32_t a = 0;
     uint32_t k;
     for (k = 1; k <= 16u; k++) {
-        int32_t s = mf_sin(k * i);
+        int32_t s = mf_sin(k * i + (q ? 64u : 0u));
         if (sh == 0u) return s * 16;
         if (sh == 1u && (k & 1u))                /* (TRI: the odd ones, 1 / k^2, signs alternating) */
             a += ((k >> 1) & 1u ? -s : s) * 16 / (int32_t)(k * k);
@@ -153,19 +145,21 @@ static int32_t mf_shape(uint32_t sh, uint32_t i)   /* (0 SINE, 1 TRI, 2 SAW, 3 2
     }
     return a;
 }
-static void mf_wave_fill(int16_t *t, uint32_t w)
+static void mf_wave_fill(int16_t *t, int16_t *tq, uint32_t w)   /* (tq: its quadrature, SHIFT's other half) */
 {
     static const uint8_t A[8] = {0, 0, 0, 1, 1, 2, 2, 3}, B[8] = {0, 0, 1, 1, 2, 2, 3, 3};
     int32_t pk = 1, v;
     uint32_t i;
     for (i = 0; i < MF_WLEN; i++) {              /* (twice through: the peak, then the table; no buffer, the stack
                                                   * is the audio interrupt's) */
-        v = (mf_shape(A[w & 7u], i) + mf_shape(B[w & 7u], i)) / 2;
+        v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
         pk = v > pk ? v : -v > pk ? -v : pk;
     }
     for (i = 0; i < MF_WLEN; i++) {
-        v = (mf_shape(A[w & 7u], i) + mf_shape(B[w & 7u], i)) / 2;
+        v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
         t[i] = (int16_t)(((int64_t)v * 19660) / pk);
+        v = (mf_shape(A[w & 7u], i, 1) + mf_shape(B[w & 7u], i, 1)) / 2;
+        tq[i] = (int16_t)mf_clip((int32_t)(((int64_t)v * 19660) / pk));
     }
 }
 
@@ -246,10 +240,10 @@ static int mf_gen(uint32_t n, uint32_t pp)
     M->n = n = n > CTL ? CTL : n;
     {   /* a WAVE: its table (both RING's, read by the voices as the circuit's), made when it changes */
         uint32_t wv = sys.mfx_wave & 7u;
-        if (wv && wv != M->wave) {
-            mf_wave_fill(M->tab[0], wv);
-            memcpy(M->tab[1], M->tab[0], MF_WLEN * sizeof M->tab[0][0]);
+        if (wv && wv != M->wave) {               /* (tab[1]: its quadrature, SHIFT's; RING reads tab[0]) */
+            mf_wave_fill(M->tab[0], M->tab[1], wv);
             M->tlen[0] = M->tlen[1] = MF_WLEN;
+            M->tcur = 0;
         }
         if (!wv && M->wave) {                    /* (back to the circuit: its cycles from now) */
             M->tn = 0;
@@ -362,6 +356,9 @@ static inline void mf_hilbert(mf_hil_t *H, int32_t v, int32_t *re, int32_t *im)
 /* a channel (ch: a voice, its oscillator before the gate) moved, in place: VIBRATO, TREMOLO by the block's modulator,
  * RING by its own circuit at inc (its note's, Q32 a sample) x the RATIO; view: the voice the screen traces (both cores
  * render voices: only that one writes the MOD page's trace) */
+#ifndef MF_QSIGN
+#define MF_QSIGN (-1)                            /* (the table's quadrature against the Hilbert pair's: tests/basis) */
+#endif
 static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_t inc, int view)
 {
     mf_ch_t *C = &mf_ch[ch];
@@ -387,7 +384,26 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                                                   * C->sd: up on the left, down on the right */
         uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
-        int32_t sk = M->sk;
+        int32_t sk = M->sk, plain = !rect && sk >= 65536;
+        if (M->wave && !rect && sk >= 65536) {   /* (a WAVE: its quadrature from its table, not from a Hilbert pair
+                                                  * of its own: half the work) */
+            const int16_t *tq = M->tab[1];
+            for (i = 0; i < n; i++) {
+                uint32_t i0 = C->ph >> 24, i1 = (i0 + 1u) & 255u;
+                int32_t fr = (int32_t)(C->ph >> 9 & 32767u), x = w[i], xr, xi, mid, side;
+                int32_t mr = (t[i0] + (((t[i1] - t[i0]) * fr) >> 15)) * 3;      /* (x 3/2 as mf_post, x 2 as below) */
+                int32_t mi = (tq[i0] + (((tq[i1] - tq[i0]) * fr) >> 15)) * 3;
+                C->ph += f;
+                if (view && (i & 1u))
+                    mf_view.mm[mf_view.mw++ & 255u] = (int16_t)mf_clip(mr / 2);
+                mf_hilbert(&C->hs, x, &xr, &xi);
+                mid = (int32_t)(((int64_t)xr * mr) >> 15);
+                side = (int32_t)((MF_QSIGN * (int64_t)xi * mi) >> 15);
+                w[i] = x + (int32_t)(((int64_t)(mid - x) * mix) >> 15);
+                C->sd[i] = (int32_t)(((int64_t)side * mix) >> 15);
+            }
+            return;
+        }
         for (i = 0; i < n; i++) {
             int32_t x = w[i], m = 0, xr, xi, mr, mi, mid, side;
             if (L) {
@@ -395,7 +411,8 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                 m = t[i0] + (((t[i1] - t[i0]) * (int32_t)(pos >> 1 & 32767u)) >> 15);
             }
             C->ph += f;
-            m = mf_post(m, rect, &C->dc, 10u, &C->sl, sk);
+            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u, &C->sl, sk);   /* (plain: the table's DC is
+                                                  * off already, no rectifier, no slew: mf_post's level only) */
             if (view && (i & 1u))
                 mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
             mf_hilbert(&C->hs, x, &xr, &xi);
@@ -409,7 +426,7 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                                                   * cycle of the circuit read at the note x the ratio */
         uint32_t rect = M->rect, L = M->tlen[M->tcur], f = mf_carrier(inc, M->ratio);
         const int16_t *t = M->tab[M->tcur];
-        int32_t sk = M->sk;
+        int32_t sk = M->sk, plain = !rect && sk >= 65536;
         for (i = 0; i < n; i++) {
             int32_t x = w[i], m = 0, wet;
             if (L) {
@@ -417,7 +434,8 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
                 m = t[i0] + (((t[i1] - t[i0]) * (int32_t)(pos >> 1 & 32767u)) >> 15);
             }
             C->ph += f;
-            m = mf_post(m, rect, &C->dc, 10u, &C->sl, sk);
+            m = plain ? mf_clip(m * 3 / 2) : mf_post(m, rect, &C->dc, 10u, &C->sl, sk);   /* (plain: the table's DC is
+                                                  * off already, no rectifier, no slew: mf_post's level only) */
             if (view && (i & 1u))
                 mf_view.mm[mf_view.mw++ & 255u] = (int16_t)m;
             wet = (int32_t)(((int64_t)x * m) >> 14);

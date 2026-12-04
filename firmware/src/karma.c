@@ -237,9 +237,6 @@ static struct {
     uint32_t steplen, phrase_t, phrase_len;      /* samples: a step; into the phrase, its length (FREE EG PHRASE) */
     uint32_t triggers;                           /* phrase starts (FREE EG PHRASE starts again with them) */
     uint8_t running;                             /* the phrase plays */
-    uint8_t cap;                                 /* LOGIC: a step's notes all queued (none at once) */
-    uint8_t follow;                              /* LOGIC: this trigger joins the ARP at its bar (its pattern goes on) */
-    uint32_t bar0;                               /* LOGIC: the clock the phrase started at (its bars: 96 on) */
     uint8_t wait;                                /* a trigger: 1 at the next sixteenth, 2 at once */
     uint8_t last_idx, strum_up, ge_seen;
     uint32_t rng;
@@ -419,11 +416,7 @@ static uint32_t k_series(uint8_t *ser, uint8_t *svel, const ge_t *G)
         s[i] = kar.note[i];
         v[i] = kar.vel[i];
     }
-    for (i = 1; i < n; i++)
-        for (j = i; j > 0 && s[j - 1u] > s[j]; j--) {
-            uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
-            t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
-        }
+    chord_sort(s, v, n);                         /* (arp.c's) */
     if (G->series == NS_CHORD || G->series == NS_OCT)
         n = chord_voice(s, v, n);                /* (the CHORD page: inverted, voiced) */
     if (G->series == NS_ARR && n) {              /* ARRANGER: the root (C2 .. B2), its fifth, the tones close from G3 */
@@ -516,7 +509,7 @@ static void k_play(uint32_t at, int32_t note, uint32_t vel, int32_t pan, uint32_
     if (vel < 4u)
         return;
     pan = pan < -32767 ? -32767 : pan > 32767 ? 32767 : pan;
-    if ((int32_t)(at - kar.now) <= 0 && !kar.cap) {   /* (LOGIC: queued, so a step held back takes them away) */
+    if ((int32_t)(at - kar.now) <= 0) {
         k_sound((uint32_t)note, vel, pan, dur);
         return;
     }
@@ -699,92 +692,18 @@ static void k_env(void)
     *f = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v);
 }
 
-/* LOGIC: the ARP's step and KARMA's at one clock met (arp.c's LOGIC); each one's notes through or held back */
-static struct { uint8_t v[32]; volatile uint32_t w; } logic_view;   /* (the LOGIC page: bit 0 the ARP hit, 1 KARMA,
-                                                                     * 2 the ARP's through, 3 KARMA's) */
-static void k_logic_tick(int trig, int kdue)
-{
-    static uint8_t alt, sr;                      /* (ALT: whose turn; S/R: set by the ARP, reset by KARMA) */
-    int adue, ah, kh = 0, pa, pk, force = 0;
-    if (trig && kar.follow) {                    /* (joining the ARP at its bar: it played this step, on from here) */
-        kar.follow = 0;
-        arp.lslave = 1;
-        arp.lt = 0;
-        adue = 0;
-    } else if (trig)
-        adue = (arp_lsync(), 1);
-    else if (!arp.lslave) {                      /* (the ARP added while the phrase plays: from KARMA's next bar) */
-        adue = arp.n && (kar.gt - kar.bar0) % 96u == 0u;
-        if (adue)
-            arp_lsync();
-    } else
-        adue = arp_ltick();
-    ah = adue && arp_would_hit();
-    uint32_t nev0 = kar.nev, mode = sys.k_logic % 7u;
-    if (kdue) {
-        kar.cap = 1;
-        k_step();
-        kar.cap = 0;
-        kh = kar.nev > nev0;
-    }
-    if (trig)
-        alt = sr = 0;
-    switch (mode) {
-    case 2u: pa = ah && kh; pk = kh && ah; break;        /* AND: only where both hit */
-    case 3u: pa = ah && !kh; pk = kh && !ah; break;      /* XOR: only where one hits */
-    case 4u:                                             /* NOR: the gaps of both: the ARP fills them */
-        pa = pk = 0;
-        force = adue && !ah && !kh;
-        break;
-    case 5u:                                             /* ALT: each hit to the one whose turn it is, in turn */
-        pa = ah && !alt;
-        pk = kh && alt;
-        if (ah || kh)
-            alt = (uint8_t)!alt;
-        break;
-    case 6u:                                             /* S/R: the ARP's hit sets, KARMA's resets (both: flips);
-                                                          * set, the ARP plays, reset, KARMA */
-        if (ah && kh)
-            sr = (uint8_t)!sr;
-        else if (ah)
-            sr = 1;
-        else if (kh)
-            sr = 0;
-        pa = ah && sr;
-        pk = kh && !sr;
-        break;
-    default: pa = ah; pk = kh; break;                    /* OR: both as they are */
-    }
-    if (sys.k_inv) {                                     /* INVERSE: the hits it held back through, and the others back */
-        pa = ah && !pa;
-        pk = kh && !pk;
-        force = 0;
-    }
-    if (kh && !pk)
-        kar.nev = nev0;                          /* (KARMA's held back: this step's notes, its echoes) */
-    if (force)
-        arp_lforce();
-    else if (adue)
-        arp_lstep(pa);
-    if (ah || kh || force)
-        logic_view.v[logic_view.w++ & 31u] = (uint8_t)(ah | kh << 1 | (pa || force) << 2 | pk << 3);
-}
-
 /* a MIDI clock (its own or MIDI's): the grid, the trigger waiting for a sixteenth, the step */
 static void k_tick(uint32_t res)
 {
-    int trig = 0, kdue = 0;
+    int kdue = 0;
     kar.gt++;
-    if (kar.wait == 1u && kar.gt % 6u == 0u &&    /* the trigger: the phrase from its start (LOGIC, the ARP playing
-                                                  * on its own: at its bar, karma_block) */
-        !(logic_on() && arp.n && !arp.lslave && !kar.follow && !kar.running)) {
+    if (kar.wait == 1u && kar.gt % 6u == 0u) {   /* the trigger: the phrase from its start */
         kar.wait = 0;
-        kar.bar0 = kar.gt;
         kar.running = 1;
         kar.pos = kar.step = kar.c = 0;
         kar.phrase_t = 0;
         kar.triggers++;
-        trig = kdue = 1;
+        kdue = 1;
     } else {
         if (!kar.running)
             return;
@@ -797,9 +716,7 @@ static void k_tick(uint32_t res)
             kdue = 1;
         }
     }
-    if (logic_on())
-        k_logic_tick(trig, kdue);
-    else if (kdue)
+    if (kdue)
         k_step();
 }
 
@@ -824,8 +741,6 @@ static void karma_block(uint32_t n)
         if (kar.nact || kar.nev || kar.running)
             k_all_off();
         k_stop();
-        arp.krun = 0;
-        arp.lslave = 0;
         kar.now += n;
         kar.clk_seen = arp.clk;
         kar.starts = arp.starts;
@@ -838,16 +753,7 @@ static void karma_block(uint32_t n)
         if (kar.n)
             kar.wait = 1;
     }
-    if (logic_on() && kar.wait && !kar.running && arp.n && !arp.lslave) {   /* (LOGIC, the ARP on its own clock:
-                                                  * the phrase starts at its bar, its pattern going on) */
-        kar.wait = 1;
-        if (arp.bar_now) {
-            kar.follow = 1;
-            kar.gt = 0xFFFFFFFFu;
-            kar.tq8 = 0;
-            k_tick(res);
-        }
-    } else if (kar.wait == 2u) {                 /* from silence: at once (MIDI clock: the next sixteenth) */
+    if (kar.wait == 2u) {                 /* from silence: at once (MIDI clock: the next sixteenth) */
         if (ext)
             kar.wait = 1;
         else {
@@ -889,10 +795,6 @@ static void karma_block(uint32_t n)
             i++;
     }
     kar.now += n;
-    arp.bar_now = 0;
-    arp.krun = kar.running;
-    if (!kar.running || !arp.n || !logic_on())
-        arp.lslave = 0;
     if (kar.running)
         kar.phrase_t = kar.phrase_t + n < kar.phrase_len ? kar.phrase_t + n : kar.phrase_len - 1u;
     k_env();

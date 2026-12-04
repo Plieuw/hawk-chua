@@ -1614,14 +1614,12 @@ static void settings_boot(void)    /* power-on, before the audio */
             sys.tape_len = 3;
         sys.spk_bass = (uint8_t)(s.snd >= 2u ? s.spk_bass & 127u : 4u);   /* (1.9.2 saved 64: 4 now, once) */
         sys.lvl_match = (uint8_t)(s.snd ? s.lvl_match != 0 : 1u);
-        sys.k_logic = 0;                         /* (LOGIC's page is the CHORD page since 2.1.8: one or the other) */
         sys.k_lq = (uint8_t)(s.snd >= 35u ? s.k_lq % LQ_N : LQ_OFF);   /* (35: QUANT acts always now: off once) */
         sys.c_inv = (int8_t)(s.snd >= 35u && s.c_inv >= -3 && s.c_inv <= 3 ? s.c_inv : 0);
         sys.c_voice = (uint8_t)(s.snd >= 35u ? s.c_voice & 3u : 0u);
         sys.mfx_wave = (uint8_t)(s.snd >= 35u ? s.mfx_wave & 7u : 0u);
         sys.k_root = (uint8_t)(s.snd >= 9u ? s.k_root % 13u : 0u);
         sys.arp_slen = (uint8_t)(s.snd >= 12u && s.arp_slen <= 8u ? s.arp_slen : 0u);   /* (12: the VELOCITY SEQ's) */
-        sys.k_inv = (uint8_t)(s.snd >= 11u && s.k_inv);
         sys.menv_target = (uint8_t)(s.snd >= 16u && s.menv_target <= FEG_NT ? s.menv_target : 0u);
         sys.clk_int = (uint8_t)(s.snd < 23u || s.clk_int);   /* (23: EXTERNAL strict now: INTERNAL, once) */
         sys.autoplay = (uint8_t)(s.snd < 24u || s.autoplay);   /* (on after this install, once; then as saved) */
@@ -1705,7 +1703,7 @@ static void settings_fill_now(settings_t *sp)
     s.analog = sys.analog;
     s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
     s.clk_int = (uint8_t)(sys.clk_int || clk_follow);   /* (following a Bluetooth leader: still INTERNAL) */
-    s.k_inv = sys.k_inv;
+    s.k_inv = 0;                                 /* (LOGIC's, gone in 2.1.8) */
     s.menv_target = sys.menv_target;
     s.ui_style = sys.ui_style;
     s.ui_motion = sys.ui_motion;
@@ -1716,7 +1714,7 @@ static void settings_fill_now(settings_t *sp)
     s.arp_gd = sys.arp_glen;
     s.arp_vp = sys.arp_vp;
     s.arp_vd = sys.arp_vd;
-    s.k_logic = sys.k_logic;
+    s.k_logic = 0;
     s.k_lq = sys.k_lq;
     s.k_root = sys.k_root;
     s.c_inv = sys.c_inv;
@@ -4181,7 +4179,7 @@ static void ui_leds(void)
          * playing, SEQ; both playing: both lit */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm);
         int on = fm1_ms % beat < beat / 2u;
-        int inv_seq = !sys.k_on && (!sys.arp_on || sys.k_logic), inv_arp = sys.k_on && !sys.arp_on && sys.k_logic;
+        int inv_seq = !sys.k_on && !sys.arp_on, inv_arp = 0;
         if (inv_arp ? on : sys.arp_on || sys.page == 6u || sys.page == 18u)
             led_on(nl, panel.btn[B_ARP]);
         if (inv_seq ? on : sys.k_on || sys.page == 9u || sys.page == 17u)
@@ -4695,10 +4693,10 @@ static void ui_input(void)
                 ui_say(tape.playing ? "TAPE STOP" : "TAPE PLAY");
             } else if (sys.page == 6u || sys.page == 18u || (sys.page != 9u && !play_last && !sys.k_on)) {
                 sys.arp_on = (uint8_t)!sys.arp_on;
-                ui_say(sys.arp_on ? (sys.k_on ? (sys.k_logic ? "ARP ON + KARMA" : "ARP ON, KARMA OFF") : "ARP ON") : "ARP OFF");
+                ui_say(sys.arp_on ? (sys.k_on ? "ARP ON, KARMA OFF" : "ARP ON") : "ARP OFF");
             } else if (sys.page == 9u || (play_last && !sys.arp_on)) {
                 sys.k_on = (uint8_t)!sys.k_on;
-                ui_say(sys.k_on ? (sys.arp_on ? (sys.k_logic ? "KARMA ON + ARP" : "KARMA ON, ARP OFF") : "KARMA ON") : "KARMA OFF");
+                ui_say(sys.k_on ? (sys.arp_on ? "KARMA ON, ARP OFF" : "KARMA ON") : "KARMA OFF");
             } else {                                    /* (elsewhere, the other one running: it stops) */
                 sys.arp_on = sys.k_on = 0;
                 ui_say("STOP");
