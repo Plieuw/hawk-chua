@@ -487,7 +487,7 @@ int main(int argc, char **argv)
     }
     {   /* MOD FX: KNOB 2 the WAVE (SLEW's place) */
         uint8_t pg = sys.page, w0 = sys.mfx_wave, m0 = sys.mfx_mode, x0 = sys.mfx_mix;
-        sys.page = 20; sys.mfx_wave = 5; sys.mfx_mode = MF_RING; sys.mfx_mix = 80; ui_force = 1; ui_draw();
+        sys.page = 20; sys.mfx_wave = 60; sys.mfx_mode = MF_RING; sys.mfx_mix = 80; ui_force = 1; ui_draw();
         bad |= shot(dir, "s_mfx_wave");
         sys.page = pg; sys.mfx_wave = w0; sys.mfx_mode = m0; sys.mfx_mix = x0; ui_force = 1; ui_draw();
     }

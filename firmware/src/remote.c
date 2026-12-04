@@ -149,7 +149,7 @@ static void rm_presets(void)                     /* PRESETS: each preset as a li
             static const char *const WN[4] = {", .mw = ", ", .mwd = ", ", .vel = ", ", .vamt = "};
             if (upre_has(i) && upre_v(i)[PR_N] != 0xFFu) {
                 wv[0] = (uint8_t)(upre_v(i)[PR_N] + 1u);
-                wv[1] = upre_v(i)[PR_N + 1u];
+                wv[1] = (uint8_t)(upre_v(i)[PR_N + 1u] & 127u);
                 wv[2] = (uint8_t)((upre_v(i)[PR_N + 2u] & 63u) + 1u);
                 wv[3] = (uint8_t)(upre_v(i)[PR_N + 3u] & 127u);
             }

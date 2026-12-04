@@ -15,9 +15,9 @@
  *              triplets: a cycle of the circuit each); RING the RATIO to the note (key follow: each resonator's bus
  *              its own circuit at its note x 1/4 .. 24, whole-number ratios, so the sidebands stay harmonic)
  *   mfx_wave   KNOB 2 WAVE (SLEW's place until 2.1.8, SLEW gone): the modulator (VIBRATO, TREMOLO) or the carrier
- *              (RING, SHIFT): the CHUA circuit, or a wave, its shape morphed in steps SINE, SIN>TRI, TRI, TRI>SAW, SAW,
- *              SAW>2SAW, 2xSAW (band-limited: 16 harmonics, one table of 256 a part, made when it changes; no circuit
- *              run then). The depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier
+ *              (RING, SHIFT, FM): from the left SINE, morphing to TRI, to SAW, to 2xSAW (band-limited: 16 harmonics;
+ *              a part's table of 256 mixed from two of mf_wave_tables.h when it moves); at the right end CHUA, the
+ *              circuit (no wave run then). The depth is the MIX's: the vibrato's sweep ~4 ms, the ring the full carrier
  *   mfx_rect   KNOB 3: the modulator ORIGINAL, FULL-WAVE, HALF + or HALF - (rectified: an octave, sharper)
  *   mfx_mix    KNOB 4: dry .. wet
  */
@@ -25,7 +25,9 @@ enum { MF_OFF, MF_VIBRATO, MF_RING, MF_TREMOLO, MF_SHIFT, MF_PM, MF_COUNT };
 static const char *const MF_NAME[MF_COUNT] = {"OFF", "VIBRATO", "RING MOD", "TREMOLO", "SHIFT +/-", "FM (PM)"};
 #define MF_KEYED(m) ((m) == MF_RING || (m) == MF_SHIFT || (m) == MF_PM)   /* (the carrier at the note x the RATIO) */
 static const char *const MF_RECT[4] = {"ORIGINAL", "FULL", "HALF +", "HALF -"};
-static const char *const MF_WAVE_NAME[8] = {"CHUA", "SINE", "SIN>TRI", "TRI", "TRI>SAW", "SAW", "SAW>2SAW", "2xSAW"};
+/* (the MOD FX presets' WAVE, as written there: 0 the circuit, 1 .. 7 SINE, SINE>TRI, TRI, TRI>SAW, SAW, SAW>2SAW,
+ * 2xSAW; on KNOB 2's 0 .. 127) */
+static const uint8_t MF_WAVE_OF[8] = {127, 0, 18, 37, 55, 74, 92, 111};
 #define MF_WLEN 256u                             /* a wave's table (as RING's circuit's cycle, ~256) */
 
 #define MF_VLEN 512u                             /* the vibrato's line (a power of two: ~11.6 ms; at most ~334 used) */
@@ -128,41 +130,40 @@ static inline int32_t mf_clip(int32_t x) { return x > 32767 ? 32767 : x < -32768
 
 /* a WAVE's cycle (1 .. 7) into t[MF_WLEN]: sums of sines (noise.c's table, 16 harmonics at most: no aliasing
  * from the table up to the 16th), neighbours mixed half and half, the peak at 0.6 of full (as the circuit's x) */
-static inline int32_t np_sin(uint32_t ph);      /* (noise.c's sine table, Q32 phase -> Q15: shared) */
-static int32_t mf_sin(uint32_t i) { return np_sin(i << 24); }   /* sin(2 pi i / 256), Q15 */
-static int32_t mf_shape(uint32_t sh, uint32_t i, uint32_t q)   /* (0 SINE, 1 TRI, 2 SAW, 3 2xSAW: Q15 x 16,
-                                                  * unnormalised; q: its quadrature, each harmonic a quarter on) */
+#include "mf_wave_tables.h"
+#define MF_WCHUA 112u                            /* (WAVE 112 ..: the CHUA circuit; 0 .. 111 the waves, morphed) */
+/* the WAVE at w (0 .. 111): SINE (0) .. TRI (37) .. SAW (74) .. 2xSAW (111), each step between two of them a mix
+ * of their tables (MF_BASE: flash, read once a change); tq its quadrature */
+static void mf_wave_make(int16_t *t, int16_t *tq, uint32_t w)
 {
-    int32_t a = 0;
-    uint32_t k;
-    for (k = 1; k <= 16u; k++) {
-        int32_t s = mf_sin(k * i + (q ? 64u : 0u));
-        if (sh == 0u) return s * 16;
-        if (sh == 1u && (k & 1u))                /* (TRI: the odd ones, 1 / k^2, signs alternating) */
-            a += ((k >> 1) & 1u ? -s : s) * 16 / (int32_t)(k * k);
-        else if (sh == 2u)                       /* (SAW: all, 1 / k) */
-            a += s * 16 / (int32_t)k;
-        else if (sh == 3u && !(k & 1u))          /* (2xSAW: the even ones: a saw an octave up) */
-            a += s * 32 / (int32_t)k;
+    uint32_t pos = (w > 111u ? 111u : w) * 768u / 111u, sg = pos >> 8, fr = pos & 255u, i;
+    if (sg > 2u) {
+        sg = 2u;
+        fr = 256u;
     }
-    return a;
-}
-static void mf_wave_fill(int16_t *t, int16_t *tq, uint32_t w)   /* (tq: its quadrature, SHIFT's other half) */
-{
-    static const uint8_t A[8] = {0, 0, 0, 1, 1, 2, 2, 3}, B[8] = {0, 0, 1, 1, 2, 2, 3, 3};
-    int32_t pk = 1, v;
-    uint32_t i;
-    for (i = 0; i < MF_WLEN; i++) {              /* (twice through: the peak, then the table; no buffer, the stack
-                                                  * is the audio interrupt's) */
-        v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
-        pk = v > pk ? v : -v > pk ? -v : pk;
-    }
-    pk = (int32_t)((19660u << 12) / (uint32_t)pk);   /* (the scale, Q12: no 64-bit divide on this core) */
     for (i = 0; i < MF_WLEN; i++) {
-        v = (mf_shape(A[w & 7u], i, 0) + mf_shape(B[w & 7u], i, 0)) / 2;
-        t[i] = (int16_t)mf_clip((v * pk) >> 12);
-        v = (mf_shape(A[w & 7u], i, 1) + mf_shape(B[w & 7u], i, 1)) / 2;
-        tq[i] = (int16_t)mf_clip((v * pk) >> 12);
+        t[i] = (int16_t)((MF_BASE[0][sg][i] * (int32_t)(256u - fr) + MF_BASE[0][sg + 1u][i] * (int32_t)fr) >> 8);
+        tq[i] = (int16_t)((MF_BASE[1][sg][i] * (int32_t)(256u - fr) + MF_BASE[1][sg + 1u][i] * (int32_t)fr) >> 8);
+    }
+}
+static void mf_wave_name(char *d, uint32_t n, uint32_t w)   /* (the screen: what KNOB 2 points at) */
+{
+    static const char *const AT[4] = {"SINE", "TRI", "SAW", "2xSAW"};
+    uint32_t pos = (w > 111u ? 111u : w) * 768u / 111u, sg = pos >> 8, fr = pos & 255u;
+    if (w >= MF_WCHUA) {
+        str_cpy(d, "CHUA", n);
+        return;
+    }
+    if (sg > 2u || fr >= 224u) {
+        str_cpy(d, AT[sg > 2u ? 3u : sg + 1u], n);
+        return;
+    }
+    str_cpy(d, AT[sg], n);
+    if (fr > 32u) {
+        uint32_t l = str_len(d);
+        str_cpy(d + l, ">", n - l);
+        l = str_len(d);
+        str_cpy(d + l, AT[sg + 1u], n - l);
     }
 }
 
@@ -236,9 +237,9 @@ static int mf_gen(uint32_t n, uint32_t pp)
     M->rect = rect;
     M->n = n = n > CTL ? CTL : n;
     {   /* a WAVE: its table (both RING's, read by the voices as the circuit's), made when it changes */
-        uint32_t wv = sys.mfx_wave & 7u;
+        uint32_t wv = (sys.mfx_wave & 127u) < MF_WCHUA ? (sys.mfx_wave & 127u) + 1u : 0u;   /* (M->wave: + 1, 0 CHUA) */
         if (wv && wv != M->wave) {               /* (tab[1]: its quadrature, SHIFT's; RING reads tab[0]) */
-            mf_wave_fill(M->tab[0], M->tab[1], wv);
+            mf_wave_make(M->tab[0], M->tab[1], wv - 1u);
             M->tlen[0] = M->tlen[1] = MF_WLEN;
             M->tcur = 0;
         }

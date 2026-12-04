@@ -138,7 +138,7 @@ static void mfx_set(uint32_t k)                  /* MOD FX as preset k (0: none,
     sys.mfx_rate = (uint8_t)(MF_KEYED(P->mode) ? P->k1 * 128u / MF_NRATIO + 4u : P->k1 * 128u / MF_NDIV + 4u);
     sys.mfx_rect = (uint8_t)((P->rect & 3u) * 32u + 16u);
     sys.mfx_mix = P->mix;
-    sys.mfx_wave = (uint8_t)(P->wave & 7u);
+    sys.mfx_wave = MF_WAVE_OF[P->wave & 7u];
 }
 
 static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets it */
@@ -147,7 +147,7 @@ static int mfx_edited(uint32_t k)                /* MOD FX not as preset k sets 
     if (!k || k > MFX_NPRE)
         return sys.mfx_mix != 0u && sys.mfx_mode % MF_COUNT != MF_OFF;
     P = &MFX_PRE[k - 1u];
-    return sys.mfx_mode != P->mode || sys.mfx_mix != P->mix || sys.mfx_wave != P->wave ||
+    return sys.mfx_mode != P->mode || sys.mfx_mix != P->mix || sys.mfx_wave != MF_WAVE_OF[P->wave & 7u] ||
            (sys.mfx_rect & 127u) >> 5 != P->rect ||
            (MF_KEYED(P->mode) ? (sys.mfx_rate & 127u) * MF_NRATIO / 128u : (sys.mfx_rate & 127u) * MF_NDIV / 128u) != P->k1;
 }
@@ -1045,8 +1045,18 @@ static void pr_mfx_set(uint32_t b)               /* MOD FX from the 25 bits */
     sys.mfx_mix = (uint8_t)(b >> 18 & 127u);
     mfx_norm();
 }
-/* MOD FX's WAVE in a saved preset: bit 7 of values 26, 28, 29 (free there; 0 in one saved before: the CIRCUIT) */
-static uint32_t pr_wave_of(const uint8_t *v) { return (uint32_t)(v[26] >> 7 | (v[28] >> 7) << 1 | (v[29] >> 7) << 2); }
+/* MOD FX's WAVE in a saved preset: its 0 .. 127 in SLEW's bits (9-15, SLEW gone), marked by bit 7 of value PR_N + 1;
+ * a beta's of before 2.1.8's release in bit 7 of values 26, 28, 29 (0 .. 7, MF_WAVE_OF), none: the CIRCUIT */
+static uint32_t pr_wave_of(const uint8_t *v)
+{
+    uint32_t b = 0, k;
+    if (v[PR_N] != 0xFFu && (v[PR_N + 1u] & 128u)) {
+        for (k = 9; k < 16u; k++)
+            b |= (uint32_t)(v[k] >> 7) << (k - 9u);
+        return b;
+    }
+    return MF_WAVE_OF[v[26] >> 7 | (v[28] >> 7) << 1 | (v[29] >> 7) << 2];
+}
 static uint32_t pr_mfx_norm(uint32_t b)          /* (a saved OFF as it loads: VIBRATO, MIX 0) */
 {
     return (b & 3u) == MF_OFF ? (b & ~(3u | 127u << 18)) | MF_VIBRATO : b;
@@ -1131,12 +1141,14 @@ static int upre_save(uint32_t i)                 /* the sound now over preset i:
         uint32_t b = pr_mfx_bits();
         for (k = 0; k < 25u; k++)                /* (+ MOD FX, in the free bits) */
             u->v[j][k] = (uint8_t)((u->v[j][k] & 127u) | (b >> k & 1u) << 7);
-        u->v[j][26] = (uint8_t)((u->v[j][26] & 127u) | (sys.mfx_wave & 1u) << 7);   /* (+ its WAVE) */
-        u->v[j][28] = (uint8_t)((u->v[j][28] & 127u) | (sys.mfx_wave >> 1 & 1u) << 7);
-        u->v[j][29] = (uint8_t)((u->v[j][29] & 127u) | (sys.mfx_wave >> 2 & 1u) << 7);
+        for (k = 9; k < 16u; k++)                /* (+ its WAVE in SLEW's bits, marked below) */
+            u->v[j][k] = (uint8_t)((u->v[j][k] & 127u) | (sys.mfx_wave >> (k - 9u) & 1u) << 7);
+        u->v[j][26] &= 127u;
+        u->v[j][28] &= 127u;
+        u->v[j][29] &= 127u;
     }
     u->v[j][PR_N] = (uint8_t)(sys.mw_target % FEG_NT);       /* (+ the wheel and the velocity) */
-    u->v[j][PR_N + 1u] = (uint8_t)(sys.mw_depth & 127u);
+    u->v[j][PR_N + 1u] = (uint8_t)((sys.mw_depth & 127u) | 128u);   /* (+ bit 7: the WAVE in SLEW's bits) */
     u->v[j][PR_N + 2u] = (uint8_t)(sys.vel_to % VEL_TO_N | PR_MF2 | (sys.mfx_mode % MF_COUNT == MF_SHIFT ? 128u : 0u));
     u->v[j][PR_N + 3u] = (uint8_t)((sys.vel_amt & 127u) | (sys.mfx_mode % MF_COUNT == MF_PM ? 128u : 0u));   /* (+ FM:
                                                   * RING's bits, this its own, as SHIFT's) */
@@ -1629,7 +1641,7 @@ static void settings_boot(void)    /* power-on, before the audio */
         sys.k_lq = (uint8_t)(s.snd >= 35u ? s.k_lq % LQ_N : LQ_OFF);   /* (35: QUANT acts always now: off once) */
         sys.c_inv = (int8_t)(s.snd >= 35u && s.c_inv >= -3 && s.c_inv <= 3 ? s.c_inv : 0);
         sys.c_voice = (uint8_t)(s.snd >= 35u ? s.c_voice & 3u : 0u);
-        sys.mfx_wave = (uint8_t)(s.snd >= 35u ? s.mfx_wave & 7u : 0u);
+        sys.mfx_wave = (uint8_t)(s.snd >= 36u ? s.mfx_wave & 127u : s.snd == 35u ? MF_WAVE_OF[s.mfx_wave & 7u] : 127u);
         sys.k_root = (uint8_t)(s.snd >= 9u ? s.k_root % 13u : 0u);
         sys.arp_slen = (uint8_t)(s.snd >= 12u && s.arp_slen <= 8u ? s.arp_slen : 0u);   /* (12: the VELOCITY SEQ's) */
         sys.menv_target = (uint8_t)(s.snd >= 16u && s.menv_target <= FEG_NT ? s.menv_target : 0u);
@@ -1707,7 +1719,7 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 35;
+    s.snd = 36;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = 0; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
@@ -2018,8 +2030,6 @@ static int ui_cstep(uint32_t c, int32_t *i, int32_t *n)
 {
     int32_t a = -1, m = 0;
     switch (sys.page) {
-    case 20u: if (c == 1u) { a = sys.mfx_wave & 7u; m = 8; }   /* (MOD FX's WAVE: its 8 steps) */
-              break;
     case 5u: if (c == 2u) { int32_t h = (int32_t)(sys.menv_height & 127u) * (sys.menv_height & 0x80u ? -1 : 1);
                             a = (h + 127) / 2; }
              break;
@@ -3793,7 +3803,8 @@ static void ui_draw(void)
         } else
             str_cpy(b, MF_DIV_NAME[mf_div()], sizeof b);
         ui_cell(T_C1, MF_KEYED(mode) ? "1 RATIO" : "1 SYNC", b);
-        ui_cell(T_C2, "2 WAVE", MF_WAVE_NAME[sys.mfx_wave & 7u]);
+        mf_wave_name(b, sizeof b, sys.mfx_wave & 127u);
+        ui_cell(T_C2, "2 WAVE", b);
         ui_cell(T_C3, "3 RECTIFY", MF_RECT[(sys.mfx_rect & 127u) >> 5]);
         fmt_int(v, (int32_t)(sys.mfx_mix * 100u / 127u));
         str_cpy(b, v, sizeof b);
@@ -5019,10 +5030,7 @@ static void ui_input(void)
         knob(&sys.sh_mix, EN_K4, 3);
     } else if (sys.page == 20u) {               /* MOD FX: RATE, WAVE, RECTIFY, MIX */
         knob(&sys.mfx_rate, EN_K1, 0);
-        if ((s = ui_enc(EN_K2)) != 0) {          /* WAVE: the CHUA circuit, then the waves in steps */
-            sys.mfx_wave = (uint8_t)clamp((int32_t)(sys.mfx_wave & 7u) + (s > 0 ? 1 : -1), 0, 7);
-            ui_hot = 1; ui_hot_ms = fm1_ms;
-        }
+        knob(&sys.mfx_wave, EN_K2, 1);           /* WAVE: SINE .. TRI .. SAW .. 2xSAW, at the right end CHUA */
         knob(&sys.mfx_rect, EN_K3, 2);
         knob(&sys.mfx_mix, EN_K4, 3);
     } else if (sys.page == 2u) {

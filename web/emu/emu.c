@@ -266,7 +266,7 @@ static const ed_par_t ED_PAR[] = {
     {"MOD ENV", "BEND", &sys.menv_bend, 0, 127, EK_NUM, 0},
     {"MOD FX", "MODE", &sys.mfx_mode, 1, MF_COUNT - 1, EK_LIST, MF_NAME},
     {"MOD FX", "SYNC / RATIO", &sys.mfx_rate, 0, 127, EK_NUM, 0},
-    {"MOD FX", "WAVE", &sys.mfx_wave, 0, 7, EK_LIST, MF_WAVE_NAME},
+    {"MOD FX", "WAVE", &sys.mfx_wave, 0, 127, EK_NUM, 0},
     {"MOD FX", "RECTIFY", &sys.mfx_rect, 0, 127, EK_NUM, 0},
     {"MOD FX", "MIX", &sys.mfx_mix, 0, 127, EK_NUM, 0},
     {"PLAY", "WHEEL TARGET", &sys.mw_target, 0, FEG_NT - 1, EK_LIST, FEG_T_NAME},
