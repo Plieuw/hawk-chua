@@ -1926,6 +1926,7 @@ int main(int argc, char **argv)
         uint8_t ring0;
         synth_kill(); keys_all_off(); run_ms(50);
                                 /* (one or the other: the handover below) */
+        sys.k_logic = 0;                         /* (one or the other: the handover below, the engine's path) */
         sys.arp_on = 0; sys.osc = 0; sys.fx_mix = 0; sys.sh_mix = 0; sys.attack = 0; sys.sustain = 100;
         sys.release = 20; sys.arp_bpm = 120; sys.arp_swing = 0; sys.feg_on = 0; sys.feg_has = 0;
         KOK(KGE_N == 53u);
@@ -2953,8 +2954,8 @@ int main(int argc, char **argv)
         run_ms(50);
         midi_in(0xFA, 0, 0);
         run_ms(10);
-        okk &= sys.arp_on && !sys.k_on;   /* (the ARP: LOGIC's page is the CHORD page now) */
-        okk &= arp.n == 3u && arp.note[0] == 60u && arp.note[1] == 64u && arp.note[2] == 67u;
+        okk &= sys.arp_on && sys.k_on && sys.k_logic == 1u;   /* (both, together) */
+        okk &= arp.n == 3u && arp.note[0] == 60u && arp.note[1] == 64u && arp.note[2] == 67u && kar.n == 3u;
         w0 = arp_view.w;
         for (b = 0; b < 96u; b++) {
             midi_in(0xF8, 0, 0);
@@ -2964,7 +2965,7 @@ int main(int argc, char **argv)
         midi_in(0xFC, 0, 0);
         run_ms(10);
         okk &= !sys.arp_on && !sys.k_on;
-        check("CLOCK EXTERNAL: MIDI START plays the ARP (C major when no notes), STOP stops it", okk);
+        check("CLOCK EXTERNAL: MIDI START plays the ARP and KARMA (C major when no notes), STOP stops them", okk);
         run_ms(700);
         sys.autoplay = 0;                                    /* AUTOPLAY OFF: START plays nothing */
         midi_in(0xFA, 0, 0);

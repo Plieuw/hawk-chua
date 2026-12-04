@@ -129,10 +129,10 @@ KARMA speelt (START, de clocks, STOP), zodat ander gear meeloopt. CLOCK EXTERNAL
 of TRS, 24 per kwartnoot; START begint het patroon opnieuw); KNOB 1 toont EXT (met het gemeten tempo zolang er clock
 komt; gemeten over een hele kwartnoot, zodat een wiebelende clock een vast tempo geeft) en doet niets, en zonder
 clock wacht hij. Met CLOCK EXTERNAL + AUTOPLAY (SELECT op de MIDI-pagina, helemaal rechts): druk je op het andere apparaat op PLAY (MIDI START of CONTINUE) terwijl
-hier niets speelt, dan gaat de ARP aan; heb je nog geen noten gekozen, dan speelt
-hij C majeur (C E G, gelatcht) tot je een akkoord speelt. STOP daar zet hem uit. Naar de arpeggiators van de Yamaha AN1x en DJX.
-Wat hij speelt gaat over USB-MIDI naar buiten (als USB OUT aan staat). De ARP en KARMA (SEQ) spelen één tegelijk (zie
-onder).
+hier niets speelt, dan gaan de ARP en KARMA samen aan; heb je nog geen noten gekozen, dan spelen
+ze C majeur (C E G, gelatcht) tot je een akkoord speelt. STOP daar zet ze allebei uit. Naar de arpeggiators van de Yamaha AN1x en DJX.
+Wat hij speelt gaat over USB-MIDI naar buiten (als USB OUT aan staat). De ARP en KARMA (SEQ) spelen samen (zie
+onder); speelt de een al, dan zet de knop van de ander hem er meteen bij.
 
 *Twee FM-1's (of andere USB-apparaten) synchroniseren* gaat via TRS, of via een computer of USB-MIDI-hostbox ertussen:
 USB-C naar USB-C tussen twee apparaten werkt niet, want USB heeft altijd een host nodig.
@@ -263,8 +263,10 @@ Het scherm toont het ritme van de GE (hoogte = gewicht, het spelende stapje lich
 als een rol; onderin de klok en de lengte ("20 x 1/16").
 
 **KARMA, de ARP en FREE EG samen.**
-- *Eén tegelijk.* KARMA en de ARP pakken allebei de noten die je vasthoudt; zet je de een aan, dan gaat de
-  ander uit en de vastgehouden noten (ook gelatchte) gaan mee over. Zet je hem uit, dan klinkt het akkoord gewoon.
+- *Samen.* KARMA en de ARP spelen dezelfde vastgehouden noten op één klok: druk je op de knop van de ander terwijl de
+  een speelt, dan komt hij erbij (de ARP begint mee op de maat van KARMA). PLAY op de ARP- of SEQ-pagina zet alleen
+  die ene aan of uit; PLAY op de CHORD-pagina zet ze samen aan en uit. Zet je ze allebei uit, dan klinkt het akkoord
+  gewoon.
 - *CHORD* (SEQ twee keer; tot 2.1.8 stond hier LOGIC). Het akkoord dat je vasthoudt, zoals de ARP en KARMA het spelen:
   KNOB 1 INVERT (ROOT, +1 .. +3: de laagste noot telkens een octaaf omhoog; -1 .. -3: de hoogste omlaag), KNOB 2
   VOICING (CLOSE; DROP 2 en DROP 3: de tweede of derde noot van boven een octaaf omlaag; OPEN: om de noot een octaaf

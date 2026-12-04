@@ -300,8 +300,14 @@ static struct {
     uint32_t gls;                                /* GLISSANDO: semitones played */
     uint8_t pend[ARP_MAXN], pvel[ARP_MAXN], npend;   /* a strum's strings to come (one each ARP_STRUM samples) */
     uint32_t pt;                                 /* samples to the next of them */
+    uint32_t lt;                                 /* LOGIC: clocks since KARMA's phrase started (its steps on them) */
     uint32_t gpos, ggpos;                        /* GROOVE: steps since the start (the VELOCITY SEQ's, the GATE SEQ's) */
+    uint32_t bclk;                               /* its own clock: MIDI clocks since it started (its bars: 96) */
+    uint8_t lslave;                              /* LOGIC: on KARMA's clock (joined at a bar of it, or it at one of ours) */
+    uint8_t krun;                                /* LOGIC: KARMA's phrase plays (karma.c sets it) */
+    uint8_t bar_now;                             /* this block a step on a bar of our own clock (KARMA joins there) */
     int32_t vmul;                                /* GROOVE: this step's velocity, % */
+    uint8_t lpass;                               /* LOGIC: the swung step waiting lets its notes through */
 } arp = {.rng = 0x2545F491u, .ext_age = 0xFFFFFFFFu, .vmul = 100};
 
 /* the ARP page's picture (ui.c): the last steps played, their notes (0: a rest) */
@@ -420,12 +426,16 @@ static uint32_t chord_voice(uint8_t *s, uint8_t *v, uint32_t n)
 
 static uint32_t arp_sorted(uint8_t *s, uint8_t *v)
 {
-    uint32_t i, n = arp.n;
+    uint32_t i, j, n = arp.n;
     for (i = 0; i < n; i++) {
         s[i] = arp.note[i];
         v[i] = arp.vel[i];
     }
-    chord_sort(s, v, n);
+    for (i = 1; i < n; i++)
+        for (j = i; j > 0 && s[j - 1u] > s[j]; j--) {
+            uint8_t t = s[j]; s[j] = s[j - 1u]; s[j - 1u] = t;
+            t = v[j]; v[j] = v[j - 1u]; v[j - 1u] = t;
+        }
     return chord_voice(s, v, n);
 }
 
@@ -687,8 +697,12 @@ static int arp_ext(void) { return !sys.clk_int; }   /* CLOCK EXTERNAL (GLO's SEL
                                                   * without it (no falling back on the BPM); INTERNAL: the BPM */
 static int arp_ext_alive(void) { return arp.ext_age < ARP_EXT_TIMEOUT; }   /* (a clock coming in now) */
 
-/* (LOGIC, the ARP and KARMA on one grid, was here until 2.1.8: its page is the CHORD page now, one plays at a time)
- * NOTE QUANT (the CHORD page): what the ARP or KARMA makes (KARMA's echoes transposed, the ARP's glissando, its octaves folded) put
+/* LOGIC (the ARP and KARMA on at once, the LOGIC page): both play the notes held, on one clock (KARMA's: its phrase
+ * started, its clocks counted), and at each clock their hits meet: OR both sound, AND each only where the other hits
+ * too, XOR each only where the other does not. The meeting is on the straight grid (the clock both count), SWING
+ * after it, each its own; a step let through plays as it would, one held back is a rest (the pattern goes on) */
+static int logic_on(void) { return sys.k_logic && sys.arp_on && sys.k_on; }
+/* LOGIC's NOTE QUANT: what the two make (KARMA's echoes transposed, the ARP's glissando, its octaves folded) put
  * in a key: CHORD the notes held only; AUTO the scale the chord implies from ROOT (major, or minor with a minor third
  * and no major one; the chord's own notes always in); or a scale of its own from ROOT. ROOT (KNOB 3): AUTO the lowest
  * note held, or C .. B. A note outside to the nearest inside (the lower of two as near) */
@@ -735,6 +749,73 @@ static uint32_t logic_q(uint32_t note)
     }
     return note;
 }
+static void arp_lsync(void)                      /* (KARMA's phrase from its start: the pattern too) */
+{
+    arp.lslave = 1;
+    arp.lt = 0;
+    arp.pos = 0;
+    arp.gls = 0;
+    arp.gpos = 0;
+    arp.ggpos = 0;
+}
+static int arp_ltick(void)                       /* (a clock: a step due?) */
+{
+    return ++arp.lt % ARP_TPS[sys.arp_div % ARP_NDIV] == 0u;
+}
+static int arp_would_hit(void)                   /* (the next step plays notes: not a rest, not a tie) */
+{
+    const arp_step_t *st;
+    if (!arp.n)
+        return 0;
+    if (sys.arp_type % ARP_NTYPE < AT_BASIC)
+        return 1;
+    st = &ARP_STEPS[sys.arp_type % ARP_NTYPE - AT_BASIC].s[arp.pos % ARP_STEPS[sys.arp_type % ARP_NTYPE - AT_BASIC].n];
+    return st->sel != ARP_REST && st->sel != ARP_TIE && (st->sel != ARP_PREV || arp_last);
+}
+static void arp_skip(void)                       /* (a step held back: a rest, the pattern on) */
+{
+    arp.pos++;
+    arp_off_all();
+    arp.npend = 0;
+    arp_view.note[arp_view.w++ & 31u] = 0;
+}
+static void arp_lforce(void)                     /* (NOR: neither hit here: the ARP plays its last note, or the lowest
+                                                  * held, in the gap) */
+{
+    uint32_t i, lo = 127u;
+    for (i = 0; i < arp.n; i++)
+        lo = arp.note[i] < lo ? arp.note[i] : lo;
+    arp.t = 0;
+    arp.swing_wait = 0;
+    arp.gate = arp.len * (8u + (sys.arp_gate & 127u) * 92u / 127u) / 100u;
+    arp_skip();
+    if (arp.n) {
+        uint32_t nt = arp_last ? arp_last : lo;
+        arp.vmul = 100;
+        arp_sound(nt, arp.vel[0]);
+        arp_view.note[(arp_view.w - 1u) & 31u] = (uint8_t)nt;
+        arp_view.gate[(arp_view.w - 1u) & 31u] = (uint8_t)arp_gpct();
+    }
+    arp.step++;
+}
+static void arp_lstep(int pass)                  /* (a step due at this clock: through or held back) */
+{
+    uint32_t gate = 8u + (sys.arp_gate & 127u) * 92u / 127u, sw = 50u + (sys.arp_swing & 127u) * 33u / 127u;
+    arp.t = 0;
+    arp.lpass = (uint8_t)pass;
+    if (arp.pos & 1u && sw > 50u) {
+        arp.swing_wait = 1u + arp.len * 2u * (sw - 50u) / 100u;
+    } else {
+        arp.swing_wait = 0;
+        arp.gate = arp.len * arp_gstep(gate) / 100u;
+        if (pass)
+            arp_do_step();
+        else
+            arp_skip();
+        arp.step++;
+    }
+}
+
 /* the clock, once a block: steps at the note value (swung: every second step later by SWING, the AN1x's 50 % none
  * .. 83 % most: its pair split 50:50 .. 83:17), the notes off at the gate */
 /* CLOCK INTERNAL (GLO's SELECT) with USB OUT: the BPM out as MIDI clock (24 a quarter), START when the ARP or KARMA
@@ -811,6 +892,7 @@ static void arp_block(uint32_t n)
     uint32_t tps = ARP_TPS[sys.arp_div % ARP_NDIV], gate = 8u + (sys.arp_gate & 127u) * 92u / 127u;   /* 8..100 % */
     uint32_t sw = 50u + (sys.arp_swing & 127u) * 33u / 127u;                                            /* 50..83 % */
     int due = 0;
+    arp.bar_now = 0;                             /* (only this block's: karma.c reads it right after) */
     if (arp.ext_age < 0xFFFF0000u)
         arp.ext_age += n;
     arp.tick_t += n;
@@ -836,7 +918,11 @@ static void arp_block(uint32_t n)
             due = 1;
         }
     }
-    if (arp.running) {                           /* the first note: at once */
+    if (logic_on() && (arp.lslave || arp.krun)) {   /* (LOGIC, KARMA playing: the steps on its clock, karma.c;
+                                                  * not joined yet: at its next bar) */
+        due = 0;
+        arp.running = 0;
+    } else if (arp.running) {                    /* the first note: at once */
         arp.running = 0;
         due = 1;
         arp.q8 = 0;
@@ -845,8 +931,12 @@ static void arp_block(uint32_t n)
         arp.gls = 0;
         arp.gpos = 0;
         arp.ggpos = 0;
+            arp.bclk = 0;
     }
     if (due) {
+        if (arp.bclk % 96u == 0u)                /* (a bar of our own clock: KARMA joining starts here) */
+            arp.bar_now = 1;
+        arp.bclk += tps;
         arp.t = 0;
         if (arp.pos & 1u && sw > 50u) {          /* the second of a pair: later */
             arp.swing_wait = 1u + arp.len * 2u * (sw - 50u) / 100u;
@@ -878,7 +968,10 @@ static void arp_block(uint32_t n)
         arp.swing_wait = 0;
         arp.t = 0;
         arp.gate = left * arp_gstep(gate) / 100u;
-        arp_do_step();
+        if (!logic_on() || arp.lpass)
+            arp_do_step();
+        else
+            arp_skip();
         arp.step++;
         return;
     }

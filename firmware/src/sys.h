@@ -49,6 +49,8 @@ static volatile struct {
     uint8_t arp_vp, arp_vd;      /* arp.c, the ARP's GROOVE page (ARP 2x): the ARP VELOCITY SEQ (ALGORITHM; 0 off), its DEPTH */
     uint8_t arp_slen;            /* arp.c, the GROOVE page's KNOB 1: the VELOCITY SEQ's length, 1 .. 8 (0: the pattern's own) */
     uint8_t arp_gp, arp_glen;    /* arp.c, the GROOVE page's KNOB 4: the ARP GATE SEQ (0 off: GATE), KNOB 3 its length */
+    uint8_t k_logic, k_inv;      /* karma.c: the ARP with KARMA: always 1 (OR: both on one grid, the notes held to both)
+                                  * since 2.1.8 (LOGIC's page is the CHORD page; AND .. S/R, INVERSE gone from the UI) */
     uint8_t k_lq, k_root;        /* arp.c, the CHORD page (SEQ 2x): the ARP's and KARMA's notes to a key: 0 off, 1 the
                                   * chord, 2 AUTO, 3.. a scale; its root: 0 AUTO (the lowest held), 1..12 C..B */
     int8_t c_inv;                /* arp.c chord_voice, the CHORD page: the chord held inverted, -3 .. +3 (+1: the lowest
@@ -80,4 +82,4 @@ static volatile struct {
          .feg_val = 64, .feg_len = 9, .feg_depth = 127, .feg_target = 0, .feg_on = 0, .feg_has = 0, .feg_npts = 0,
          .k_on = 0, .k_ge = 0, .k_latch = 1, .k_m = {64, 64, 64, 64},
          .mw = 0, .mw_target = 0, .mw_depth = 127, .vel_to = 0, .vel_amt = 64,
-         .tape_lv = {100, 100, 100, 100}, .tape_len = 3, .tape_arm = 0, .tape_spd = 12, .spk_bass = 4, .bend_range = 12, .k_lq = 1, .arp_vd = 100, .lvl_match = 1};
+         .tape_lv = {100, 100, 100, 100}, .tape_len = 3, .tape_arm = 0, .tape_spd = 12, .spk_bass = 4, .bend_range = 12, .k_lq = 1, .k_logic = 1, .arp_vd = 100, .lvl_match = 1};
