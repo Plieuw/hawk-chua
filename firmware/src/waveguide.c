@@ -428,6 +428,7 @@ static void wg_brass_run(wg_brass_t *B, const int32_t *in, int32_t *y, uint32_t 
     uint32_t i, per = wg_per(f0, WG_BR - 8u), bd = per > (3u << 16) ? per - (1u << 15) : 2u << 16;
     uint32_t inc = f0 > 0x20000000u ? 0x40000000u : f0 * 2u, wq;   /* (the half rate's increment) */
     int32_t env = wg_follow(&B->env, in, n), pr, br, R, g, gb, mf;
+    uint32_t rq;
     pr = env * 16 > PX_ONE ? PX_ONE : env * 16;  /* the breath, 0..1 */
     br = pr >> 5;                                /* 0..32768 */
     wq = 0x80000000u - (uint32_t)((((int64_t)br * (9830 + lip * 128)) >> 15) << 16);   /* the pulse's width: a turn
@@ -436,6 +437,7 @@ static void wg_brass_run(wg_brass_t *B, const int32_t *in, int32_t *y, uint32_t 
     g = wg_half(9000 + bright / 4);              /* the walls' low-pass in the loop */
     gb = wg_half(7000 + bright / 4);             /* the bell */
     mf = 9000;                                   /* the mute: 2 sin(pi f / FS_half), ~1 kHz */
+    rq = 0xFFFFFFFFu / (wq >> 16);               /* (a turn / the pulse's width: a multiply a sample, not a division) */
     for (i = 0; i < n; i += 2u) {
         int32_t x = i + 1u < n ? (in[i] + in[i + 1u]) >> 1 : in[i], lips, b, o, t;
         uint32_t ph = B->ph;
@@ -444,8 +446,8 @@ static void wg_brass_run(wg_brass_t *B, const int32_t *in, int32_t *y, uint32_t 
             B->jit = (int32_t)(px_rand(&B->rng) >> 20) - 2048;
         lips = 0;
         if (ph < wq) {                           /* the puff: a raised cosine over wq */
-            uint32_t q = (ph / (wq >> 16)) << 16;   /* (32 bits: ph < wq) */
-            lips = (PX_ONE - (px_sin(q + 0x40000000u) >> 10)) >> 1;
+            uint32_t q = (ph >> 16) * rq;        /* (ph < wq: under a turn) */
+            lips = (PX_ONE - np_sin(q + 0x40000000u) * 32) >> 1;
         }
         lips = px_m(lips, pr, 20) + wg_scream(x, 0);
         b = wg_read(B->bore, WG_BR - 1u, B->w, bd);
@@ -779,6 +781,16 @@ static void wg_piano_run(wg_piano_t *P, const int32_t *in, int32_t *y, uint32_t 
             g[k] = (int32_t)(px_exp2(-(int32_t)e) >> 1);   /* Q15 */
         }
     }
+    int32_t eta[2];
+    uint32_t dm[2];
+    for (k = 0; k < 2u; k++) {   /* the delay: whole samples, then a first-order all-pass for the fraction (0.5 .. 1.5:
+                                  * Thiran), which loses nothing where linear interpolation would damp the top notes'
+                                  * short loops (its coefficient once a block: a division a sample less) */
+        uint32_t fr;
+        dm[k] = (d[k] - 0x8000u) >> 16;
+        fr = d[k] - (dm[k] << 16);               /* 0.5 .. 1.5, Q16 */
+        eta[k] = (int32_t)(((65536 - (int32_t)fr) * 32768) / (65536 + (int32_t)fr));
+    }
     hd = (uint32_t)(((uint64_t)per * (uint32_t)(4096 + pos * 70)) >> 16);   /* the hammer at 1/16 .. 1/5 */
     hd = hd >> 16 < WG_PH - 2u ? hd >> 16 : WG_PH - 2u;
     hd = hd < 1u ? 1u : hd;
@@ -805,7 +817,7 @@ static void wg_piano_run(wg_piano_t *P, const int32_t *in, int32_t *y, uint32_t 
                     int32_t cc0 = P->hy - (P->hu - back), f = 0;
                     if (cc0 > 0) {
                         uint32_t cc = (uint32_t)(cc0 > 50331 ? 50331 : cc0);   /* (3 mm at most) */
-                        uint64_t c25 = (uint64_t)cc * cc * px_isqrt64(cc);
+                        uint64_t c25 = (uint64_t)(cc * cc) * px_isqrt32(cc);   /* (cc < 2^16: 32 bits) */
                         f = (int32_t)(((uint64_t)hkn * c25) >> 28);   /* Q12 N */
                         f = f > 2000000 ? 2000000 : f;
                     }
@@ -825,31 +837,37 @@ static void wg_piano_run(wg_piano_t *P, const int32_t *in, int32_t *y, uint32_t 
         e0 = P->hx * 32 + px_m(P->felt >> 1, P->win, 15);
         P->win -= P->win >> 9;                   /* (~23 ms) */
         P->hb[P->hw] = e0;
-        ex = e0 - P->hb[(P->hw + WG_PH - hd) % WG_PH];
+        {
+            uint32_t hr = P->hw + WG_PH - hd;    /* (hd < WG_PH: one wrap at most, no division) */
+            ex = e0 - P->hb[hr >= WG_PH ? hr - WG_PH : hr];
+        }
         P->hw = P->hw + 1u >= WG_PH ? 0u : P->hw + 1u;
         for (k = 0; k < 2u; k++) {
             int32_t v;
-            {   /* the delay: whole samples, then a first-order all-pass for the fraction (0.5 .. 1.5: Thiran),
-                 * which loses nothing where linear interpolation would damp the top notes' short loops */
-                uint32_t m = (d[k] - 0x8000u) >> 16, fr = d[k] - (m << 16);   /* fr: 0.5 .. 1.5, Q16 */
-                int32_t eta = (int32_t)(((65536 - (int32_t)fr) * 32768) / (65536 + (int32_t)fr)), xr;
-                int32_t t2 = (int32_t)P->w - (int32_t)m;
+            {   /* the delay (eta, dm: above) */
+                int32_t xr, t2 = (int32_t)P->w - (int32_t)dm[k];
                 while (t2 < 0)
                     t2 += (int32_t)WG_PL;
                 xr = P->s[k][t2];
-                v = px_m(eta, xr - P->fy[k], 15) + P->fx[k];
+                v = px_m(eta[k], xr - P->fy[k], 15) + P->fx[k];
                 P->fx[k] = xr;
                 P->fy[k] = v;
             }
             P->lp[k] += px_m(la, v - P->lp[k], 15);
             v = px_m(P->lp[k], g[k], 15);
-            for (j = 0; j < nap; j++) {          /* the stiffness: the all-passes (a x + x1 - a y1) */
-                int32_t a = px_m(c, v - P->apy[k][j], 15) + P->apx[k][j];
-                P->apx[k][j] = v;
-                P->apy[k][j] = a;
-                v = a;
+            {   /* the stiffness: the all-passes (a x + x1 - a y1); a stage's last input is the stage before's last
+                 * output, so only the first keeps its own (apx[k][0]) */
+                int32_t *ay = P->apy[k], x1 = P->apx[k][0];
+                if (nap)
+                    P->apx[k][0] = v;
+                for (j = 0; j < nap; j++) {
+                    int32_t y1 = ay[j], a = px_m(c, v - y1, 15) + x1;
+                    ay[j] = a;
+                    x1 = y1;
+                    v = a;
+                }
             }
-            P->s[k][P->w % WG_PL] = px_clamp(v + (ex >> 1), -8 * PX_ONE, 8 * PX_ONE);
+            P->s[k][P->w] = px_clamp(v + (ex >> 1), -8 * PX_ONE, 8 * PX_ONE);   /* (w < WG_PL: no division) */
             o += v;
         }
         P->w = P->w + 1u >= WG_PL ? 0u : P->w + 1u;
@@ -933,7 +951,7 @@ static void wg_accord_run(wg_accord_t *A, const int32_t *in, int32_t *y, uint32_
         for (k = 0; k < nr; k++) {               /* each reed: out of the slot, the air through */
             int32_t s;
             A->ph[k] += inc[k];
-            s = px_sin(A->ph[k]) >> 15;          /* its swing, Q15 */
+            s = np_sin(A->ph[k]);                /* its swing, Q15 (the table's: px_sin's polynomial costs 6) */
             s = s - w;
             u += s > 0 ? s : 0;
         }

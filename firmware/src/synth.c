@@ -848,6 +848,7 @@ static uint32_t voice_h(const voice_t *v, int32_t *hs)
 /* FREE EG at audio rate (feg.c, LENGTH AM / FM): its loop read at x 1/2 .. 4 the note, every sample, on the voice's
  * level (AM) or its pitch (FM) */
 static struct { uint8_t on, depth, fm, mid; uint32_t r16; const uint8_t *curve; } feg_am;   /* mid: the loop's mean */
+#include "sin_tab.h"                           /* np_sin: a cheap sine (noise.c, the waveguides) */
 #include "resonator.c"                          /* the FX resonators (Rings' models), after the voices */
 #include "shimmer.c"                            /* the shimmer reverb, after the resonator: the stereo output */
 static voice_t *render_tv;                       /* the voice the trace follows (set before the voices render) */
