@@ -10,7 +10,24 @@
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
 const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// the waits on a worker's clock: a page's own setTimeout is held to once a second in a tab in the background (Chrome,
+// later once a minute), so an install with its ~1500 replies of 10 ms each took many minutes there; a worker's timers
+// run on time (the page's own setTimeout when a worker cannot be made)
+let tWorker = null, tSeq = 0;
+const tWait = new Map();
+function after(ms) {
+  if (tWorker === null) {
+    try {
+      const src = "onmessage = (e) => setTimeout(() => postMessage(e.data[0]), e.data[1]);";
+      tWorker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+      tWorker.onmessage = (e) => { const r = tWait.get(e.data); if (r) { tWait.delete(e.data); r(); } };
+      tWorker.onerror = () => { tWorker = false; for (const r of tWait.values()) r(); tWait.clear(); };
+    } catch (_) { tWorker = false; }
+  }
+  if (!tWorker) return new Promise((r) => setTimeout(r, ms));
+  return new Promise((r) => { const id = ++tSeq; tWait.set(id, r); tWorker.postMessage([id, ms]); });
+}
+const sleep = (ms) => after(ms);
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 const PORT_RE = /fm-?1|m-?vave|felucca|hawk|plieuw|ota|composite|sinco|jieli|usb[- ]?midi|usb audio|midi device/i;
 
@@ -91,9 +108,7 @@ class Link {
   drain() { this.q.length = 0; }
   async read(ms) {
     if (!this.q.length) {
-      let tm;
-      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = setTimeout(r, ms); })]);
-      clearTimeout(tm);
+      await Promise.race([new Promise((r) => { this.waiter = r; }), after(ms)]);
       this.waiter = null;
     }
     return this.q.shift() || null;
