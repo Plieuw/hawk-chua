@@ -10,8 +10,10 @@
  *   LEVELS   KNOB 1..4: a blank track's knob arms it, a recorded one's is its level (the mixer's faders)
  *   BPM      (PRESETS) the tempo (the ARP's): the tape's speed and pitch follow it
  *   PLAY     the transport: start (from the loop's start) / stop
- *   REC      record the armed track for one pass of the loop (starting the tape if it stands); again: stop
- *            recording. With PLAY held: erase the armed track
+ *   REC      record the armed track for one pass of the loop, in time: the tape running, from the next bar (the
+ *            loop's start when it is shorter); the tape standing, after a bar's count-in (a click a beat) from the
+ *            loop's start. Again: stop recording (waiting: not recording). With PLAY held: erase the armed track.
+ *            A whole pass done, the next blank track is armed (REC, REC, REC: a layer each)
  *
  * The first recording on a blank tape sets its tempo (TEMPO: the samples a beat then); an erased tape (all four
  * tracks) is blank again. MIDI START puts the tape back at the loop's start. Recording replaces what was on the
@@ -124,7 +126,14 @@ static struct {
     uint32_t inc;                                /* the head's step an output sample, Q16 (speed / TAPE_DIV) */
     uint32_t speed;                              /* Q12: 4096 = the tempo it was recorded at */
     uint32_t rec_left, cell, starts;
-    uint8_t rec_wait;                            /* REC: waiting for a block's start (the coder starts clean there) */
+    uint8_t rec_wait;                            /* REC: waiting for rec_at (a bar, a block's start: the coder starts clean) */
+    uint32_t rec_at;                             /* the cell the take starts at */
+    uint8_t cue;                                 /* REC on a standing tape: the count-in going */
+    int32_t cue_left, cue_beat;                  /* its samples left, a beat's */
+    uint32_t clk, clk_ph, clk_hi;                /* the count-in's click: samples left, its phase, the bar's first */
+    uint32_t show;                               /* the screen: beats to the take's start (counting in, waiting), or
+                                                  * left of it (recording) */
+    volatile uint32_t takes;                     /* whole passes recorded (the screen: the next track armed) */
     ima_t enc, benc;                             /* the recording's coder; the bounce's */
     uint32_t lock_q12, lock_bpm;                 /* a SPEED chosen: exactly this ratio while the BPM stays lock_bpm */
     int32_t acc, accn, lp, lvl[TAPE_NT];
@@ -196,36 +205,60 @@ static uint32_t tape_spb_now(void)
     return 2646000u / bpm;
 }
 
+/* a take on track a: one pass of the loop from the cell at (a block's start), the recording waiting for it */
+static void tape_take(uint32_t a, uint32_t at)
+{
+    if (!tape.spb)                               /* (a blank tape: its tempo now) */
+        tape.spb = tape_spb_now();
+    tape.len = tape_cells(tape.spb);
+    tape.rec = 1;
+    tape.rec_left = tape.len;
+    tape.rec_at = at < tape.len ? at - at % TAPE_KB : 0u;
+    tape.cell = tape.pos >> 16;
+    tape.acc = tape.accn = 0;
+    tape.enc.p = tape.enc.i = 0;
+    tape.rec_wait = 1;
+    if (tape.cell == tape.rec_at) {              /* (there already: now) */
+        tape.rec_wait = 0;
+        tape.has[a] = 1;
+        tape_key(a, tape.cell, &tape.enc);
+    }
+}
 /* every 32 samples (keys.c, the audio interrupt): the UI's requests, the speed, MIDI START */
 static void tape_block(void)
 {
     uint32_t now = tape_spb_now(), t, a = sys.tape_arm % TAPE_NT;
     switch (tape.req) {
-    case 1:                                      /* PLAY: start from the loop's start / stop */
-        tape.playing = (uint8_t)!tape.playing;
+    case 1:                                      /* PLAY: start from the loop's start / stop (a count-in: off) */
+        tape.playing = (uint8_t)(!tape.playing && !tape.cue);
         tape.pos = 0;
         tape.rec = 0;
+        tape.cue = 0;
         break;
-    case 2:                                      /* REC: one pass of the armed track / stop recording */
-        if (tape.rec)
-            tape.rec = 0;
-        else {
-            if (!tape.spb)                       /* (a blank tape: its tempo now) */
+    case 2:                                      /* REC: one pass of the armed track, in time / stop recording */
+        if (tape.rec || tape.cue) {
+            tape.rec = 0;                        /* (recording: the pass so far stays; waiting: nothing recorded) */
+            tape.cue = 0;
+        } else if (!tape.playing) {              /* the tape standing: a bar's count-in at the tempo now */
+            tape.cue = 1;
+            tape.cue_beat = (int32_t)now;
+            tape.cue_left = (int32_t)now * 4;
+        } else {                                 /* the tape running: from the next bar (a block's start there) */
+            uint32_t bc, b, u, at;
+            if (!tape.spb)                       /* (a blank tape running: its tempo now) */
                 tape.spb = now;
             tape.len = tape_cells(tape.spb);
-            if (!tape.playing) {
-                tape.playing = 1;
-                tape.pos = 0;
-            }
-            tape.rec = 1;
-            tape.rec_left = tape.len;
-            tape.cell = tape.pos >> 16;
-            tape.acc = tape.accn = 0;
-            tape.has[a] = 1;
-            tape.rec_wait = (uint8_t)(tape.cell % TAPE_KB != 0u);   /* (from the next block's start: one whole pass) */
-            tape.enc.p = tape.enc.i = 0;
-            if (!tape.rec_wait)
-                tape_key(a, tape.cell, &tape.enc);
+            bc = tape.spb / TAPE_DIV;
+            b = (uint32_t)(tape.len / (bc ? bc : 1u));
+            u = (b < 4u ? (b ? b : 1u) : 4u) * bc;
+            at = ((tape.pos >> 16) / (u ? u : 1u) + 1u) * u;
+            if (at + bc / 2u >= tape.len)        /* (the loop's end: its start; the beats' rounding aside) */
+                at = 0;
+            else if (at - at % TAPE_KB > (tape.pos >> 16))
+                at -= at % TAPE_KB;              /* (the block the bar is in: a moment before it) */
+            else if (at % TAPE_KB)
+                at += TAPE_KB - at % TAPE_KB;    /* (that block begun already: the next, a moment after) */
+            tape_take(a, at >= tape.len ? 0u : at);
         }
         break;
     case 3:                                      /* erase the armed track (all erased: the tape blank) */
@@ -233,6 +266,7 @@ static void tape_block(void)
         tape_dec_lost();
         tape.has[a] = 0;
         tape.rec = 0;
+        tape.cue = 0;
         if (!(tape.has[0] | tape.has[1] | tape.has[2] | tape.has[3]))
             tape.spb = 0;
         break;
@@ -247,6 +281,38 @@ static void tape_block(void)
         break;
     }
     tape.req = 0;
+    if (tape.cue) {                              /* the count-in: a click a beat, then the tape from the loop's start */
+        int32_t b0 = (tape.cue_left - 1) / tape.cue_beat;
+        if (tape.cue_left == tape.cue_beat * 4 || (tape.cue_left - 32 - 1) / tape.cue_beat != b0) {
+            tape.clk = 1600u;                    /* (36 ms) */
+            tape.clk_hi = tape.cue_left == tape.cue_beat * 4;
+        }
+        tape.cue_left -= 32;
+        tape.show = (uint32_t)(tape.cue_left + tape.cue_beat - 1) / (uint32_t)tape.cue_beat;
+        if (tape.cue_left <= 0) {
+            tape.cue = 0;
+            tape.playing = 1;
+            tape.pos = 0;
+            tape_take(a, 0);
+        }
+    }
+    if (tape.rec && tape.spb) {                  /* (the screen: beats to the start, or left) */
+        uint32_t bc = tape.spb / TAPE_DIV, c = tape.pos >> 16;
+        bc = bc ? bc : 1u;
+        if (tape.rec_wait)
+            tape.show = ((tape.rec_at + tape.len - c) % (tape.len ? tape.len : 1u) + bc - 1u) / bc;
+        else
+            tape.show = (tape.rec_left + bc - 1u) / bc;
+    }
+    if (tape.takes & 1u) {                       /* a whole pass done: the next blank track armed (none: as it is) */
+        uint32_t k;
+        for (k = 1; k < TAPE_NT; k++)
+            if (!tape.has[(a + k) % TAPE_NT]) {
+                sys.tape_arm = (uint8_t)((a + k) % TAPE_NT);
+                break;
+            }
+        tape.takes++;
+    }
     if (tape.bounce) {                           /* (a block of 256 cells a call: the 80000 in ~230 ms) */
         static int32_t mixb[TAPE_KB];
         uint32_t c0 = tape.bounce - 1u, e = c0 + TAPE_KB, c, k;
@@ -315,6 +381,16 @@ static void tape_run(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, t, a = sys.tape_arm % TAPE_NT, len = tape.len ? tape.len : 1u;
     int32_t pk[TAPE_NT] = {0, 0, 0, 0};
+    if (tape.clk) {                              /* the count-in's click: a square, 1 kHz (the bar's first: 2), dying */
+        uint32_t inc = tape.clk_hi ? 0x05F0u : 0x02F8u;   /* (Q16 turns a sample: ~2 kHz, ~1 kHz) */
+        for (i = 0; i < n && tape.clk; i++, tape.clk--) {
+            int32_t s = (int32_t)(tape.clk * 6u);   /* (9600 .. 0: a ramp down) */
+            tape.clk_ph += inc;
+            s = tape.clk_ph & 0x8000u ? s : -s;
+            l[i] += s;
+            r[i] += s;
+        }
+    }
     if (!tape.playing)
         return;
     for (i = 0; i < n; i++) {
@@ -322,8 +398,8 @@ static void tape_run(int32_t *l, int32_t *r, uint32_t n)
         int32_t mix = 0;
         for (t = 0; t < TAPE_NT; t++) {
             int32_t s0, s1;
-            if (!tape.lvl[t] || (tape.rec && t == a) || tape.bounce) {   /* (BOUNCE: quiet meanwhile) */
-                if (tape.rec && t == a)
+            if (!tape.lvl[t] || (tape.rec && !tape.rec_wait && t == a) || tape.bounce) {   /* (BOUNCE: quiet) */
+                if (tape.rec && !tape.rec_wait && t == a)
                     tape_dec[t].c = 0xFFFFFFF0u;                 /* (written: seek after) */
                 continue;
             }
@@ -342,19 +418,22 @@ static void tape_run(int32_t *l, int32_t *r, uint32_t n)
             in = in < 0 ? -in : in;
             pk[a] = in > pk[a] ? in : pk[a];
             tape.accn++;
-            if (c != tape.cell && tape.rec_wait) {   /* (waiting: a block's start reached, the pass begins) */
+            if (c != tape.cell && tape.rec_wait) {   /* (waiting: its cell reached, the pass begins) */
                 tape.acc = tape.accn = 0;
                 tape.cell = c;
-                if (c % TAPE_KB == 0u) {
+                if (c == tape.rec_at) {
                     tape.rec_wait = 0;
+                    tape.has[a] = 1;
                     tape_key(a, c, &tape.enc);
                 }
             } else if (c != tape.cell) {
                 tape_wnib(a, tape.cell, ima_enc(&tape.enc, tape.accn ? tape.acc / tape.accn : 0));
                 tape.acc = tape.accn = 0;
                 tape.cell = c;
-                if (!--tape.rec_left)
+                if (!--tape.rec_left) {
                     tape.rec = 0;
+                    tape.takes |= 1u;            /* (tape_block: the next track armed) */
+                }
                 else if (c % TAPE_KB == 0u)
                     tape_key(a, c, &tape.enc);   /* (the coder's state where the block starts) */
             }

@@ -45,7 +45,8 @@
  *   PRESETS  on the FX page: the FX presets (a resonator / waveguide with its knobs), on SHIMMER: the shimmer
  *            presets; elsewhere the sound presets (on KARMA: the tempo)
  *   REC      the TAPE page (tape.c; on FREE EG's page: record there): a four-track reel-to-reel. REC there records
- *            one pass on the armed track (PLAY held: erase it), PLAY the transport, SELECT its two menus: TAPE (KNOB
+ *            one pass on the armed track, in time (the next bar; standing: a bar counted in), then arms the next
+ *            blank one (PLAY held: erase it), PLAY the transport, SELECT its two menus: TAPE (KNOB
  *            1..4: a blank track's knob arms it, a recorded one's is its level; ALGORITHM arms a recorded one) and
  *            SPEED (KNOB 1 the global BPM, KNOB 2 the SPEED in the harmonic series' ratios, 1/2 .. 2/1, each a
  *            chromatic step, the BPM following; KNOB 3 the LENGTH, 1 .. 16 beats; KNOB 4 the pitch)
@@ -3463,7 +3464,9 @@ static void ui_draw(void)
             str_cpy(b, tape.has[i] ? v : "EMPTY", sizeof b);
             if (i == sys.tape_arm % 4u)
             {
-                if (tape.rec)
+                if (tape.cue || (tape.rec && tape.rec_wait))
+                    str_cpy(b, "WAIT", sizeof b);
+                else if (tape.rec)
                     str_cpy(b, "REC", sizeof b);
                 else if (tape.has[i])
                     ui_cat(b, sizeof b, "  ARM");
@@ -3882,7 +3885,13 @@ static void ui_draw(void)
         } else if (sys.page == 12u || sys.page == 13u) {   /* TAPE: the transport, the LENGTH, the speed */
             static const char *const LN[5] = {"1 BEAT", "2 BEATS", "1 BAR", "2 BARS", "4 BARS"};
             uint32_t sp = (tape.speed * 100u + 2048u) / 4096u;
-            str_cpy(a, tape.rec ? "TAPE REC  " : tape.playing ? "TAPE PLAY  " : "TAPE STOP  ", sizeof a);
+            if (tape.cue || (tape.rec && tape.rec_wait) || tape.rec) {   /* (the take: beats to its start, or left) */
+                str_cpy(a, tape.cue ? "COUNT-IN " : tape.rec_wait ? "REC IN " : "REC ", sizeof a);
+                fmt_int(v, (int32_t)tape.show);
+                ui_cat(a, sizeof a, v);
+                ui_cat(a, sizeof a, "  ");
+            } else
+                str_cpy(a, tape.playing ? "TAPE PLAY  " : "TAPE STOP  ", sizeof a);
             if (sys.page == 13u && tape.spb) {   /* (the SPEED menu: the tempo it was recorded at) */
                 fmt_int(v, (int32_t)((2646000u * 2u / tape.spb + 1u) / 2u));
                 ui_cat(a, sizeof a, "AT ");
@@ -4229,7 +4238,7 @@ static void ui_leds(void)
         } else if (!sys.arp_on && !sys.k_on && on &&   /* (stopped, on the ARP's or KARMA's pages: red, ready) */
                    (sys.page == 6u || sys.page == 18u || sys.page == 9u || sys.page == 17u))
             led_on(nl, panel.btn[B_PLAY]);
-        if (sys.page == 12u || sys.page == 13u || ((tape.rec || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
+        if (sys.page == 12u || sys.page == 13u || ((tape.rec || tape.cue || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
             (tape.playing && !tape.rec && on))   /* REC: the TAPE's pages; blinking: recording, the tape running, FREE EG's page (REC records there) */
             led_on(nl, panel.btn[B_REC]);
         if (fm1_ms % (4u * beat) < beat / 2u)    /* SAVE: always, once a bar (4/4: on its first beat) */
@@ -4658,7 +4667,8 @@ static void ui_input(void)
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: record the armed track (PLAY held: erase it) */
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
                 tape.req = er ? 3u : 2u;
-                str_cpy(t, er ? "ERASED TRACK " : tape.rec ? "REC STOP TRACK " : "REC TRACK ", sizeof t);
+                str_cpy(t, er ? "ERASED TRACK " : tape.cue || (tape.rec && tape.rec_wait) ? "REC OFF TRACK " :
+                        tape.rec ? "REC STOP TRACK " : tape.playing ? "REC NEXT BAR TRACK " : "COUNT-IN TRACK ", sizeof t);
                 fmt_int(v, (int32_t)(sys.tape_arm % 4u) + 1);
                 ui_cat(t, sizeof t, v);
                 ui_say(t);
@@ -4781,7 +4791,7 @@ static void ui_input(void)
         for (k = 0; k < 4u; k++) {
             if (tape.has[k] && !(tape.rec && k == sys.tape_arm % 4u))
                 knob(&sys.tape_lv[k], KN[k], k);
-            else if (ui_enc(KN[k]) != 0 && sys.tape_arm != k && !tape.rec) {
+            else if (ui_enc(KN[k]) != 0 && sys.tape_arm != k && !tape.rec && !tape.cue) {
                 sys.tape_arm = (uint8_t)k;
                 str_cpy(t, "ARMED TRACK ", sizeof t);
                 fmt_int(v, (int32_t)k + 1);
@@ -5145,7 +5155,18 @@ static void ui_input(void)
             fx_pos_text(t, sizeof t, 0);
         ui_say(t);
     }
-    if ((s = ui_enc(EN_ALGO)) != 0 && sys.page == 12u) {   /* TAPE: the armed track */
+    {   /* TAPE: a take done (a whole pass): said, with the track armed next */
+        static uint32_t seen;
+        uint32_t tk = tape.takes;
+        if (tk != seen && !(tk & 1u)) {
+            str_cpy(t, "TAKE DONE  ARMED TRACK ", sizeof t);
+            fmt_int(v, (int32_t)(sys.tape_arm % 4u) + 1);
+            ui_cat(t, sizeof t, v);
+            ui_say(t);
+            seen = tk;
+        }
+    }
+    if ((s = ui_enc(EN_ALGO)) != 0 && sys.page == 12u && !tape.rec && !tape.cue) {   /* TAPE: the armed track */
         sys.tape_arm = (uint8_t)clamp((int32_t)sys.tape_arm + (s > 0 ? 1 : -1), 0, 3);
         str_cpy(t, "ARMED TRACK ", sizeof t);
         fmt_int(v, (int32_t)sys.tape_arm + 1);

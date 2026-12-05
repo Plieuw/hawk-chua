@@ -371,7 +371,7 @@ hetzelfde aantal tellen. Lo-fi zoals tape: 11 kHz, 4-bit ADPCM (7,2 s per spoor)
 | SELECT | wisselt tussen de twee menu's: TAPE (links) en SPEED (rechts) |
 | PRESETS | de presets van het geluid (de BPM staat op KNOB 1 van het SPEED-menu) |
 | PLAY | (knippert in het tempo zolang ARP of KARMA aan staat) de band starten (vanaf het begin van de lus) / stoppen |
-| REC | één ronde opnemen op het ARM-spoor (de band start als hij stilstaat); nog een keer: stoppen. Met PLAY ingedrukt: het ARM-spoor wissen |
+| REC | één ronde opnemen op het ARM-spoor, altijd in de maat. Loopt de band: de opname begint op de volgende maat (bij een lus korter dan een maat: het begin van de lus); het scherm telt de tellen af (REC IN 3). Staat de band stil: één maat aftellen met een klik per tel (COUNT-IN 4..1, de eerste tel hoger), dan start de band vanaf het begin en neemt op. Tijdens het wachten of aftellen: REC (of PLAY) breekt af zonder iets op te nemen; tijdens de opname: REC stopt (wat al opgenomen is blijft). Een volle ronde klaar: het volgende lege spoor wordt vanzelf geARMd (TAKE DONE ARMED TRACK 2), dus REC, REC, REC = laag op laag. Met PLAY ingedrukt: het ARM-spoor wissen |
 | OCT- + OCT+ | (ze knipperen op de TAPE-pagina's) beide kort indrukken = BOUNCE: alle sporen, elk op zijn fader, samen op spoor 1 (op 100); sporen 2..4 leeg voor nieuwe opnames, spoor 2 geARMd. (5 s vasthouden blijft UBOOT) |
 
 **SPEED (REC, SELECT rechtsom).** Draai SELECT rechtsom op de TAPE-pagina: het SPEED-menu (linksom: terug naar TAPE;
@@ -383,6 +383,10 @@ dat daarbij hoort (het tempo van de band x de verhouding) en loopt de band preci
 toon en in de maat met ARP en KARMA (draai je daarna aan de BPM, dan is het weer vrije varispeed).
 KNOB 3 LENGTH van de lus: 1 tel, 2 tellen, 1 maat, 2 maten (standaard), 4 maten (zo lang als de band past: 7,2 s, dus 4 maten vanaf ~133 BPM, daaronder 2 maten, dan licht de waarde op);
 KNOB 4 de toonhoogte nu in halve tonen; onderin staat het tempo waarop de band is opgenomen.
+
+Tijdens een opname of het wachten erop wisselt het ARM-spoor niet (knoppen en ALGORITHM). Bovenin staat steeds wat
+de band doet: TAPE STOP / PLAY, COUNT-IN 4..1, REC IN 2 (tellen tot de opname begint) of REC 7 (tellen die nog
+opgenomen worden); op het ARM-spoor zelf WAIT of REC.
 
 De eerste opname op een lege band legt zijn tempo vast; zijn alle vier sporen gewist, dan is de band weer leeg. MIDI
 START zet de band terug naar het begin van de lus. Opnemen vervangt wat er op het spoor stond; het spoor dat je opneemt

@@ -1581,21 +1581,30 @@ int main(int argc, char **argv)
         sys.arp_bpm = 120;
         okk &= tape_cells(2646000u / 120u) == 8u * (2646000u / 120u) / TAPE_DIV;
         sys.tape_len = 2;
-        tape.req = 2;
+        tape.req = 2;                                            /* the tape standing: a bar's count-in, clicking */
         run_ms(5);
-        okk &= tape.playing && tape.rec && tape.spb == 2646000u / 120u && tape.len == 22050u;
+        okk &= tape.cue && !tape.playing && !tape.rec && tape.show == 4u;
+        TAPE_PEAK(400);
+        okk &= pk > 3000;
+        if (!okk) printf("   (tape: count-in cue %u show %u click %d)\n", tape.cue, tape.show, pk);
+        run_ms(1610);                                            /* (the bar at 120: 2 s) */
+        okk &= !tape.cue && tape.playing && tape.rec && !tape.rec_wait && tape.spb == 2646000u / 120u &&
+               tape.len == 22050u && tape.has[0];
+        if (!okk) printf("   (tape: after the count-in cue %u playing %u rec %u wait %u)\n", tape.cue, tape.playing, tape.rec, tape.rec_wait);
         synth_note_on(60, 110);
         run_ms(800);
         synth_note_off(60);
         run_ms(1400);                                            /* (a pass: 2 s) */
-        okk &= !tape.rec && tape.has[0];
+        okk &= !tape.rec && tape.has[0] && sys.tape_arm == 1u;   /* (a whole pass: track 2 armed next) */
         synth_kill();
-        run_ms(333);                                             /* (mid-loop: track 2 from the next block's start) */
-        sys.tape_arm = 1; tape.req = 2; run_ms(1);
-        okk &= tape.rec && (tape.rec_wait || tape.cell % TAPE_KB == 0u);
+        run_ms(333);                                             /* (mid-loop: track 2 from the next bar, here */
+        tape.req = 2; run_ms(1);                                 /* the loop's start) */
+        okk &= tape.rec && tape.rec_wait && tape.rec_at == 0u && !tape.has[1] && tape.show >= 2u;
+        run_ms(1800);
+        okk &= tape.rec && !tape.rec_wait && tape.has[1] && (tape.pos >> 16) < 5000u;   /* (began at the start: 1.8 s on, ~0.35 s into it) */
         run_ms(2100);
-        okk &= !tape.rec && tape.has[1] && !tape.rec_wait;
-        if (!okk) printf("   (tape: overdub rec %u wait %u)\n", tape.rec, tape.rec_wait);
+        okk &= !tape.rec && tape.has[1] && !tape.rec_wait && sys.tape_arm == 2u;
+        if (!okk) printf("   (tape: take 2 rec %u wait %u arm %u)\n", tape.rec, tape.rec_wait, sys.tape_arm);
         sys.tape_arm = 0; tape.has[1] = 0;
         TAPE_PEAK(2000);
         okk &= pk > 1000;                                        /* the note, from the tape */
