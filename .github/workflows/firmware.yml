@@ -1,0 +1,148 @@
+# LIMINAL: on every push (main, beta/...) and pull request, build the firmware and run the host tests; the .fwsc is the
+# run's artifact. A release: Run workflow with a version X.Y.Z, or push a tag vX.Y.Z: a release build and a GitHub
+# pre-release with the .fwsc. Nothing is published to an install page (CLAUDE.md: a build goes to one FM-1 first).
+name: firmware
+
+on:
+  push:
+    branches: [main, "beta/**"]
+    tags: ["v[0-9].[0-9]*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "make a release of this commit: its version X.Y.Z (e.g. 1.9.9); the tag vX.Y.Z is made with it"
+        required: false
+        default: ""
+      draft:
+        description: "the release as a draft (not published: to try its .fwsc first; publish it on GitHub later)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The JieLi toolchain is Linux x86-64; Felucca runs it in debian:bookworm-slim, so the same here.
+    container: debian:bookworm-slim
+    env:
+      JIELI_TOOLCHAIN: /opt/jieli/toolchain
+      AC79_SDK: /opt/ac79-sdk
+    steps:
+      - name: Packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            git ca-certificates curl xz-utils python3 python3-pil python3-fonttools python3-pip gcc libc6-dev clang lld >/dev/null
+
+      - uses: actions/checkout@v4
+
+      - name: Cache the JieLi toolchain and SDK files
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/jieli
+            /opt/ac79-sdk
+          key: jieli-toolchain-ac79-sdk-v1.2.1-2023-12-13
+
+      - name: JieLi toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sh tools/get_toolchain.sh /opt/jieli
+          test -x /opt/jieli/toolchain/pi32v2/bin/clang
+
+      - name: JieLi AC79 SDK (the three files the package needs)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          tmp=$(mktemp -d)
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 --filter=blob:none --sparse \
+              https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$tmp/sdk" \
+            && git -C "$tmp/sdk" sparse-checkout set cpu/wl82/tools \
+            || { rm -rf "$tmp/sdk"; git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+                   https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$tmp/sdk"; }
+          mkdir -p "$AC79_SDK/cpu/wl82/tools/cfg"
+          cp "$tmp/sdk/cpu/wl82/tools/uboot.boot" "$tmp/sdk/cpu/wl82/tools/cfg_tool.bin" "$AC79_SDK/cpu/wl82/tools/"
+          cp "$tmp/sdk/cpu/wl82/tools/cfg/eq_cfg_hw.bin" "$AC79_SDK/cpu/wl82/tools/cfg/"
+          cp "$tmp/sdk/LICENSE"* "$AC79_SDK/" 2>/dev/null || true
+          rm -rf "$tmp"
+
+      - name: Version
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.release }}" ]; then
+            echo "release=${{ github.event.inputs.release }}" >> "$GITHUB_OUTPUT"
+            echo "label=v${{ github.event.inputs.release }}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "release=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "label=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=" >> "$GITHUB_OUTPUT"
+            echo "label=v0.1-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          report() {   # a failed build's last lines as an annotation on the run's page
+            tail -n 25 build-log.txt | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > build-tail.txt
+            echo "::error title=build failed::$(cat build-tail.txt)"
+            exit 1
+          }
+          if [ -n "${{ steps.ver.outputs.release }}" ]; then
+            ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
+            cp "build/liminal-${{ steps.ver.outputs.release }}.fwsc" build/liminal.fwsc
+          else
+            FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
+          fi
+          grep -E "^  (ok|FAIL) " build-log.txt | sed 's/^/::notice title=build check::/' || true
+
+      - name: Tests
+        run: sh tests/run_tests.sh
+
+      - name: Firmware file
+        uses: actions/upload-artifact@v4
+        with:
+          name: liminal-${{ steps.ver.outputs.label }}
+          path: |
+            build/liminal.fwsc
+            build/felucca.bin
+            build/felucca.sym
+
+      - name: Release files
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: build/release-${{ steps.ver.outputs.release }}/
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf release/LICENSES.tar.gz -C release LICENSES
+          TAG="${GITHUB_REF_NAME}"
+          [ -n "${{ github.event.inputs.release }}" ] && TAG="v${{ github.event.inputs.release }}"
+          gh release create "$TAG" $(find release -maxdepth 1 -type f) --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "LIMINAL $TAG" \
+            --notes "Untested on hardware until said otherwise. Try on one FM-1 with an FM-1 Transporter at hand. Install: python3 tools/fm1_install.py liminal.fwsc"
