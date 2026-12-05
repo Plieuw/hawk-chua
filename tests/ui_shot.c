@@ -828,8 +828,8 @@ int main(int argc, char **argv)
 
     edges = btn_bit(B_SEQ);              /* the KARMA page: off, then on with a phrase playing (filled in) */
     ui_input();
-    if (!sys.k_on) {                     /* (opened: it plays at once) */
-        printf("ui shots: opening the KARMA page did not start KARMA\n");
+    if (sys.k_on || !play_last) {        /* (opened: chosen, PLAY starts it; nothing by itself) */
+        printf("ui shots: opening the KARMA page started KARMA, or did not choose it\n");
         bad = 1;
     }
     sys.k_on = 0;

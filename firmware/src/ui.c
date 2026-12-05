@@ -1842,6 +1842,8 @@ static uint8_t ble_sel;            /* selected nearby BLE-MIDI peripheral on the
 static char ui_event[24];
 static uint32_t ui_event_ms, ui_hot_ms;
 static uint8_t ui_hot = 0xFF;      /* the cell whose knob turned last (its value in the accent colour, 1 s) */
+static uint8_t play_last;          /* PLAY outside the ARP / KARMA pages: 0 the ARP, 1 KARMA (the last chosen) */
+static int32_t ui_hot_kv = -1;     /* its value, 0 .. 127 as its cell shows it (the keys show it too: ui_leds) */
 
 static void ui_say(const char *s)                    /* the status line, for 2 s */
 {
@@ -2112,6 +2114,8 @@ static void ui_cell(uint32_t i, const char *label, const char *value)
     }
     if (ns > 12 || cur >= 0)                     /* (many: a range; modulated: as a range) */
         ns = 0;
+    if (hot[0] == '1' && kv >= 0)                /* (the keys show it: ui_leds) */
+        ui_hot_kv = cur >= 0 ? cur : kv;
     ks[0] = (char)(kv + 2);
     ks[1] = (char)(lo + 1);
     ks[2] = (char)(hi + 1);
@@ -3886,7 +3890,7 @@ static void ui_draw(void)
             static const char *const LN[5] = {"1 BEAT", "2 BEATS", "1 BAR", "2 BARS", "4 BARS"};
             uint32_t sp = (tape.speed * 100u + 2048u) / 4096u;
             if (tape.cue || (tape.rec && tape.rec_wait) || tape.rec) {   /* (the take: beats to its start, or left) */
-                str_cpy(a, tape.cue ? "COUNT-IN " : tape.rec_wait ? "REC IN " : "REC ", sizeof a);
+                str_cpy(a, tape.cue == 1u ? "COUNT-IN " : tape.cue || tape.rec_wait ? "REC IN " : "REC ", sizeof a);
                 fmt_int(v, (int32_t)tape.show);
                 ui_cat(a, sizeof a, v);
                 ui_cat(a, sizeof a, "  ");
@@ -4163,6 +4167,18 @@ static void ui_leds(void)
         if (wait && fm1_ms % beat < beat / 6u)
             notes = 0xFFFFFFFFu;
     }
+    if (tape.cue || (tape.rec && tape.rec_wait)) {   /* TAPE's take to come: the top twelve keys count its beats down,
+                                                  * three a beat (lit: the beats left; the one going blinks), no
+                                                  * click to be heard: on stage only the keys see it */
+        uint32_t left = tape.show > 4u ? 4u : tape.show, k;
+        for (k = 0; k < 12u; k++) {
+            uint32_t bt = k / 3u, key = NKEYS - 12u + k;
+            notes &= ~(1u << key);
+            mid &= ~(1u << key);
+            if (bt + 1u < left || (bt + 1u == left && (fm1_ms / 125u & 1u)))
+                notes |= 1u << key;
+        }
+    }
     if (fm1_in.buttons & btn_bit(B_HOME)) {     /* HOME held: OP1, OP2 (the part edited: lit; the other: blinking,
                                                   * MULTI on), MONO, POLY (the part's: lit; the other: blinking) */
         uint32_t bl = fm1_ms / 250u & 1u, mo = part_mono[sys.multi ? part_edit : 0u];
@@ -4175,10 +4191,31 @@ static void ui_leds(void)
             notes |= 1u << KEY_MONO;
         if (!mo || bl)
             notes |= 1u << KEY_POLY;
-    } else if (sys.page == 0u && ui_hot < 4u && fm1_ms - ui_hot_ms < 800u) {   /* an oscillator knob turned: the keys a bar of
-                                                  * its value, low to high */
-        uint32_t nk = 1u + (uint32_t)us_kn(ui_hot) * (NKEYS - 1u) / 127u;
-        mid |= (nk >= 32u ? 0xFFFFFFFFu : (1u << nk) - 1u) & ~notes;   /* (dimmed: a value, not notes) */
+    } else if (!tape.cue && !(tape.rec && tape.rec_wait)) {   /* a knob turned (any page): the keys a bar of its
+                                                  * value, low to high, dimmed, the key where it stands bright; the bar
+                                                  * grows to it from the left when first touched, glides after it as it
+                                                  * turns, and folds back to the left when let go */
+        static int32_t d8;                       /* the place shown, keys Q8 */
+        static uint32_t seen_ms;
+        int32_t kv = sys.page == 0u && ui_hot < 4u ? (int32_t)us_kn(ui_hot) : ui_hot_kv;
+        int hot = ui_hot < 4u && fm1_ms - ui_hot_ms < 1000u && kv >= 0;
+        if (hot) {
+            int32_t t8 = kv * (int32_t)(NKEYS - 1u) * 256 / 127, st = (t8 - d8) / 3;
+            if (fm1_ms - seen_ms > 1200u)
+                d8 = 0;                          /* (a fresh touch: from the left) */
+            seen_ms = fm1_ms;
+            d8 += st ? st : t8 > d8 ? 1 : t8 < d8 ? -1 : 0;
+        } else if (d8 > 0) {
+            d8 -= d8 / 3 + 32;                   /* (let go: folding back) */
+            d8 = d8 < 0 ? 0 : d8;
+        }
+        if (hot || d8 > 0) {
+            uint32_t at = (uint32_t)(d8 + 128) >> 8;
+            at = at >= NKEYS ? NKEYS - 1u : at;
+            mid |= ((1u << at) - 1u) & ~notes;   /* (dimmed: a value, not notes) */
+            if (hot)
+                notes |= 1u << at;               /* (where it stands: bright) */
+        }
     }
     for (i = 0; i < NKEYS; i++)
         if ((notes >> i) & 1u)
@@ -4198,14 +4235,15 @@ static void ui_leds(void)
                                                   * as the ENV page's lamp glows, and on while the sound rings out (an
                                                   * FX's or the reverb's tail: the output over ~-46 dB) */
         led_on(nl, panel.btn[B_ENV]);
-    {   /* the next to start blinks in the tempo: at first SEQ; KARMA playing, the ARP (LOGIC: the two together); the ARP
-         * playing, SEQ; both playing: both lit */
+    {   /* ARP, SEQ: lit while playing; the one chosen (pressed last, or its page) and not playing blinks in the tempo,
+         * as PLAY's red does: PLAY starts it */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm);
         int on = fm1_ms % beat < beat / 2u;
-        int inv_seq = !sys.k_on && (!sys.arp_on || sys.k_logic), inv_arp = sys.k_on && !sys.arp_on && sys.k_logic;
-        if (inv_arp ? on : sys.arp_on || sys.page == 6u || sys.page == 18u)
+        int karma = sys.page == 9u || (sys.page != 6u && sys.page != 18u && play_last);
+        int logic = sys.page == 17u;             /* (LOGIC: PLAY starts both) */
+        if (sys.arp_on || ((!karma || logic) && on))
             led_on(nl, panel.btn[B_ARP]);
-        if (inv_seq ? on : sys.k_on || sys.page == 9u || sys.page == 17u)
+        if (sys.k_on || ((karma || logic) && on))
             led_on(nl, panel.btn[B_SEQ]);
     }
     if (sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u || sys.multi)   /* (lit: MULTI on too) */
@@ -4232,12 +4270,16 @@ static void ui_leds(void)
          * recording: twice as fast */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm), ph = fm1_ms % beat;
         int on = ph < beat / 2u, on2 = ph % (beat / 2u) < beat / 4u;
-        if ((sys.arp_on || sys.k_on) && on) {    /* PLAY (and its green): the ARP or KARMA on */
-            led_on(nl, panel.btn[B_PLAY]);
-            nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
-        } else if (!sys.arp_on && !sys.k_on && on &&   /* (stopped, on the ARP's or KARMA's pages: red, ready) */
-                   (sys.page == 6u || sys.page == 18u || sys.page == 9u || sys.page == 17u))
-            led_on(nl, panel.btn[B_PLAY]);
+        {   /* PLAY: green in the tempo while the ARP or KARMA plays; red, on the other half of the beat, while the
+             * one chosen (ARP / SEQ last pressed, or the page's) waits for PLAY to start it: green and red taking
+             * turns = one plays, the next is ready */
+            int karma = sys.page == 9u || (sys.page != 6u && sys.page != 18u && play_last);
+            int ready = sys.page == 17u ? !(sys.arp_on && sys.k_on) : karma ? !sys.k_on : !sys.arp_on;
+            if ((sys.arp_on || sys.k_on) && on)
+                nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
+            if (ready && (sys.arp_on || sys.k_on ? !on : on) && sys.page != 12u && sys.page != 13u)
+                led_on(nl, panel.btn[B_PLAY]);
+        }
         if (sys.page == 12u || sys.page == 13u || ((tape.rec || tape.cue || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
             (tape.playing && !tape.rec && on))   /* REC: the TAPE's pages; blinking: recording, the tape running, FREE EG's page (REC records there) */
             led_on(nl, panel.btn[B_REC]);
@@ -4376,7 +4418,6 @@ static void knob(volatile uint8_t *p, uint32_t role, uint32_t cell)
 
 static int8_t oct_was;                           /* the octave before the OCTs went down (BOUNCE gives it back) */
 static uint8_t oct_both;                         /* OCT- and OCT+ both held: 1, 2 (a BOUNCE made) */
-static uint8_t play_last;                        /* PLAY outside the ARP / KARMA pages: 0 the ARP, 1 KARMA (the last opened) */
 /* AUTO SAVE: the state kept, so switching the FM-1 off (its switch: no warning) loses little: 30 s after the last
  * change the settings saved (the preset, the knobs, the pages' settings; power-on applies its own rules on them as
  * ever: PLAY off ...). The flash write stops the CPU for a moment (a hiccup in the sound, the LEDs flashing): only
@@ -4668,7 +4709,8 @@ static void ui_input(void)
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
                 tape.req = er ? 3u : 2u;
                 str_cpy(t, er ? "ERASED TRACK " : tape.cue || (tape.rec && tape.rec_wait) ? "REC OFF TRACK " :
-                        tape.rec ? "REC STOP TRACK " : tape.playing ? "REC NEXT BAR TRACK " : "COUNT-IN TRACK ", sizeof t);
+                        tape.rec ? "REC STOP TRACK " : tape.playing || tape_seq() ? "REC NEXT BAR TRACK " :
+                        "COUNT-IN TRACK ", sizeof t);
                 fmt_int(v, (int32_t)(sys.tape_arm % 4u) + 1);
                 ui_cat(t, sizeof t, v);
                 ui_say(t);
@@ -4680,37 +4722,18 @@ static void ui_input(void)
                 ui_force = 1;
             }
             break;
-        case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME; PLAY starts it */
-            if (sys.k_on && !sys.arp_on && sys.page != 6u && sys.page != 18u) {   /* (KARMA playing: the ARP joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.arp_on = 1;
-                ui_say("ARP + KARMA ON");
-            }
-            if (sys.page != 6u && sys.page != 18u && !sys.arp_on) {   /* (opened: it plays at once, AUTOPLAY: no notes
-                                                         * chosen yet: C major, latched) */
-                sys.arp_on = 1;
-                rt_auto = 3;
-                ui_say(sys.k_on ? "ARP + KARMA ON" : "ARP ON");
-            }
+        case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME: the ARP chosen, PLAY
+                                                         * starts it (nothing starts by itself: a live set's next part) */
+            if (sys.page != 6u && sys.page != 18u && !sys.arp_on)
+                ui_say(sys.k_on ? "ARP NEXT: PLAY JOINS IT" : "ARP NEXT: PLAY STARTS IT");
             sys.page = sys.page == 6u ? 18u : sys.page == 18u ? 0u : 6u;   /* (the ARP, its GROOVE, back) */
             play_last = 0;
             ui_force = 1;
             break;
-        case B_SEQ:                                     /* the KARMA page, the LOGIC page, back HOME; PLAY starts it */
-            if (sys.arp_on && !sys.k_on && sys.page != 9u && sys.page != 17u) {   /* (the ARP playing: KARMA joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.k_on = 1;
-                ui_say("ARP + KARMA ON");
-            }
-            if (sys.page != 9u && sys.page != 17u && !sys.k_on) {   /* (opened: it plays at once, as the ARP) */
-                sys.k_on = 1;
-                rt_auto = 3;
-                ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
-            }
+        case B_SEQ:                                     /* the KARMA page, the LOGIC page, back HOME: KARMA chosen, PLAY
+                                                         * starts it */
+            if (sys.page != 9u && sys.page != 17u && !sys.k_on)
+                ui_say(sys.arp_on ? "SEQ NEXT: PLAY JOINS IT" : "SEQ NEXT: PLAY STARTS IT");
             sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, LOGIC, back) */
             play_last = 1;
             ui_force = 1;
@@ -4726,15 +4749,20 @@ static void ui_input(void)
                     sys.k_logic = 1;
                 sys.arp_on = sys.k_on = (uint8_t)both;
                 ui_say(both ? "ARP + KARMA ON" : "STOP");
-            } else if (sys.page == 6u || sys.page == 18u || (sys.page != 9u && !play_last && !sys.k_on)) {
-                sys.arp_on = (uint8_t)!sys.arp_on;
-                ui_say(sys.arp_on ? (sys.k_on ? (sys.k_logic ? "ARP ON + KARMA" : "ARP ON, KARMA OFF") : "ARP ON") : "ARP OFF");
-            } else if (sys.page == 9u || (play_last && !sys.arp_on)) {
-                sys.k_on = (uint8_t)!sys.k_on;
-                ui_say(sys.k_on ? (sys.arp_on ? (sys.k_logic ? "KARMA ON + ARP" : "KARMA ON, ARP OFF") : "KARMA ON") : "KARMA OFF");
-            } else {                                    /* (elsewhere, the other one running: it stops) */
-                sys.arp_on = sys.k_on = 0;
-                ui_say("STOP");
+            } else {                                    /* the one chosen (its page, else the last opened): off -> on
+                                                         * (the other playing: together, LOGIC), on -> off */
+                int karma = sys.page == 9u || (sys.page != 6u && sys.page != 18u && play_last);
+                uint8_t *on = karma ? &sys.k_on : &sys.arp_on, other = karma ? sys.arp_on : sys.k_on;
+                if (!*on) {
+                    if (other && !sys.k_logic)
+                        sys.k_logic = 1;
+                    *on = 1;
+                    rt_auto = 3;                        /* (no notes chosen yet: C major, latched) */
+                    ui_say(karma ? (other ? "KARMA ON + ARP" : "KARMA ON") : (other ? "ARP ON + KARMA" : "ARP ON"));
+                } else {
+                    *on = 0;
+                    ui_say(karma ? (other ? "KARMA OFF, ARP PLAYS" : "KARMA OFF") : (other ? "ARP OFF, KARMA PLAYS" : "ARP OFF"));
+                }
             }
             break;
         case B_LFO:                                     /* the FREE EG page and back (REC records there) */

@@ -1581,11 +1581,11 @@ int main(int argc, char **argv)
         sys.arp_bpm = 120;
         okk &= tape_cells(2646000u / 120u) == 8u * (2646000u / 120u) / TAPE_DIV;
         sys.tape_len = 2;
-        tape.req = 2;                                            /* the tape standing: a bar's count-in, clicking */
+        tape.req = 2;                                            /* the tape standing: a bar's count-in, silent */
         run_ms(5);
-        okk &= tape.cue && !tape.playing && !tape.rec && tape.show == 4u;
+        okk &= tape.cue == 1u && !tape.playing && !tape.rec && tape.show == 4u;
         TAPE_PEAK(400);
-        okk &= pk > 3000;
+        okk &= pk < 50;
         if (!okk) printf("   (tape: count-in cue %u show %u click %d)\n", tape.cue, tape.show, pk);
         run_ms(1610);                                            /* (the bar at 120: 2 s) */
         okk &= !tape.cue && tape.playing && tape.rec && !tape.rec_wait && tape.spb == 2646000u / 120u &&
@@ -1660,6 +1660,27 @@ int main(int argc, char **argv)
         sys.arp_bpm = 120; sys.tape_lv[0] = 100;
 #undef TAPE_PEAK
         check("TAPE: recorded, played back, its fader, varispeed with the BPM, BOUNCE, erased, stopped", okk);
+        {   /* live: the ARP playing, the tape standing: REC starts the take at the ARP's next bar, no count-in */
+            uint32_t ms = 0, ck0 = sys.clk_int, b0 = 0;
+            okk = 1;
+            sys.clk_int = 1; sys.arp_bpm = 120; sys.arp_on = 1;
+            midi_in(0x90, 60, 100);
+            run_ms(700);
+            tape.req = 2; run_ms(1);
+            okk &= tape.cue == 2u && !tape.playing;
+            while (tape.cue && ms < 2200u) { block(); ms++; b0 = arp.bclk % 96u; }
+            okk &= !tape.cue && tape.playing && tape.rec && b0 < 24u && ms > 100u;
+            if (!okk) printf("   (tape live: cue %u playing %u rec %u bar pos %u after %u blocks)\n", tape.cue, tape.playing, tape.rec, b0, ms);
+            tape.req = 2; run_ms(5);
+            tape.req = 3; run_ms(5);
+            tape.req = 1; run_ms(5);
+            if (tape.playing) { tape.req = 1; run_ms(5); }
+            midi_in(0x80, 60, 0);
+            sys.arp_on = 0; sys.clk_int = (uint8_t)ck0;
+            run_ms(50);
+            okk &= !tape.playing && !tape.rec && !tape.cue;
+            check("TAPE: REC with the ARP playing and the tape standing: the take from the ARP's next bar", okk);
+        }
     }
     {   /* velocity on the sound: BRIGHT closes a soft note's gate, FM makes its depth shallower; OFF changes nothing */
         int okk = 1;

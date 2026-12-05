@@ -611,6 +611,7 @@ static void keys_block_(void)
     arp_block(CTL);
 #endif
     audio_sample_clock += CTL;
+    tape_bar = arp.bar_now;       /* (the ARP's bar, for TAPE's REC: karma_block clears it) */
     karma_block(CTL);
     {   /* GATE FIT (synth.c): a quarter of the ARP's gate, of KARMA's step */
         uint32_t c = 0;

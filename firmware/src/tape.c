@@ -11,8 +11,10 @@
  *   BPM      (PRESETS) the tempo (the ARP's): the tape's speed and pitch follow it
  *   PLAY     the transport: start (from the loop's start) / stop
  *   REC      record the armed track for one pass of the loop, in time: the tape running, from the next bar (the
- *            loop's start when it is shorter); the tape standing, after a bar's count-in (a click a beat) from the
- *            loop's start. Again: stop recording (waiting: not recording). With PLAY held: erase the armed track.
+ *            loop's start when it is shorter); the tape standing, from the next bar of what plays (the ARP's, KARMA's,
+ *            the MIDI clock's), or, nothing playing, after a bar counted in, silently (the keys count the beats: the
+ *            screen and the stage stay quiet), from the loop's start. Again: stop recording (waiting: not
+ *            recording). With PLAY held: erase the armed track.
  *            A whole pass done, the next blank track is armed (REC, REC, REC: a layer each)
  *
  * The first recording on a blank tape sets its tempo (TEMPO: the samples a beat then); an erased tape (all four
@@ -128,9 +130,10 @@ static struct {
     uint32_t rec_left, cell, starts;
     uint8_t rec_wait;                            /* REC: waiting for rec_at (a bar, a block's start: the coder starts clean) */
     uint32_t rec_at;                             /* the cell the take starts at */
-    uint8_t cue;                                 /* REC on a standing tape: the count-in going */
-    int32_t cue_left, cue_beat;                  /* its samples left, a beat's */
-    uint32_t clk, clk_ph, clk_hi;                /* the count-in's click: samples left, its phase, the bar's first */
+    uint8_t cue;                                 /* REC on a standing tape: 1 counting in, 2 waiting for what plays to
+                                                  * reach its next bar */
+    int32_t cue_left, cue_beat;                  /* the count-in's samples left, a beat's */
+    uint32_t kbar;                               /* KARMA's bar last seen */
     uint32_t show;                               /* the screen: beats to the take's start (counting in, waiting), or
                                                   * left of it (recording) */
     volatile uint32_t takes;                     /* whole passes recorded (the screen: the next track armed) */
@@ -205,6 +208,20 @@ static uint32_t tape_spb_now(void)
     return 2646000u / bpm;
 }
 
+/* something playing (the ARP, KARMA, a MIDI clock coming in): REC on a standing tape starts at its next bar */
+static uint8_t tape_bar;                         /* (keys.c: this block a bar of the ARP's own clock) */
+static int tape_seq(void)
+{
+    return (sys.arp_on && arp.n) || (sys.k_on && kar.running) || (arp_ext() && arp_ext_alive());
+}
+static uint32_t tape_seq_pos(void)               /* its place in the bar, MIDI clocks (0 .. 95) */
+{
+    if (arp_ext())
+        return arp.clk % 96u;
+    if (sys.k_on && kar.running)
+        return (kar.gt - kar.bar0) % 96u;
+    return arp.bclk % 96u;
+}
 /* a take on track a: one pass of the loop from the cell at (a block's start), the recording waiting for it */
 static void tape_take(uint32_t a, uint32_t at)
 {
@@ -239,10 +256,13 @@ static void tape_block(void)
         if (tape.rec || tape.cue) {
             tape.rec = 0;                        /* (recording: the pass so far stays; waiting: nothing recorded) */
             tape.cue = 0;
-        } else if (!tape.playing) {              /* the tape standing: a bar's count-in at the tempo now */
-            tape.cue = 1;
+        } else if (!tape.playing) {              /* the tape standing: what plays, its next bar; else a bar counted in */
+            tape.cue = tape_seq() ? 2u : 1u;
             tape.cue_beat = (int32_t)now;
             tape.cue_left = (int32_t)now * 4;
+            tape.kbar = (kar.gt - kar.bar0) / 96u;
+            if (tape.cue == 2u)
+                tape.cue_left = (int32_t)arp.clk;   /* (the MIDI clocks seen: a bar from the next) */
         } else {                                 /* the tape running: from the next bar (a block's start there) */
             uint32_t bc, b, u, at;
             if (!tape.spb)                       /* (a blank tape running: its tempo now) */
@@ -281,15 +301,27 @@ static void tape_block(void)
         break;
     }
     tape.req = 0;
-    if (tape.cue) {                              /* the count-in: a click a beat, then the tape from the loop's start */
-        int32_t b0 = (tape.cue_left - 1) / tape.cue_beat;
-        if (tape.cue_left == tape.cue_beat * 4 || (tape.cue_left - 32 - 1) / tape.cue_beat != b0) {
-            tape.clk = 1600u;                    /* (36 ms) */
-            tape.clk_hi = tape.cue_left == tape.cue_beat * 4;
+    if (tape.cue == 2u && !tape_seq()) {        /* (what played stopped: a count-in instead, from now) */
+        tape.cue = 1;
+        tape.cue_beat = (int32_t)now;
+        tape.cue_left = (int32_t)now * 4;
+    }
+    if (tape.cue) {                              /* the count-in (the keys show it, ui.c), or what plays to its bar:
+                                                  * then the tape from the loop's start */
+        int go;
+        if (tape.cue == 2u) {
+            uint32_t kb = (kar.gt - kar.bar0) / 96u, q = 96u - tape_seq_pos();
+            go = tape_bar || (sys.k_on && kar.running && kb != tape.kbar) || (arp_ext() && tape_seq_pos() == 0u &&
+                 arp.clk != tape.cue_left);
+            tape.kbar = kb;
+            tape.cue_left = (int32_t)arp.clk;    /* (MIDI clock: the clocks last seen, so a bar's is taken once) */
+            tape.show = (q + 23u) / 24u;
+        } else {
+            tape.cue_left -= 32;
+            tape.show = (uint32_t)(tape.cue_left + tape.cue_beat - 1) / (uint32_t)tape.cue_beat;
+            go = tape.cue_left <= 0;
         }
-        tape.cue_left -= 32;
-        tape.show = (uint32_t)(tape.cue_left + tape.cue_beat - 1) / (uint32_t)tape.cue_beat;
-        if (tape.cue_left <= 0) {
+        if (go) {
             tape.cue = 0;
             tape.playing = 1;
             tape.pos = 0;
@@ -381,16 +413,6 @@ static void tape_run(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, t, a = sys.tape_arm % TAPE_NT, len = tape.len ? tape.len : 1u;
     int32_t pk[TAPE_NT] = {0, 0, 0, 0};
-    if (tape.clk) {                              /* the count-in's click: a square, 1 kHz (the bar's first: 2), dying */
-        uint32_t inc = tape.clk_hi ? 0x05F0u : 0x02F8u;   /* (Q16 turns a sample: ~2 kHz, ~1 kHz) */
-        for (i = 0; i < n && tape.clk; i++, tape.clk--) {
-            int32_t s = (int32_t)(tape.clk * 6u);   /* (9600 .. 0: a ramp down) */
-            tape.clk_ph += inc;
-            s = tape.clk_ph & 0x8000u ? s : -s;
-            l[i] += s;
-            r[i] += s;
-        }
-    }
     if (!tape.playing)
         return;
     for (i = 0; i < n; i++) {
