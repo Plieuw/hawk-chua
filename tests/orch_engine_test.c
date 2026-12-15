@@ -44,9 +44,11 @@ int main(void)
         orch_get_stats(&s);
     }
     assert(s.active_voices==0);
-    for(i=0;i<12;i++) assert(orch_enqueue_note_on((uint8_t)(48+i),(uint8_t)(48+i),100,(uint8_t)(i&3)));
+    for(i=0;i<20;i++) assert(orch_enqueue_note_on((uint8_t)(48+i),(uint8_t)(48+i),100,(uint8_t)(i&3)));
     orch_render_q15(audio,256);
-    orch_get_stats(&s); assert(s.active_voices==8 && s.voice_steals==4);
+    orch_get_stats(&s);
+    assert(s.active_voices==ORCH_MAX_VOICES && s.voice_steals==4);
+    for(i=0;i<ORCH_PART_COUNT;i++) assert(s.part_active_voices[i]==ORCH_VOICES_PER_PART);
     orch_init();
     for(i=0;i<=ORCH_EVENT_CAPACITY;i++) (void)orch_enqueue_note_on(60,60,100,0);
     orch_get_stats(&s); assert(s.event_overflows>0);
