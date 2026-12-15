@@ -233,7 +233,7 @@ static void pedal_release(void)
 
 /* MIDI control changes: the XG / GM map (as on a Yamaha MU90) where the sound has the thing (bank select: 4 banks of
  * 128 presets, LSB or MSB 0 .. 3; 71 .. 74: the HOME page's knobs). Not here: portamento (5, 65, 84: no glide), RPN / NRPN (the bend's range: the SOUND page), omni / mono */
-static void midi_cc(uint32_t cc, uint32_t v)
+static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
 {
     uint32_t k;
     switch (cc) {
@@ -245,7 +245,17 @@ static void midi_cc(uint32_t cc, uint32_t v)
         break;
     case 7: mcc.vol = (uint8_t)v; break;         /* MAIN VOLUME (100: as it was; synth_render) */
     case 10: mcc.pan = (uint8_t)v; break;        /* PAN: the balance */
-    case 11: mcc.expr = (uint8_t)v; break;       /* EXPRESSION */
+    case 11:                                      /* EXPRESSION: musical level, after the player's excitation */
+        mcc.expr = (uint8_t)v;
+#if FELUCCA_ORCH
+        orch_set_player_expression((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+#endif
+        break;
+    case 2:                                       /* BREATH: instrument-specific excitation pressure */
+#if FELUCCA_ORCH
+        orch_set_player_breath((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+#endif
+        break;
     case 64:                                     /* HOLD 1: the notes sound on (and the PIANO's dampers stay up) */
         sys.pedal = v >= 64u;
         if (!sys.pedal)
@@ -349,6 +359,12 @@ static void midi_in_block(void)
                 bank_msb_b = (uint8_t)d2;
             else if (st == 0xB0u && d1 == 32u)
                 bank_lsb_b = (uint8_t)d2;
+#if FELUCCA_ORCH
+            else if (st == 0xB0u && d1 == 11u)
+                orch_set_player_expression(1u, (uint16_t)((d2 * 32767u) / 127u));
+            else if (st == 0xB0u && d1 == 2u)
+                orch_set_player_breath(1u, (uint16_t)((d2 * 32767u) / 127u));
+#endif
             else if (st == 0xB0u && (d1 == 123u || d1 == 120u))
                 for (uint32_t k2 = 0; k2 < 128u; k2++)
                     synth_note_off_b(k2);
@@ -368,7 +384,7 @@ static void midi_in_block(void)
         else if (st == 0x80u || st == 0x90u)     /* (note on with velocity 0 is a note off) */
             note_end(d1);
         else if (st == 0xB0u)
-            midi_cc(d1, d2);
+            midi_cc(d1, d2, 0u);
         else if (st == 0xD0u) {                  /* aftertouch (channel pressure): the breath (resonator.c) */
             sys.at = (uint8_t)d1;
             sys.at_seen = 1;
