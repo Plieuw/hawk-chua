@@ -12,7 +12,7 @@ void orch_sequence_config_init(orch_sequence_config_t *c)
 {
     uint8_t i;
     if(!c) return;
-    orch_event_zero(c,0,sizeof(*c));
+    orch_event_zero(c,sizeof(*c));
     orch_tonnetz_config_init(&c->tonnetz);
     orch_arp_config_init(&c->arp);
     for(i=0u;i<ORCH_TONNETZ_LANES;i++) c->family[i]=ORCH_ARP_FAMILY_STRINGS;
@@ -23,8 +23,8 @@ void orch_sequence_init(void)
     orch_sequence_config_init(&sequence_config);
     orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
     orch_arp_init(&arp_state);
-    orch_event_zero(&sequence_stats,0,sizeof(sequence_stats));
-    orch_event_zero(lane_count,0,sizeof(lane_count));
+    orch_event_zero(&sequence_stats,sizeof(sequence_stats));
+    orch_event_zero(lane_count,sizeof(lane_count));
 }
 static void reset_states_preserving_ids(void)
 {
@@ -42,13 +42,13 @@ void orch_sequence_configure(const orch_sequence_config_t *c)
     if(!c) return;
     sequence_config=*c;
     reset_states_preserving_ids();
-    orch_event_zero(&sequence_stats,0,sizeof(sequence_stats));
-    orch_event_zero(lane_count,0,sizeof(lane_count));
+    orch_event_zero(&sequence_stats,sizeof(sequence_stats));
+    orch_event_zero(lane_count,sizeof(lane_count));
 }
 void orch_sequence_reset(void)
 {
     reset_states_preserving_ids();
-    orch_event_zero(lane_count,0,sizeof(lane_count));
+    orch_event_zero(lane_count,sizeof(lane_count));
 }
 void orch_sequence_set_chord(uint8_t root_pc,uint8_t minor)
 {
@@ -97,7 +97,7 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
                              step_frames,step_ticks,intents,ORCH_TONNETZ_LANES);
     if(!n) return 0u;
     orch_tonnetz_get_metrics(&tonnetz_state,&distance,&tension,&movement);
-    orch_event_zero(lane_count,0,sizeof(lane_count));
+    orch_event_zero(lane_count,sizeof(lane_count));
     for(i=0u;i<n;i++) {
         uint8_t lane=intents[i].section;
         orch_arp_context_t context;
