@@ -1,10 +1,10 @@
 # ORCH simple FM1 interface
 
-Status: interaction contract and audit; the legacy HAWK CHUA screen has not yet been wired to ORCH. Keep the existing interface byte-for-byte in behavior when `FELUCCA_ORCH=0`.
+Status: ORCH-only native renderer and first live controls implemented on `orch/first-engine`; full page contract is not yet complete. Keep the existing interface unchanged when `FELUCCA_ORCH=0`.
 
 ## Audit result
 
-The current `ui.c` describes and implements the HAWK CHUA pages (circuit/noise, ENV, FX, ARP, KARMA/SEQ, MIDI and tape). It does not yet expose the ORCH engine's four parts, 16-voice pool, Tonnetz lanes or per-part envelope API. Do not relabel the old controls and silently reinterpret saved HAWK CHUA presets.
+The legacy `ui.c` remains the HAWK CHUA interface when ORCH is disabled. ORCH uses a separately guarded renderer and its own control APIs; do not relabel old controls or reinterpret saved HAWK CHUA presets.
 
 ## Simple page model
 
@@ -34,7 +34,7 @@ Current renderer routes the existing page IDs to the six visual scenes without c
 - FX / page 2 → SPACE
 - GLO / page 7 remains the existing MIDI page
 
-This is deliberately a rendering milestone, not a completed interaction milestone. The page visuals use the native 240×124 canvas and existing LCD drawing primitives. HOME reads allocator telemetry; ENVELOPE reads the selected part's envelope. The first encoder actions are now live in the main-loop dispatcher: HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR through the public envelope API; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. The stage-range graphic reads the selected instrument profile and performance meters follow the UI values. Remaining work: instrument preset naming/persistence, section range/pan, articulation/realism, Tonnetz lane/path/ARP focus, shared room parameters/sends, scene save/load and full input/LED polish. Do not treat this as a finished playable ORCH UI.
+The native 240×124 renderer is now paired with live main-loop controls. HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ/TONNETZ edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP edits ornament probability/density and staccato/spiccato gate; opening ARP only enables articulation capabilities, while probability and density remain zero until the user raises them. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
 
 The renderer is main-loop display code only. It does not run in the audio callback and does not write engine structures. Build with `FELUCCA_ORCH=1` to compile the ORCH page path; build with `FELUCCA_ORCH=0` to retain the legacy renderer. A complete target build and LCD/hardware review are still required before installation.
 
