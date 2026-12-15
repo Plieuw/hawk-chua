@@ -213,6 +213,7 @@ static void start_voice(const orch_event_t *e)
         v->source_note=e->note;
         v->velocity=e->velocity;
         v->part=e->part & 3u;
+        v->instrument=part_instrument[v->part];
         v->player=(uint8_t)(best & 3u);
         v->env=0;
         v->active=1;
