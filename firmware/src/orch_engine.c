@@ -8,14 +8,20 @@
 #include <stddef.h>
 
 #define ORCH_ENV_MAX 32767u
-#define ATTACK_STEP 18u
+#define ORCH_ENV_Q16_MAX (32767u << 16)
+#define ORCH_SAMPLE_RATE 44100u
+#define ORCH_ENVELOPE_MAX_MS 20000u
 #define BASE_GAIN 2300
 #define PARTS 4u
+enum { ENV_OFF=0, ENV_ATTACK, ENV_HOLD, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
 
 typedef struct {
     uint32_t phase, increment, age, source_event_id, noise_state;
-    uint16_t env, velocity, attack_step, note_id, transient_env;
-    uint8_t active, releasing, source_note, pitch, part, player, instrument, source;
+    uint32_t env_q16, env_step_q16, env_target_q16, env_remaining;
+    uint32_t attack_frames, hold_frames, decay_frames, release_frames;
+    uint16_t velocity, note_id, transient_env, sustain_q15;
+    uint8_t active, releasing, env_stage, one_shot;
+    uint8_t source_note, pitch, part, player, instrument, source;
     uint8_t section, articulation;
 } orch_voice_t;
 enum { EV_ON=1, EV_OFF=2, EV_ALL_OFF=3 };
@@ -29,6 +35,8 @@ static uint32_t next_source_event_id;
 static uint16_t player_expr[PARTS];
 static uint16_t player_breath[PARTS];
 static uint8_t part_instrument[PARTS];
+static orch_envelope_t part_envelope[PARTS];
+static uint8_t part_envelope_override[PARTS];
 static uint8_t event_source;
 static uint16_t master_gain;
 static uint32_t voice_clock;
@@ -43,53 +51,141 @@ static int32_t sine_interp(uint32_t phase)
 }
 typedef struct {
     uint16_t h2,h3,h4;
-    uint16_t attack,decay,sustain,noise;
-    uint8_t noise_decay_shift,release_shift,low_note,high_note;
+    uint16_t attack_ms,hold_ms,decay_ms,sustain_q15,release_ms,noise;
+    uint8_t one_shot,noise_decay_shift,low_note,high_note;
 } orch_instrument_profile_t;
-#define PROF(h2,h3,h4,a,d,s,n,nds,rs,lo,hi) {h2,h3,h4,a,d,s,n,nds,rs,lo,hi}
-/* Lightweight additive/one-shot profiles. Ranges are practical orchestral approximations;
-   these are playable timbral sketches, not sampled or physically complete instruments. */
+#define PROF(h2,h3,h4,a,h,d,s,r,n,os,nds,lo,hi) {h2,h3,h4,a,h,d,s,r,n,os,nds,lo,hi}
+/* Profile envelopes describe the instrument's natural response. These are compact
+   synthesis starting points, not claims of complete physical/acoustic modelling. */
 static const orch_instrument_profile_t instrument_profile[ORCH_INSTRUMENT_COUNT] = {
-    PROF(7000,3600,1300,16,2,24500,450,14,10,55,103), /* violin */
-    PROF(6200,3000,900,16,2,24500,400,14,10,48,96), /* viola */
-    PROF(5600,2400,700,14,2,24500,350,14,10,36,84), /* cello */
-    PROF(4700,1700,400,12,2,24500,300,14,10,28,67), /* contrabass */
-    PROF(300,4200,1600,24,2,22500,700,14,10,74,108), /* piccolo */
-    PROF(900,650,180,22,2,22500,650,14,10,60,96), /* flute */
-    PROF(1200,900,250,20,2,22500,750,14,10,53,89), /* alto flute */
-    PROF(7200,4200,1600,22,2,23000,650,14,10,58,91), /* oboe */
-    PROF(6000,3600,1300,20,2,23000,700,14,10,48,84), /* English horn */
-    PROF(900,5000,1700,22,2,22500,550,14,10,65,100), /* E-flat clarinet */
-    PROF(1800,900,350,20,2,22500,500,14,10,50,94), /* clarinet */
-    PROF(3900,2300,900,18,2,22500,600,14,10,34,82), /* bass clarinet */
-    PROF(6100,2700,900,20,2,23000,750,14,10,34,78), /* bassoon */
-    PROF(5000,1900,500,16,2,23000,700,14,10,22,64), /* contrabassoon */
-    PROF(9000,6000,3600,26,3,24500,400,14,10,54,94), /* trumpet */
-    PROF(7500,4800,2500,24,3,24500,350,14,10,55,94), /* cornet */
-    PROF(6200,3400,1400,22,3,24500,450,14,10,48,86), /* flugelhorn */
-    PROF(5200,2300,1000,20,3,24500,300,14,10,41,82), /* French horn */
-    PROF(8000,5000,2500,22,3,24500,350,14,10,40,77), /* trombone */
-    PROF(6200,3400,1400,20,3,24500,400,14,10,34,72), /* bass trombone */
-    PROF(6600,3900,1600,22,3,24500,350,14,10,34,76), /* euphonium */
-    PROF(5000,2700,1000,18,3,24500,300,14,10,28,67), /* tuba */
-    PROF(10000,6500,3000,150,4,11000,1300,12,10,24,103), /* harp */
-    PROF(12000,7500,4500,180,5,9500,1800,12,10,21,108), /* piano */
-    PROF(14000,9000,6000,190,5,8500,1200,12,10,60,108), /* celesta */
-    PROF(4000,1200,300,64,1,30000,250,14,10,36,96), /* organ */
-    PROF(12500,2500,1000,100,5,7000,1800,12,10,36,84), /* timpani */
-    PROF(15000,10000,7000,200,5,6500,700,12,10,79,108), /* glockenspiel */
-    PROF(14000,8500,5000,190,5,7000,1000,12,10,65,96), /* xylophone */
-    PROF(11000,5000,2200,170,5,8500,900,12,10,45,88), /* marimba */
-    PROF(9000,5000,2000,150,4,10000,800,13,10,53,89), /* vibraphone */
-    PROF(13000,8000,6000,170,4,6500,1600,13,10,48,84), /* tubular bells */
-    PROF(4000,10000,7000,180,4,4500,10500,14,11,72,108), /* triangle */
-    PROF(2500,4000,5000,100,3,3000,14000,15,11,45,96), /* cymbals */
-    PROF(6000,2500,1000,100,5,4500,12500,13,10,38,76), /* snare drum */
-    PROF(12000,2000,500,120,5,3500,6500,13,10,28,60), /* bass drum */
-    PROF(3500,4000,3000,90,3,4000,14500,15,11,36,84), /* tam-tam */
-    PROF(10000,3000,500,180,6,3000,4500,12,10,60,96) /* woodblock */
+    PROF(7000,3600,1300,38,12,170,25000,320,450,0,14,55,103), /* violin */
+    PROF(6200,3000,900,42,12,190,24800,350,400,0,14,48,96), /* viola */
+    PROF(5600,2400,700,55,14,220,24500,410,350,0,14,36,84), /* cello */
+    PROF(4700,1700,400,70,16,250,24000,470,300,0,14,28,67), /* contrabass */
+    PROF(300,4200,1600,12,0,100,27500,130,700,0,14,74,108), /* piccolo */
+    PROF(900,650,180,24,0,130,27000,180,650,0,14,60,96), /* flute */
+    PROF(1200,900,250,28,0,150,26800,210,750,0,14,53,89), /* alto flute */
+    PROF(7200,4200,1600,14,0,110,26500,170,650,0,14,58,91), /* oboe */
+    PROF(6000,3600,1300,22,0,150,26000,220,700,0,14,48,84), /* English horn */
+    PROF(900,5000,1700,12,0,100,27000,140,550,0,14,65,100), /* E-flat clarinet */
+    PROF(1800,900,350,18,0,120,26800,160,500,0,14,50,94), /* clarinet */
+    PROF(3900,2300,900,22,0,160,26500,220,600,0,14,34,82), /* bass clarinet */
+    PROF(6100,2700,900,28,0,170,26000,240,750,0,14,34,78), /* bassoon */
+    PROF(5000,1900,500,35,0,190,25500,280,700,0,14,22,64), /* contrabassoon */
+    PROF(9000,6000,3600,18,8,130,26000,190,400,0,14,54,94), /* trumpet */
+    PROF(7500,4800,2500,20,8,140,26000,200,350,0,14,55,94), /* cornet */
+    PROF(6200,3400,1400,24,8,160,25800,230,450,0,14,48,86), /* flugelhorn */
+    PROF(5200,2300,1000,38,12,190,25500,280,300,0,14,41,82), /* French horn */
+    PROF(8000,5000,2500,24,8,150,26000,210,350,0,14,40,77), /* trombone */
+    PROF(6200,3400,1400,28,8,170,25800,240,400,0,14,34,72), /* bass trombone */
+    PROF(6600,3900,1600,25,8,160,26000,220,350,0,14,34,76), /* euphonium */
+    PROF(5000,2700,1000,34,8,190,25500,260,300,0,14,28,67), /* tuba */
+    PROF(10000,6500,3000,2,0,1900,0,700,1300,1,12,24,103), /* harp */
+    PROF(12000,7500,4500,3,0,2600,0,260,1800,1,12,21,108), /* piano */
+    PROF(14000,9000,6000,2,0,1800,0,380,1200,1,12,60,108), /* celesta */
+    PROF(4000,1200,300,5,0,15,32767,65,250,0,14,36,96), /* organ */
+    PROF(12500,2500,1000,3,0,1800,0,900,1800,1,12,36,84), /* timpani */
+    PROF(15000,10000,7000,2,0,1500,0,800,700,1,12,79,108), /* glockenspiel */
+    PROF(14000,8500,5000,2,0,850,0,650,1000,1,12,65,96), /* xylophone */
+    PROF(11000,5000,2200,3,0,1100,0,700,900,1,12,45,88), /* marimba */
+    PROF(9000,5000,2000,3,0,1800,0,850,800,1,13,53,89), /* vibraphone */
+    PROF(13000,8000,6000,3,0,2400,0,1200,1600,1,13,48,84), /* tubular bells */
+    PROF(4000,10000,7000,2,0,3200,0,1600,10500,1,14,72,108), /* triangle */
+    PROF(2500,4000,5000,3,0,4200,0,2200,14000,1,15,45,96), /* cymbals */
+    PROF(6000,2500,1000,2,0,900,0,650,12500,1,13,38,76), /* snare drum */
+    PROF(12000,2000,500,2,0,650,0,420,6500,1,13,28,60), /* bass drum */
+    PROF(3500,4000,3000,3,0,4800,0,2600,14500,1,15,36,84), /* tam-tam */
+    PROF(10000,3000,500,2,0,500,0,400,4500,1,12,60,96) /* woodblock */
 };
 #undef PROF
+static uint32_t envelope_ms_to_frames(uint16_t ms)
+{
+    uint32_t frames;
+    if(ms>ORCH_ENVELOPE_MAX_MS) ms=(uint16_t)ORCH_ENVELOPE_MAX_MS;
+    frames=((uint32_t)ms*ORCH_SAMPLE_RATE+500u)/1000u;
+    return frames?frames:0u;
+}
+static void envelope_begin_ramp(orch_voice_t *v,uint8_t stage,uint32_t target,uint32_t frames)
+{
+    uint32_t diff;
+    v->env_stage=stage;
+    v->env_target_q16=target;
+    v->env_remaining=frames;
+    diff=(target>v->env_q16)?(target-v->env_q16):(v->env_q16-target);
+    if(!frames || !diff) v->env_step_q16=0u;
+    else {
+        v->env_step_q16=(diff+frames-1u)/frames;
+        if(!v->env_step_q16) v->env_step_q16=1u;
+    }
+}
+static void envelope_begin_decay(orch_voice_t *v)
+{
+    uint32_t target=(uint32_t)v->sustain_q15<<16;
+    envelope_begin_ramp(v,ENV_DECAY,target,v->decay_frames);
+    if(!v->env_remaining) {
+        v->env_q16=target;
+        if(v->one_shot && !v->sustain_q15) { v->active=0u; v->env_stage=ENV_OFF; }
+        else v->env_stage=ENV_SUSTAIN;
+    }
+}
+static void envelope_after_attack(orch_voice_t *v)
+{
+    v->env_q16=ORCH_ENV_Q16_MAX;
+    if(v->hold_frames) {
+        v->env_stage=ENV_HOLD;
+        v->env_remaining=v->hold_frames;
+    } else envelope_begin_decay(v);
+}
+static void envelope_start(orch_voice_t *v)
+{
+    envelope_begin_ramp(v,ENV_ATTACK,ORCH_ENV_Q16_MAX,v->attack_frames);
+    if(!v->env_remaining) envelope_after_attack(v);
+}
+static void envelope_release(orch_voice_t *v)
+{
+    if(!v->active || v->env_stage==ENV_RELEASE) return;
+    v->releasing=1u;
+    envelope_begin_ramp(v,ENV_RELEASE,0u,v->release_frames);
+    if(!v->env_remaining) {
+        v->env_q16=0u;
+        v->env_stage=ENV_OFF;
+        v->active=0u;
+    }
+}
+static void envelope_advance(orch_voice_t *v)
+{
+    if(!v->active) return;
+    if(v->env_stage==ENV_HOLD) {
+        if(v->env_remaining) --v->env_remaining;
+        if(!v->env_remaining) envelope_begin_decay(v);
+        return;
+    }
+    if(v->env_stage==ENV_ATTACK || v->env_stage==ENV_DECAY || v->env_stage==ENV_RELEASE) {
+        if(v->env_remaining) {
+            if(v->env_q16<v->env_target_q16) {
+                uint32_t next=v->env_q16+v->env_step_q16;
+                v->env_q16=(next>v->env_target_q16)?v->env_target_q16:next;
+            } else if(v->env_q16>v->env_target_q16) {
+                v->env_q16=(v->env_q16-v->env_target_q16>v->env_step_q16)?
+                    v->env_q16-v->env_step_q16:v->env_target_q16;
+            }
+            --v->env_remaining;
+        }
+        if(!v->env_remaining) {
+            v->env_q16=v->env_target_q16;
+            if(v->env_stage==ENV_ATTACK) envelope_after_attack(v);
+            else if(v->env_stage==ENV_DECAY) {
+                if(v->one_shot && !v->sustain_q15) { v->active=0u; v->env_stage=ENV_OFF; }
+                else v->env_stage=ENV_SUSTAIN;
+            } else if(v->env_stage==ENV_RELEASE) { v->active=0u; v->env_stage=ENV_OFF; }
+        }
+    }
+}
+static void envelope_from_profile(orch_envelope_t *e,const orch_instrument_profile_t *p)
+{
+    e->attack_ms=p->attack_ms; e->hold_ms=p->hold_ms; e->decay_ms=p->decay_ms;
+    e->sustain_q15=p->sustain_q15; e->release_ms=p->release_ms; e->one_shot=p->one_shot;
+}
 static int32_t voice_wave(orch_voice_t *v)
 {
     const orch_instrument_profile_t *p=&instrument_profile[v->instrument];
@@ -140,17 +236,26 @@ static void start_voice(const orch_event_t *e)
         v->part=e->part;
         v->instrument=part_instrument[v->part];
         v->source=e->source;
-        v->attack_step=instrument_profile[v->instrument].attack;
+        {
+            const orch_envelope_t *pe=&part_envelope[v->part];
+            v->attack_frames=envelope_ms_to_frames(pe->attack_ms);
+            v->hold_frames=envelope_ms_to_frames(pe->hold_ms);
+            v->decay_frames=envelope_ms_to_frames(pe->decay_ms);
+            v->release_frames=envelope_ms_to_frames(pe->release_ms);
+            v->sustain_q15=pe->sustain_q15;
+            v->one_shot=pe->one_shot;
+        }
         v->noise_state=0x9E3779B9u^e->source_event_id^((uint32_t)e->pitch<<16)^e->note_id;
         if(!v->noise_state) v->noise_state=1u;
         v->transient_env=32767u;
         v->player=(e->player<PARTS)?e->player:(uint8_t)(best & 3u);
         v->section=e->section;
         v->articulation=e->articulation;
-        v->env=0;
-        v->active=1;
-        v->releasing=0;
+        v->env_q16=0u;
+        v->active=1u;
+        v->releasing=0u;
         v->age=++voice_clock;
+        envelope_start(v);
     }
     stats.note_ons++;
     if(e->source==ORCH_EVENT_SOURCE_ARP) stats.arp_note_ons++;
@@ -174,15 +279,21 @@ static void apply_event(const orch_event_t *e)
     else if(e->type==ORCH_EVENT_ALL_OFF) {
         uint32_t i;
         for(i=0;i<ORCH_MAX_VOICES;i++)
-            if(voices[i].active) voices[i].releasing=1;
+            if(voices[i].active) envelope_release(&voices[i]);
     }
     /* CONTROL and ARTICULATION remain metadata until M3/M4 implement them. */
 }
 void orch_init(void)
 {
     uint32_t i;
-    for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
-    for(i=0;i<PARTS;i++) { player_expr[i]=32767u; player_breath[i]=32767u; part_instrument[i]=0u; }
+    for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env_q16=0u; }
+    for(i=0;i<PARTS;i++) {
+        player_expr[i]=32767u; player_breath[i]=32767u; part_instrument[i]=0u;
+        part_envelope_override[i]=0u;
+        part_envelope[i].attack_ms=25u; part_envelope[i].hold_ms=0u;
+        part_envelope[i].decay_ms=120u; part_envelope[i].sustain_q15=26000u;
+        part_envelope[i].release_ms=220u; part_envelope[i].one_shot=0u;
+    }
     orch_event_queue_init(&event_queue);
     orch_sequence_init();
     orch_set_instrument(0u,ORCH_CONTRABASS);
@@ -268,10 +379,33 @@ void orch_set_instrument(uint8_t part,orch_instrument_t instrument)
 {
     if(part<PARTS && instrument<ORCH_INSTRUMENT_COUNT) {
         part_instrument[part]=(uint8_t)instrument;
+        if(!part_envelope_override[part])
+            envelope_from_profile(&part_envelope[part],&instrument_profile[instrument]);
         orch_sequence_set_part_family(part,orch_instrument_family(instrument));
         orch_sequence_set_part_range(part,instrument_profile[instrument].low_note,
                                      instrument_profile[instrument].high_note);
     }
+}
+int orch_set_part_envelope(uint8_t part,const orch_envelope_t *envelope)
+{
+    orch_envelope_t e;
+    if(part>=PARTS || !envelope) return 0;
+    e=*envelope;
+    if(e.attack_ms>ORCH_ENVELOPE_MAX_MS) e.attack_ms=(uint16_t)ORCH_ENVELOPE_MAX_MS;
+    if(e.hold_ms>ORCH_ENVELOPE_MAX_MS) e.hold_ms=(uint16_t)ORCH_ENVELOPE_MAX_MS;
+    if(e.decay_ms>ORCH_ENVELOPE_MAX_MS) e.decay_ms=(uint16_t)ORCH_ENVELOPE_MAX_MS;
+    if(e.release_ms>ORCH_ENVELOPE_MAX_MS) e.release_ms=(uint16_t)ORCH_ENVELOPE_MAX_MS;
+    if(e.sustain_q15>32767u) e.sustain_q15=32767u;
+    e.one_shot=e.one_shot?1u:0u;
+    part_envelope[part]=e;
+    part_envelope_override[part]=1u;
+    return 1;
+}
+void orch_reset_part_envelope(uint8_t part)
+{
+    if(part>=PARTS) return;
+    part_envelope_override[part]=0u;
+    envelope_from_profile(&part_envelope[part],&instrument_profile[part_instrument[part]]);
 }
 void orch_set_master_gain(uint16_t q15) { master_gain=q15; }
 void orch_render_q15(int32_t *out,uint32_t frames)
@@ -287,23 +421,12 @@ void orch_render_q15(int32_t *out,uint32_t frames)
             uint32_t gain;
             int32_t sample;
             if(!v->active) continue;
-            if(v->releasing) {
-                uint32_t drop=(v->env>>instrument_profile[v->instrument].release_shift)+1u;
-                v->env=(uint16_t)(v->env>drop?v->env-drop:0u);
-                if(!v->env) { v->active=0; continue; }
-            } else if(v->env<ORCH_ENV_MAX) {
-                uint32_t attack=v->attack_step;
-                if(v->env<ORCH_ENV_MAX-attack) v->env=(uint16_t)(v->env+attack);
-                else v->env=ORCH_ENV_MAX;
-            } else if(v->env>instrument_profile[v->instrument].sustain) {
-                uint16_t sustain=instrument_profile[v->instrument].sustain;
-                uint16_t decay=instrument_profile[v->instrument].decay;
-                v->env=(uint16_t)(v->env>sustain+decay?v->env-decay:sustain);
-            }
+            envelope_advance(v);
+            if(!v->active) continue;
             sample=voice_wave(v);
             v->phase+=v->increment;
             gain=((uint32_t)BASE_GAIN*v->velocity*258u)>>15;
-            gain=(gain*v->env)>>15;
+            gain=(gain*(v->env_q16>>16))>>15;
             /* CC2 is the player's excitation pressure (bow/breath/strike); CC11 is
              * the independent musical expression layer applied after it. */
             gain=(gain*player_breath[v->part])>>15;
