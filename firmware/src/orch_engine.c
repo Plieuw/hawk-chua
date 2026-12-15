@@ -348,7 +348,7 @@ void orch_enqueue_all_off(void)
 void orch_kill(void)
 {
     uint32_t i;
-    for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
+    for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env_q16=0u; voices[i].env_stage=ENV_OFF; }
     orch_event_queue_init(&event_queue);
     orch_sequence_reset();
 }
