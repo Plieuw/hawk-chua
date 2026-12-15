@@ -668,6 +668,7 @@ static void synth_note_off(uint32_t key)
         if (voice[i].key == key && (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN) &&
             (!sys.multi || voice[i].part == syn_part))
             voice[i].stage = ST_RELEASE;
+#endif
 }
 
 /* a note of part B (MULTI, keys.c: its channel): B's sound in sys while it starts, then A's back */
