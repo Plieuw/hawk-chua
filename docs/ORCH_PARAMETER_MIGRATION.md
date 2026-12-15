@@ -140,7 +140,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 - Replace the legacy HOME/ENV/FX page labels and knob targets in ORCH mode with Part / Dynamics / Excitation / Articulation / Space / Performance / Matrix pages. The legacy HAWK CHUA UI remains unchanged when `FELUCCA_ORCH=0`.
 - Add stable ORCH parameter IDs and one conversion layer between 0–127 UI/MIDI values and DSP units.
 - Wire CC2/CC11, CC7/CC10, pitch bend, velocity, aftertouch and sustain into the correct per-part/per-voice state. CC2 and CC11 have an initial implementation; verify channel-to-part routing beyond the current two-part compatibility path.
-- The per-part A-H-D-S-R / one-shot AD engine and API are implemented. Still wire the FM1 Envelope page, preset persistence and perceptual 0–127 time conversion; do not replace profile defaults globally.
+- The per-part A-H-D-S-R / one-shot AD engine, direct millisecond API, normalized 0–127 cubic-time API and preset readback API are implemented. Still wire the FM1 Envelope page and preset persistence; do not replace profile defaults globally.
 - Implement profile-aware excitation/timbre controls and explicit section sends.
 - Implement shared stereo reverb, then profile and measure memory/CPU against the protected budget.
 - Add host tests for parameter endpoints, monotonic mappings, clamping, smoothing, reset behavior, MIDI channel routing and preset migration.
