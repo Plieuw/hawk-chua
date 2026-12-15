@@ -270,7 +270,7 @@ static void release_voice(const orch_event_t *e)
             oldest=v->age; best=i;
         }
     }
-    if(best<ORCH_MAX_VOICES) { voices[best].releasing=1; stats.note_offs++; }
+    if(best<ORCH_MAX_VOICES) { envelope_release(&voices[best]); stats.note_offs++; }
 }
 static void apply_event(const orch_event_t *e)
 {
