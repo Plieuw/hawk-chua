@@ -249,11 +249,15 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
         mcc.expr = (uint8_t)v;
 #if FELUCCA_ORCH
         orch_set_player_expression((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+        if (sys.multi && !sys.ch_b)
+            orch_set_player_expression(1u, (uint16_t)((v * 32767u) / 127u));
 #endif
         break;
     case 2:                                       /* BREATH: instrument-specific excitation pressure */
 #if FELUCCA_ORCH
         orch_set_player_breath((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+        if (sys.multi && !sys.ch_b)
+            orch_set_player_breath(1u, (uint16_t)((v * 32767u) / 127u));
 #endif
         break;
     case 64:                                     /* HOLD 1: the notes sound on (and the PIANO's dampers stay up) */
