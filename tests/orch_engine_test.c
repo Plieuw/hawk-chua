@@ -34,6 +34,22 @@ int main(void)
     orch_init();
     for(i=0;i<ORCH_EVENT_CAPACITY;i++) (void)orch_enqueue_note_on(60,60,100,0);
     orch_get_stats(&s); assert(s.event_overflows>0);
+    /* A note-off must survive a saturated queue and release an already sounding note. */
+    orch_init();
+    assert(orch_enqueue_note_on(60,60,110,0));
+    orch_render_q15(audio,64);
+    for(i=0;i<ORCH_EVENT_CAPACITY-1u;i++)
+        assert(orch_enqueue_note_on((uint8_t)(70u+i),(uint8_t)(70u+i),90,0));
+    assert(orch_enqueue_note_off(60,0));
+    orch_render_q15(audio,64);
+    orch_get_stats(&s);
+    assert(s.event_overflows==1 && s.note_offs==1);
+    /* Instrument profiles are selected per part without allocating a new engine. */
+    orch_init();
+    orch_set_instrument(0,ORCH_TRUMPET);
+    assert(orch_enqueue_note_on(60,60,100,0));
+    orch_render_q15(audio,64);
+    orch_get_stats(&s); assert(s.active_voices==1);
     puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
     return 0;
 }
