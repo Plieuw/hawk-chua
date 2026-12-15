@@ -293,10 +293,20 @@ void orch_set_player_expression(uint8_t player,uint16_t q15)
 {
     if(player<PARTS) player_expr[player]=q15;
 }
+static uint8_t orch_instrument_family(orch_instrument_t instrument)
+{
+    if(instrument<=ORCH_CONTRABASS) return ORCH_ARP_FAMILY_STRINGS;
+    if(instrument<=ORCH_CONTRABASSOON) return ORCH_ARP_FAMILY_WOODWIND;
+    if(instrument<=ORCH_TUBA) return ORCH_ARP_FAMILY_BRASS;
+    if(instrument<=ORCH_CELESTA) return ORCH_ARP_FAMILY_PLUCKED;
+    return ORCH_ARP_FAMILY_PERCUSSION;
+}
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument)
 {
-    if (part < PARTS && instrument < ORCH_INSTRUMENT_COUNT)
-        part_instrument[part] = (uint8_t)instrument;
+    if(part<PARTS && instrument<ORCH_INSTRUMENT_COUNT) {
+        part_instrument[part]=(uint8_t)instrument;
+        orch_sequence_set_part_family(part,orch_instrument_family(instrument));
+    }
 }
 void orch_set_master_gain(uint16_t q15) { master_gain=q15; }
 void orch_render_q15(int32_t *out,uint32_t frames)
