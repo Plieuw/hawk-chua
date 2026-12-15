@@ -5,7 +5,7 @@
 #include "orch_engine.h"
 #include <stddef.h>
 
-#define ENV_MAX 32767u
+#define ORCH_ENV_MAX 32767u
 #define ENV_SUSTAIN 22937u
 #define ATTACK_STEP 18u
 #define DECAY_STEP 2u
@@ -50,7 +50,35 @@ static int32_t voice_wave(uint32_t phase, uint32_t inc)
 static int queue_event(orch_event_t e)
 {
     uint8_t next = (uint8_t)((event_w + 1u) & (ORCH_EVENT_CAPACITY - 1u));
-    if (next == event_r) { stats.event_overflows++; return 0; }
+    if (next == event_r) {
+        uint8_t p;
+        stats.event_overflows++;
+        /* Never let a full queue discard note-off/all-off while a pending note-on
+           can be sacrificed. The audio thread owns dequeue; producers only edit
+           the bounded pending ring before publishing the new write index. */
+        if (e.type == EV_ALL_OFF) {
+            event_r = event_w;
+            events[event_w] = e;
+            event_w = (uint8_t)((event_w + 1u) & (ORCH_EVENT_CAPACITY - 1u));
+            return 1;
+        }
+        if (e.type == EV_OFF) {
+            p = event_r;
+            while (p != event_w && events[p].type != EV_ON)
+                p = (uint8_t)((p + 1u) & (ORCH_EVENT_CAPACITY - 1u));
+            if (p != event_w) {
+                events[p] = e;
+                return 1;
+            }
+            p = event_r;
+            while (p != event_w) {
+                if (events[p].type == EV_OFF && events[p].note == e.note && events[p].part == e.part)
+                    return 1;
+                p = (uint8_t)((p + 1u) & (ORCH_EVENT_CAPACITY - 1u));
+            }
+        }
+        return 0;
+    }
     events[event_w] = e;
     event_w = next;
     return 1;
@@ -159,9 +187,9 @@ void orch_render_q15(int32_t *out,uint32_t frames)
                 uint32_t drop=(v->env>>RELEASE_SHIFT)+1u;
                 v->env=(uint16_t)(v->env>drop?v->env-drop:0u);
                 if(!v->env) { v->active=0; continue; }
-            } else if(v->env<ENV_MAX) {
-                if(v->env<ENV_MAX-ATTACK_STEP) v->env=(uint16_t)(v->env+ATTACK_STEP);
-                else v->env=ENV_MAX;
+            } else if(v->env<ORCH_ENV_MAX) {
+                if(v->env<ORCH_ENV_MAX-ATTACK_STEP) v->env=(uint16_t)(v->env+ATTACK_STEP);
+                else v->env=ORCH_ENV_MAX;
             } else if(v->env>ENV_SUSTAIN) {
                 v->env=(uint16_t)(v->env>ENV_SUSTAIN+DECAY_STEP?v->env-DECAY_STEP:ENV_SUSTAIN);
             }
