@@ -42,12 +42,12 @@ static void orch_ui_home(void)
     for (i=0;i<4u;i++) {
         int32_t y=39+(int32_t)i*22;
         uint32_t voices=st.part_active_voices[i];
-        cv_rrect(7,y-5,226,18,3,T_SURF);
+        cv_rect(7,y-5,226,18,T_SURF);
         cv_rect(7,y-5,2,18,orch_ui_section[i]);
         cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
         cv_text(75,y,&AF_S,"ORCHESTRAL PRESET",T_MID);
-        cv_rrect(164,y-1,45,5,2,T_LINE);
-        if(voices) cv_rrect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,2,orch_ui_section[i]);
+        cv_rect(164,y-1,45,5,T_LINE);
+        if(voices) cv_rect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,orch_ui_section[i]);
         fmt_int(n,(int32_t)voices);
         cv_text_r(228,y,&AF_S,n,T_TEXT,T_BG);
     }
@@ -66,7 +66,7 @@ static void orch_ui_part(void)
     orch_ui_plot_begin();
     cv_text(8,3,&AF_S,"PART / STAGE POSITION",T_TEXT);
     cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
-    cv_rrect(20,29,200,65,8,T_SURF);
+    cv_rect(20,29,200,65,T_SURF);
     cv_line(120,34,120,88,T_LINE);
     cv_line(43,57,197,57,T_LINE);
     cv_line(62,40,178,40,T_LINE);
@@ -75,10 +75,10 @@ static void orch_ui_part(void)
     cv_line(178,40,120,57,T_LINE);
     cv_line(62,76,120,57,T_LINE);
     cv_line(178,76,120,57,T_LINE);
-    cv_rrect(112,49,16,16,8,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(112,49,16,16,orch_ui_section[orch_ui_selected_part]);
     cv_text(8,101,&AF_S,"PLAYING RANGE",T_MID);
-    cv_rrect(8,110,224,7,3,T_LINE);
-    cv_rrect(66,110,108,7,3,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(8,110,224,7,T_LINE);
+    cv_rect(66,110,108,7,orch_ui_section[orch_ui_selected_part]);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("PART","POSITION","LOW","HIGH");
 }
@@ -140,7 +140,7 @@ static void orch_ui_tonnetz(void)
     }
     cv_line(26,42,73,61,T_THEME); cv_line(73,61,120,80,T_THEME);
     cv_line(120,80,167,61,T_THEME);
-    for(i=0;i<5u;i++) cv_rrect(22+(int32_t)i*47,38+(int32_t)(i&1u)*22,8,8,4,T_ACCENT);
+    for(i=0;i<5u;i++) cv_rect(22+(int32_t)i*47,38+(int32_t)(i&1u)*22,8,8,T_ACCENT);
     for(i=0;i<4u;i++) {
         int32_t y=94+(int32_t)i*7;
         cv_line(8,y,232,y,T_LINE);
