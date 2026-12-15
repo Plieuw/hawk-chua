@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 #if FELUCCA_ORCH
 #include "orch_engine.h"
+#include "orch_sequence.h"
 #endif
 /* KARMA (the SEQ button): a phrase generator after Korg's KARMA (Kay Algorithmic Realtime Music Architecture, Stephen
  * Kay; its Basic Guide): the notes you hold are not played but feed a Generated Effect (GE) that makes a phrase of
@@ -186,6 +187,7 @@ static struct {
     struct { uint32_t off; uint8_t note; } act[K_ACT];
     uint8_t nact;
     uint32_t now;                                /* samples (its clock) */
+    uint32_t event_frame;                        /* ORCH: exact target frame for the current Tonnetz step */
     uint32_t tq8, gt;                            /* its own MIDI clocks: time to the next (Q8); clocks (the grid) */
     uint32_t clk_seen, starts;                   /* MIDI clock: the last clock counted, STARTs seen */
     uint32_t c, step, pos;                       /* clocks into the step; notes played, steps since the trigger */
@@ -260,6 +262,9 @@ static void karma_reset(void)
     k_all_off();
     k_stop();
     kar.n = kar.keys = 0;
+#if FELUCCA_ORCH
+    orch_sequence_reset();
+#endif
 }
 
 static void k_trigger(void)                      /* the phrase from its start: at once from silence (on its own
@@ -268,6 +273,21 @@ static void k_trigger(void)                      /* the phrase from its start: a
     kar.wait = kar.running ? 1u : 2u;
 }
 
+#if FELUCCA_ORCH
+static void k_tonnetz_seed(void)
+{
+    uint8_t root=127u,minor=0u,has_minor=0u,has_major=0u,i;
+    if(!kar.n || kar.running) return;
+    for(i=0u;i<kar.n;i++) if(kar.note[i]<root) root=kar.note[i];
+    for(i=0u;i<kar.n;i++) {
+        uint8_t interval=(uint8_t)((kar.note[i]%12u+12u-root%12u)%12u);
+        if(interval==3u) has_minor=1u;
+        if(interval==4u) has_major=1u;
+    }
+    if(has_minor && !has_major) minor=1u;
+    orch_sequence_set_chord((uint8_t)(root%12u),minor);
+}
+#endif
 static void karma_add(uint32_t note, uint32_t vel)
 {
     uint32_t i;
@@ -282,8 +302,13 @@ static void karma_add(uint32_t note, uint32_t vel)
         return;
     kar.note[kar.n] = (uint8_t)note;
     kar.vel[kar.n++] = (uint8_t)vel;
+#if FELUCCA_ORCH
+    k_tonnetz_seed();
+    if(fresh || (!kar.running && !kar.wait)) k_trigger();
+#else
     if (k_ge()->trig == TR_ANY || fresh || (!kar.running && !kar.wait))
         k_trigger();
+#endif
 }
 
 static void karma_remove(uint32_t note)
@@ -302,8 +327,12 @@ static void karma_remove(uint32_t note)
             kar.n--;
             break;
         }
-    if (!kar.n)
+    if (!kar.n) {
         k_stop();
+#if FELUCCA_ORCH
+        orch_sequence_reset();
+#endif
+    }
 }
 
 static void karma_latch_released(void)           /* LATCH off: the notes no longer held go */
@@ -311,6 +340,9 @@ static void karma_latch_released(void)           /* LATCH off: the notes no long
     if (!kar.keys) {
         kar.n = 0;
         k_stop();
+#if FELUCCA_ORCH
+        orch_sequence_reset();
+#endif
     }
 }
 
@@ -682,10 +714,20 @@ static void k_tick(uint32_t res)
             kdue = 1;
         }
     }
+#if FELUCCA_ORCH
+    if(kdue) {
+        orch_sequence_step(kar.event_frame,kar.gt,kar.steplen,res);
+        kar.step++;
+        kar.pos++;
+        if(kar.pos>=orch_sequence_get_step_count()) kar.pos=0u;
+        kar.view_step=(uint8_t)kar.pos;
+    }
+#else
     if (logic_on())
         k_logic_tick(trig, kdue);
     else if (kdue)
         k_step();
+#endif
 }
 
 static void karma_block(uint32_t n)
@@ -695,16 +737,25 @@ static void karma_block(uint32_t n)
     uint32_t spt8 = 2646000u * 256u / bpm / 24u;  /* (a clock, Q8 samples: the ARP's own to the sample) */
     uint32_t spt = spt8 >> 8, res = G->res, plen = (uint32_t)str_len(G->rhy);
     int ext = arp_ext();
+#if FELUCCA_ORCH
+    uint32_t block_start=orch_get_render_frame();
+    kar.now=block_start;
+    kar.event_frame=block_start;
+    res=orch_sequence_get_step_ticks();
+    plen=orch_sequence_get_step_count();
+#endif
     if (ext && arp.tick_len)
         spt = arp.tick_len;
     kar.steplen = spt * res;
     kar.phrase_len = kar.steplen * plen;
+#if !FELUCCA_ORCH
     if (sys.k_ge != kar.ge_seen) {               /* another GE: from its start */
         kar.ge_seen = sys.k_ge;
         if (kar.running)
             kar.wait = 1;
         k_env_release();
     }
+#endif
     if (!sys.k_on) {
         if (kar.nact || kar.nev || kar.running)
             k_all_off();
@@ -723,6 +774,7 @@ static void karma_block(uint32_t n)
         if (kar.n)
             kar.wait = 1;
     }
+#if !FELUCCA_ORCH
     if (logic_on() && kar.wait && !kar.running && arp.n && !arp.lslave) {   /* (LOGIC, the ARP on its own clock:
                                                   * the phrase starts at its bar, its pattern going on) */
         kar.wait = 1;
@@ -742,16 +794,27 @@ static void karma_block(uint32_t n)
             k_tick(res);
         }
     }
+#endif
     if (ext) {
         uint32_t d = arp.clk - kar.clk_seen;
         kar.clk_seen = arp.clk;
-        for (d = d > 8u ? 8u : d; d; d--)
+        d = d > 8u ? 8u : d;
+        for (; d; d--) {
+#if FELUCCA_ORCH
+            uint32_t age=d*(arp.tick_len?arp.tick_len:spt);
+            kar.event_frame=block_start+(age<n?n-age:0u);
+#endif
             k_tick(res);
+        }
     } else {
+        uint32_t block_q8=n*256u;
         kar.clk_seen = arp.clk;
-        kar.tq8 += n * 256u;
+        kar.tq8 += block_q8;
         while (kar.tq8 >= spt8) {
             kar.tq8 -= spt8;
+#if FELUCCA_ORCH
+            kar.event_frame=block_start+((block_q8-kar.tq8+255u)>>8);
+#endif
             k_tick(res);
         }
     }
