@@ -31,7 +31,7 @@ int main(void)
     assert(n==8u);
     assert(out[0].source==ORCH_EVENT_SOURCE_TONNETZ && out[0].note_id==in.note_id);
     assert(out[0].target_frame==in.target_frame);
-    assert(out[1].type==ORCH_EVENT_NOTE_OFF && out[1].target_frame<out[2].target_frame);
+    assert(out[1].type==ORCH_EVENT_NOTE_OFF && out[1].target_frame==out[2].target_frame);
     assert(out[2].source==ORCH_EVENT_SOURCE_ARP && out[2].parent_event_id==in.source_event_id);
     assert(out[2].pitch==62u && out[4].pitch==60u && out[6].pitch==62u);
     for(i=0u;i<n;i+=2u) {
