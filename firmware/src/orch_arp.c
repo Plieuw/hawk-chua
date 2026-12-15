@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "orch_arp.h"
 #include <stddef.h>
-#include <string.h>
 static uint8_t sub_pitch(uint8_t pitch,uint8_t interval)
 {
     return pitch>interval?(uint8_t)(pitch-interval):0u;
@@ -14,7 +13,7 @@ static uint32_t mix32(uint32_t x)
 void orch_arp_config_init(orch_arp_config_t *c)
 {
     if(!c) return;
-    memset(c,0,sizeof(*c));
+    orch_event_zero(c,0,sizeof(*c));
     c->enabled_mask=ORCH_ARP_MASK(ORCH_ARP_ARTIC_LEGATO)|
                     ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE);
     c->probability=0u; c->ornament_density=0u;
@@ -25,7 +24,7 @@ void orch_arp_config_init(orch_arp_config_t *c)
 void orch_arp_init(orch_arp_state_t *s)
 {
     if(!s) return;
-    memset(s,0,sizeof(*s));
+    orch_event_zero(s,0,sizeof(*s));
     s->next_note_id=0x8000u;
     s->next_source_event_id=0x20000000u;
 }
