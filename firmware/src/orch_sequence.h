@@ -28,6 +28,13 @@ void orch_sequence_set_chord(uint8_t root_pc, uint8_t minor);
 void orch_sequence_set_arp_enabled(uint8_t enabled);
 void orch_sequence_set_part_family(uint8_t part, uint8_t family);
 void orch_sequence_set_part_range(uint8_t part, uint8_t low_note, uint8_t high_note);
+/* Live, bounded controls: these do not reset Tonnetz voice-leading or event IDs. */
+int orch_sequence_get_config(orch_sequence_config_t *config);
+int orch_sequence_set_step(uint8_t step, uint8_t transform, uint8_t velocity, uint8_t gate);
+void orch_sequence_set_step_count(uint8_t count);
+void orch_sequence_set_lane_mask(uint8_t mask);
+void orch_sequence_set_arp_performance(uint8_t probability, uint8_t density,
+                                       uint8_t staccato_gate, uint8_t spiccato_gate);
 uint8_t orch_sequence_get_step_ticks(void);
 uint8_t orch_sequence_get_step_count(void);
 /* Call at Tonnetz step boundaries from the serialized control/event scheduler, never per sample. */
