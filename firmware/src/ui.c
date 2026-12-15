@@ -3132,6 +3132,10 @@ static void osc_code(char *d, uint32_t n, uint32_t osc)
     str_cpy(d, osc ? c : "CHUA", n);
 }
 
+#if FELUCCA_ORCH
+#include "orch_ui.c"
+#endif
+
 static void ui_draw(void)
 {
     char a[40], b[24], v[12];
@@ -3166,6 +3170,11 @@ static void ui_draw(void)
     } else
         str_cpy(b, usb.config && !usb.suspended ? "USB" : "", sizeof b);
     ui_head(a, b);
+#if FELUCCA_ORCH
+    orch_ui_draw();
+    ui_force = 0;
+    return;
+#endif
 
     ui_val_c = sys.page == 5u ? T_FM : 0;   /* (the MOD ENV: its values green) */
     if (sys.page == 14u) {                       /* BANK: which, the program, how */
