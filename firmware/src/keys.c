@@ -312,6 +312,9 @@ static void midi_in_block(void)
                 for (uint32_t k2 = 0; k2 < 128u; k2++)
                     synth_note_off_b(k2);
             else if (st == 0xC0u) {
+#if FELUCCA_ORCH
+                orch_set_instrument(1u, (orch_instrument_t)(d1 % ORCH_INSTRUMENT_COUNT));
+#endif
                 uint32_t bk = bank_lsb_b ? bank_lsb_b : bank_msb_b;
                 keys_prog_req_b = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
             }
@@ -334,7 +337,10 @@ static void midi_in_block(void)
             sys.at_seen = 1;
         }
         else if (st == 0xC0u)                    /* program change: the preset (ui.c, the main loop) */
-        {   /* (the bank: LSB as XG has it, else MSB as GS; 1 .. 3 = banks 2 .. 4, others bank 1: XG's drums 127 ...) */
+        {
+#if FELUCCA_ORCH
+            orch_set_instrument(0u, (orch_instrument_t)(d1 % ORCH_INSTRUMENT_COUNT));
+#endif
             uint32_t bk = bank_lsb ? bank_lsb : bank_msb;
             keys_prog_req = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
         }
