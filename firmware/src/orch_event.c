@@ -21,6 +21,12 @@ int orch_event_queue_push(orch_event_queue_t *q,const orch_event_t *e)
 {
     uint16_t i,parent;
     if(!q||!e||e->type<ORCH_EVENT_NOTE_ON||e->type>ORCH_EVENT_ALL_OFF) return 0;
+    if(e->type==ORCH_EVENT_ALL_OFF) {
+        q->count=0u;
+        q->all_off_pending=1u;
+        return 1;
+    }
+    if(q->all_off_pending) return e->type==ORCH_EVENT_NOTE_OFF;
     if(q->count>=ORCH_EVENT_QUEUE_CAPACITY) {
         q->overflow_count++;
         if(e->type==ORCH_EVENT_NOTE_OFF||e->type==ORCH_EVENT_ALL_OFF) {
