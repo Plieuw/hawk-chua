@@ -12,7 +12,7 @@
 #define ORCH_SAMPLE_RATE 44100u
 #define ORCH_ENVELOPE_MAX_MS 20000u
 #define BASE_GAIN 2300
-#define PARTS 4u
+#define PARTS ORCH_PART_COUNT
 enum { ENV_OFF=0, ENV_ATTACK, ENV_HOLD, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
 
 typedef struct {
@@ -211,56 +211,49 @@ static int32_t voice_wave(orch_voice_t *v)
 }
 static void start_voice(const orch_event_t *e)
 {
-    uint32_t i, best = ORCH_MAX_VOICES;
-    for (i=0;i<ORCH_MAX_VOICES;i++) if (!voices[i].active) { best=i; break; }
-    if (best == ORCH_MAX_VOICES) {
-        uint32_t oldest=0xffffffffu;
-        for (i=0;i<ORCH_MAX_VOICES;i++)
-            if (voices[i].releasing && voices[i].age < oldest) { oldest=voices[i].age; best=i; }
+    uint32_t i, best = ORCH_MAX_VOICES, part_count = 0u;
+    uint32_t oldest = 0xffffffffu, oldest_releasing = 0xffffffffu;
+    /* Each Tonnetz lane/part receives a fair share of the fixed pool. */
+    for (i=0;i<ORCH_MAX_VOICES;i++) {
+        if (!voices[i].active) {
+            if (best == ORCH_MAX_VOICES) best = i;
+        } else if (voices[i].part == e->part) {
+            ++part_count;
+        }
+    }
+    if (part_count >= ORCH_VOICES_PER_PART) {
+        best = ORCH_MAX_VOICES;
+        for (i=0;i<ORCH_MAX_VOICES;i++) {
+            if (voices[i].active && voices[i].part == e->part) {
+                if (voices[i].releasing && voices[i].age < oldest_releasing) {
+                    oldest_releasing = voices[i].age;
+                    best = i;
+                }
+                if (voices[i].age < oldest) oldest = voices[i].age;
+            }
+        }
         if (best == ORCH_MAX_VOICES) {
-            oldest=0xffffffffu;
             for (i=0;i<ORCH_MAX_VOICES;i++)
-                if (voices[i].age < oldest) { oldest=voices[i].age; best=i; }
+                if (voices[i].active && voices[i].part == e->part &&
+                    voices[i].age == oldest) { best = i; break; }
+        }
+        stats.voice_steals++;
+    } else if (best == ORCH_MAX_VOICES) {
+        /* Defensive fallback: preserve note correctness if a future caller bypasses the part cap. */
+        oldest_releasing = oldest = 0xffffffffu;
+        for (i=0;i<ORCH_MAX_VOICES;i++) {
+            if (voices[i].releasing && voices[i].age < oldest_releasing) {
+                oldest_releasing = voices[i].age;
+                best = i;
+            }
+            if (voices[i].age < oldest) oldest = voices[i].age;
+        }
+        if (best == ORCH_MAX_VOICES) {
+            for (i=0;i<ORCH_MAX_VOICES;i++)
+                if (voices[i].active && voices[i].age == oldest) { best = i; break; }
         }
         stats.voice_steals++;
     }
-    {
-        orch_voice_t *v=&voices[best];
-        v->phase=0;
-        v->pitch=e->pitch;
-        v->increment=phase_inc[e->pitch];
-        v->source_note=(uint8_t)e->note_id;
-        v->note_id=e->note_id;
-        v->source_event_id=e->source_event_id;
-        v->velocity=e->velocity;
-        v->part=e->part;
-        v->instrument=part_instrument[v->part];
-        v->source=e->source;
-        {
-            const orch_envelope_t *pe=&part_envelope[v->part];
-            v->attack_frames=envelope_ms_to_frames(pe->attack_ms);
-            v->hold_frames=envelope_ms_to_frames(pe->hold_ms);
-            v->decay_frames=envelope_ms_to_frames(pe->decay_ms);
-            v->release_frames=envelope_ms_to_frames(pe->release_ms);
-            v->sustain_q15=pe->sustain_q15;
-            v->one_shot=pe->one_shot;
-        }
-        v->noise_state=0x9E3779B9u^e->source_event_id^((uint32_t)e->pitch<<16)^e->note_id;
-        if(!v->noise_state) v->noise_state=1u;
-        v->transient_env=32767u;
-        v->player=(e->player<PARTS)?e->player:(uint8_t)(best & 3u);
-        v->section=e->section;
-        v->articulation=e->articulation;
-        v->env_q16=0u;
-        v->active=1u;
-        v->releasing=0u;
-        v->age=++voice_clock;
-        envelope_start(v);
-    }
-    stats.note_ons++;
-    if(e->source==ORCH_EVENT_SOURCE_ARP) stats.arp_note_ons++;
-    else if(e->source==ORCH_EVENT_SOURCE_SEQ) stats.seq_note_ons++;
-}
 static void release_voice(const orch_event_t *e)
 {
     uint32_t i, best=ORCH_MAX_VOICES, oldest=0xffffffffu;
