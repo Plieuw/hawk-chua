@@ -82,6 +82,32 @@ int main(void)
     orch_render_q15(audio,64);
     memcpy(trumpet_audio,audio,sizeof trumpet_audio);
     assert(memcmp(violin_audio,trumpet_audio,sizeof violin_audio)!=0);
+    /* Canonical events are applied at their absolute frame inside a render block.
+       Unique note IDs distinguish overlapping same-pitch notes. */
+    orch_init();
+    {
+        orch_event_t e={0};
+        e.target_frame=32u; e.source_event_id=0x12345678u; e.note_id=300u;
+        e.type=ORCH_EVENT_NOTE_ON; e.source=ORCH_EVENT_SOURCE_TONNETZ;
+        e.pitch=60u; e.velocity=100u; e.part=1u; e.section=2u; e.player=3u;
+        assert(orch_enqueue_event(&e));
+        e.source_event_id++; e.note_id=301u;
+        assert(orch_enqueue_event(&e));
+        orch_render_q15(audio,32u);
+        orch_get_stats(&s); assert(s.note_ons==0u && s.active_voices==0u);
+        orch_render_q15(audio,1u);
+        orch_get_stats(&s); assert(s.note_ons==2u && s.active_voices==2u);
+        e.target_frame=40u; e.source_event_id++; e.note_id=300u;
+        e.type=ORCH_EVENT_NOTE_OFF; e.velocity=0u;
+        assert(orch_enqueue_event(&e));
+        orch_render_q15(audio,8u);
+        orch_get_stats(&s); assert(s.note_offs==1u && s.active_voices==2u);
+        for(i=0;i<120000 && s.active_voices>1u;i+=256u) {
+            orch_render_q15(audio,256u);
+            orch_get_stats(&s);
+        }
+        assert(s.active_voices==1u);
+    }
     /* ARP and SEQ events retain their origin at the instrument engine boundary. */
     orch_init();
     orch_set_instrument(0,ORCH_VIOLIN);
