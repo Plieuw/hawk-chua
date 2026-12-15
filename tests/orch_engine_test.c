@@ -44,7 +44,12 @@ int main(void)
     assert(orch_enqueue_note_off(60,0));
     orch_render_q15(audio,64);
     orch_get_stats(&s);
-    assert(s.event_overflows==1 && s.note_offs==1);
+    assert(s.event_overflows==1 && s.note_offs==0 && s.active_voices==1);
+    for(i=0;i<120000 && s.active_voices;i+=256) {
+        orch_render_q15(audio,256);
+        orch_get_stats(&s);
+    }
+    assert(s.active_voices==0);
     /* Instrument profiles are selected per part without allocating a new engine. */
     orch_init();
     orch_set_instrument(0,ORCH_TRUMPET);
