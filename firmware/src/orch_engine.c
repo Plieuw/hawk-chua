@@ -452,10 +452,20 @@ void orch_render_q15(int32_t *out,uint32_t frames)
 }
 void orch_get_stats(orch_stats_t *out)
 {
-    uint32_t i,n=0;
+    uint32_t i,n=0,rel=0,longest=0;
     if(!out) return;
-    for(i=0;i<ORCH_MAX_VOICES;i++) n+=voices[i].active!=0;
+    for(i=0;i<ORCH_MAX_VOICES;i++) {
+        if(voices[i].active) {
+            ++n;
+            if(voices[i].releasing) {
+                ++rel;
+                if(voices[i].env_remaining>longest) longest=voices[i].env_remaining;
+            }
+        }
+    }
     stats.active_voices=(uint8_t)n;
+    stats.releasing_voices=(uint8_t)rel;
+    stats.longest_envelope_remaining=longest;
     stats.event_overflows=event_queue.overflow_count;
     *out=stats;
 }
