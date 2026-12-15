@@ -12,7 +12,10 @@ typedef enum { ORCH_EVENT_SOURCE_LIVE=0, ORCH_EVENT_SOURCE_MIDI, ORCH_EVENT_SOUR
 typedef struct {
     uint32_t target_frame;
     uint32_t musical_tick;
+    uint32_t duration_frames;
+    uint32_t duration_ticks;
     uint32_t source_event_id;
+    uint32_t parent_event_id;
     uint16_t note_id;
     uint16_t controller;
     int16_t value;
