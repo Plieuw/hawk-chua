@@ -51,6 +51,6 @@ The existing HOME -> LOGIC -> performance/modulation routing remains the place f
 
 ## Current implementation boundary
 
-Implemented now: canonical absolute-frame event queue, source and note identity metadata, renderer-side due-event dispatch, legacy note API adapters, ARP/SEQ source tags, per-part instrument selection, and host regression assertions for event timing and source counters. The queue is single-producer/single-consumer; all source callbacks must be serialized through the firmware's event ingress.
+Implemented now: canonical absolute-frame event queue, source and note identity metadata, renderer-side due-event dispatch, legacy note API adapters, ARP/SEQ source tags, per-part instrument selection, and host regression assertions for event timing and source counters. The queue is single-producer/single-consumer; current FM1 ingress is serialized on the audio core. Its compiler barrier follows HAWK CHUA's existing `RING_PUBLISH()` pattern and does not claim cross-core synchronization. Do not move event production to the optional second core without adding and testing a target-specific atomic/fence mechanism.
 
 Still to implement: expressive bow/reed/lip/air excitation, detailed articulation state machines, independent multi-lane orchestral sequencing, full section divisi, per-player phrase variation, and a conductor that coordinates but never composes. Hardware CPU/DMA and musical validation are still required.
