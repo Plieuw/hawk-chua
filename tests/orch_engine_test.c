@@ -40,7 +40,7 @@ int main(void)
     assert(orch_enqueue_note_on(60,60,110,0));
     orch_render_q15(audio,64);
     for(i=0;i<ORCH_EVENT_CAPACITY-1u;i++)
-        assert(orch_enqueue_note_on((uint8_t)(70u+i),(uint8_t)(70u+i),90,0));
+        assert(orch_enqueue_note_on((uint8_t)(70u+i),(uint8_t)(70u+(i%50u)),90,0));
     assert(orch_enqueue_note_off(60,0));
     orch_render_q15(audio,64);
     orch_get_stats(&s);
