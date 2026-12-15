@@ -312,6 +312,14 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
         sys.mw = 0;
         synth_bend[0] = synth_bend[1] = 65536;
         mcc.expr = 127;
+#if FELUCCA_ORCH
+        orch_set_player_expression(0u, 32767u);
+        orch_set_player_breath(0u, 32767u);
+        if (sys.multi) {
+            orch_set_player_expression(1u, 32767u);
+            orch_set_player_breath(1u, 32767u);
+        }
+#endif
         mcc.soft = 0;
         sys.at = 0;
         for (k = 0; k < 128u; k++)
