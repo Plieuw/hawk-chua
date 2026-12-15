@@ -68,8 +68,8 @@ void orch_sequence_set_arp_enabled(uint8_t enabled)
             ORCH_ARP_MASK(ORCH_ARP_ARTIC_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_TRILL)|
             ORCH_ARP_MASK(ORCH_ARP_ARTIC_TURN)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_GRACE)|
             ORCH_ARP_MASK(ORCH_ARP_ARTIC_TREMOLO);
-        if(!sequence_config.arp.probability) sequence_config.arp.probability=64u;
-        if(!sequence_config.arp.ornament_density) sequence_config.arp.ornament_density=64u;
+        /* Enabling the articulation page only opens the capability mask. Ornament probability and density
+           remain user-controlled and default to zero: enabling ARP must never invent notes by itself. */
     } else sequence_config.arp.enabled_mask=0u;
 }
 void orch_sequence_set_part_family(uint8_t part,uint8_t family)
