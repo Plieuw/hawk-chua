@@ -3163,6 +3163,14 @@ static void ui_draw(void)
                                               "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX"};
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
+#if FELUCCA_ORCH
+    if (sys.page == 0u) str_cpy(a, "ORCH HOME", sizeof a);
+    else if (sys.page == 11u) str_cpy(a, "PART", sizeof a);
+    else if (sys.page == 1u) str_cpy(a, "ENVELOPE", sizeof a);
+    else if (sys.page == 8u) str_cpy(a, "PERFORMANCE", sizeof a);
+    else if (sys.page == 9u || sys.page == 6u) str_cpy(a, "TONNETZ", sizeof a);
+    else if (sys.page == 2u) str_cpy(a, "SPACE", sizeof a);
+#endif
     if (note < 128u && sys.voices) {
         str_cpy(b, NOTE_NAME[note % 12u], sizeof b);
         fmt_int(v, (int32_t)note / 12 - 1);
