@@ -17,6 +17,7 @@ void orch_sequence_config_init(orch_sequence_config_t *c)
     orch_tonnetz_config_init(&c->tonnetz);
     orch_arp_config_init(&c->arp);
     for(i=0u;i<ORCH_TONNETZ_LANES;i++) c->family[i]=ORCH_ARP_FAMILY_STRINGS;
+    c->step_ticks=6u;
 }
 void orch_sequence_init(void)
 {
@@ -40,6 +41,32 @@ void orch_sequence_reset(void)
     orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
     orch_arp_init(&arp_state);
     memset(lane_count,0,sizeof(lane_count));
+}
+void orch_sequence_set_chord(uint8_t root_pc,uint8_t minor)
+{
+    sequence_config.tonnetz.root_pc=(uint8_t)(root_pc%12u);
+    sequence_config.tonnetz.minor=(uint8_t)(minor!=0u);
+    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+}
+void orch_sequence_set_arp_enabled(uint8_t enabled)
+{
+    if(enabled) {
+        sequence_config.arp.enabled_mask=ORCH_ARP_MASK(ORCH_ARP_ARTIC_LEGATO)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_STACCATO)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_TRILL)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TURN)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_GRACE)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TREMOLO);
+        if(!sequence_config.arp.probability) sequence_config.arp.probability=64u;
+        if(!sequence_config.arp.ornament_density) sequence_config.arp.ornament_density=64u;
+    } else sequence_config.arp.enabled_mask=0u;
+}
+uint8_t orch_sequence_get_step_ticks(void)
+{
+    return sequence_config.step_ticks?sequence_config.step_ticks:6u;
+}
+uint8_t orch_sequence_get_step_count(void)
+{
+    return sequence_config.tonnetz.step_count?sequence_config.tonnetz.step_count:1u;
 }
 static int frame_before(uint32_t a,uint32_t b) { return (int32_t)(a-b)<0; }
 uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uint32_t step_ticks)
