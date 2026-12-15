@@ -70,7 +70,7 @@ Times are A/H/D/R in milliseconds; S is a Q15 level. These are compact additive-
 
 `orch_set_part_envelope(part, &envelope)` installs a part override. `orch_reset_part_envelope(part)` returns to the selected instrument's profile. Changing the instrument updates the envelope baseline only when no user override is active.
 
-The planned FM1 Envelope page uses four primary controls (A, D, S, R) and a secondary/advanced Hold control. The UI presents musical time labels, not raw sample counts. The control layer should use a precomputed 128-step perceptual time table (approximately 1 ms to 20 s), linear sustain, and the same profile-aware offset convention as the parameter migration plan. Do not calculate logarithms or divisions in the audio callback.
+The engine exposes `orch_set_part_envelope_cc(part, A, H, D, S, R, one_shot)` and `orch_get_part_envelope` for preset readback. The 0–127 time controls use a monotonic cubic perceptual mapping: A/D/R span 0–20 s and H spans 0–2 s; S maps linearly to Q15. All conversion and division occurs at the control/API boundary, never in the audio callback. The planned FM1 Envelope page uses four primary controls (A, D, S, R) and a secondary/advanced Hold control. The UI presents musical time labels, not raw sample counts.
 
 Articulation presets may later scale attack/release or select one-shot behaviour for a note, but they must not rewrite source note identity, velocity patterns, Tonnetz path or clock. Staccato/spiccato should primarily shorten event gate/duration; legato should use a smooth transition without creating a second note generator.
 
