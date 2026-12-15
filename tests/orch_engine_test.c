@@ -77,6 +77,18 @@ int main(void)
     orch_render_q15(audio,64);
     memcpy(trumpet_audio,audio,sizeof trumpet_audio);
     assert(memcmp(violin_audio,trumpet_audio,sizeof violin_audio)!=0);
+    /* ARP and SEQ events retain their origin at the instrument engine boundary. */
+    orch_init();
+    orch_set_instrument(0,ORCH_VIOLIN);
+    orch_set_event_source(ORCH_SOURCE_ARP);
+    assert(orch_enqueue_note_on(60,60,92,0));
+    orch_set_event_source(ORCH_SOURCE_MANUAL);
+    orch_set_event_source(ORCH_SOURCE_SEQ);
+    assert(orch_enqueue_note_on(64,64,118,0));
+    orch_set_event_source(ORCH_SOURCE_MANUAL);
+    orch_render_q15(audio,64);
+    orch_get_stats(&s);
+    assert(s.note_ons==2 && s.arp_note_ons==1 && s.seq_note_ons==1);
     puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
     return 0;
 }
