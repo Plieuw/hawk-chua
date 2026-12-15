@@ -64,10 +64,10 @@ void orch_sequence_set_arp_enabled(uint8_t enabled)
 {
     if(enabled) {
         sequence_config.arp.enabled_mask=ORCH_ARP_MASK(ORCH_ARP_ARTIC_LEGATO)|
-            ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE)|ORCH_ARP_MASK(ORCH_ARP_STACCATO)|
-            ORCH_ARP_MASK(ORCH_ARP_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_TRILL)|
-            ORCH_ARP_MASK(ORCH_ARP_TURN)|ORCH_ARP_MASK(ORCH_ARP_GRACE)|
-            ORCH_ARP_MASK(ORCH_ARP_TREMOLO);
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_STACCATO)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_TRILL)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TURN)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_GRACE)|
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TREMOLO);
         /* Capability only: probability and density remain user-controlled and default to zero. */
     } else sequence_config.arp.enabled_mask=0u;
 }
