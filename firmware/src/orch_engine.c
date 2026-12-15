@@ -273,6 +273,7 @@ int orch_enqueue_note_off(uint8_t source_note,uint8_t part)
     e.part=(uint8_t)(part&3u); e.section=e.part; e.player=255u; e.priority=255u;
     return orch_enqueue_event(&e);
 }
+uint32_t orch_get_render_frame(void) { return render_frame; }
 void orch_enqueue_all_off(void)
 {
     orch_event_t e={0};
