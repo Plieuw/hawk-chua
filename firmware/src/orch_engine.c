@@ -51,16 +51,16 @@ static int32_t voice_wave(uint32_t phase, uint32_t inc, uint8_t instrument)
         if (inc < 0x2aaaaaaau) h3 = 3277;
         if (inc < 0x20000000u) h4 = 983;
         break;
-    case ORCH_FLUTE: case ORCH_CLARINET:
+    case ORCH_PICCOLO: case ORCH_FLUTE: case ORCH_CLARINET: case ORCH_BASS_CLARINET:
         if (inc < 0x40000000u) h2 = instrument == ORCH_CLARINET ? 1800 : 900;
         if (inc < 0x2aaaaaaau) h3 = 650;
         break;
-    case ORCH_OBOE: case ORCH_BASSOON:
+    case ORCH_OBOE: case ORCH_BASSOON: case ORCH_CONTRABASSOON:
         if (inc < 0x40000000u) h2 = 7200;
         if (inc < 0x2aaaaaaau) h3 = 4200;
         if (inc < 0x20000000u) h4 = 1600;
         break;
-    case ORCH_TRUMPET: case ORCH_TROMBONE: case ORCH_TUBA:
+    case ORCH_TRUMPET: case ORCH_TROMBONE: case ORCH_BASS_TROMBONE: case ORCH_EUPHONIUM: case ORCH_TUBA:
         if (inc < 0x40000000u) h2 = 9000;
         if (inc < 0x2aaaaaaau) h3 = 6000;
         if (inc < 0x20000000u) h4 = 3600;
