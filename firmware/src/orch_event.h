@@ -22,13 +22,19 @@ typedef struct {
     uint8_t type, source, pitch, velocity, channel, part, section, player, articulation, priority;
 } orch_event_t;
 typedef struct {
-    orch_event_t events[ORCH_EVENT_QUEUE_CAPACITY];
-    volatile uint8_t write_index, read_index, all_off_pending;
-    uint32_t overflow_count, rejected_order_count, last_target_frame;
-    uint8_t has_last_target;
+    orch_event_t event;
+    uint32_t order;
+} orch_event_queue_entry_t;
+typedef struct {
+    orch_event_queue_entry_t heap[ORCH_EVENT_QUEUE_CAPACITY];
+    uint32_t next_order;
+    uint32_t overflow_count, rejected_order_count;
+    uint16_t count;
+    uint8_t all_off_pending;
 } orch_event_queue_t;
 void orch_event_queue_init(orch_event_queue_t *queue);
-/* Single producer/consumer; producer submits nondecreasing target_frame order. */
+/* Fixed min-heap. All producer calls are serialized on the FM1 audio core; out-of-order
+   target frames are accepted and sorted. This is not a cross-core lock-free queue. */
 int orch_event_queue_push(orch_event_queue_t *queue, const orch_event_t *event);
 int orch_event_queue_pop_due(orch_event_queue_t *queue, uint32_t now_frame, orch_event_t *event);
 #ifdef __cplusplus
