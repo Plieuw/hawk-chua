@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "orch_event.h"
-#include <string.h>
 static int frame_before(uint32_t a,uint32_t b) { return (int32_t)(a-b)<0; }
 static int entry_before(const orch_event_queue_entry_t *a,const orch_event_queue_entry_t *b)
 {
@@ -15,7 +14,7 @@ static void swap_entry(orch_event_queue_entry_t *a,orch_event_queue_entry_t *b)
 void orch_event_queue_init(orch_event_queue_t *q)
 {
     if(!q) return;
-    memset(q,0,sizeof(*q));
+    orch_event_zero(q,0,sizeof(*q));
 }
 int orch_event_queue_push(orch_event_queue_t *q,const orch_event_t *e)
 {
@@ -48,7 +47,7 @@ int orch_event_queue_push(orch_event_queue_t *q,const orch_event_t *e)
 }
 static void emit_all_off(orch_event_t *e,uint32_t now)
 {
-    memset(e,0,sizeof(*e));
+    orch_event_zero(e,0,sizeof(*e));
     e->target_frame=now;
     e->type=ORCH_EVENT_ALL_OFF;
     e->source=ORCH_EVENT_SOURCE_PERFORMANCE;
