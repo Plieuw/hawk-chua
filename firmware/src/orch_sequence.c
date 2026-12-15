@@ -27,26 +27,39 @@ void orch_sequence_init(void)
     memset(&sequence_stats,0,sizeof(sequence_stats));
     memset(lane_count,0,sizeof(lane_count));
 }
+static void reset_states_preserving_ids(void)
+{
+    uint16_t tonnetz_note=tonnetz_state.next_note_id,arp_note=arp_state.next_note_id;
+    uint32_t tonnetz_event=tonnetz_state.next_source_event_id,arp_event=arp_state.next_source_event_id;
+    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+    orch_arp_init(&arp_state);
+    if(tonnetz_note>=0x4000u && tonnetz_note<0x8000u) tonnetz_state.next_note_id=tonnetz_note;
+    if(tonnetz_event>=0x10000000u) tonnetz_state.next_source_event_id=tonnetz_event;
+    if(arp_note>=0x8000u) arp_state.next_note_id=arp_note;
+    if(arp_event>=0x20000000u) arp_state.next_source_event_id=arp_event;
+}
 void orch_sequence_configure(const orch_sequence_config_t *c)
 {
     if(!c) return;
     sequence_config=*c;
-    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
-    orch_arp_init(&arp_state);
+    reset_states_preserving_ids();
     memset(&sequence_stats,0,sizeof(sequence_stats));
     memset(lane_count,0,sizeof(lane_count));
 }
 void orch_sequence_reset(void)
 {
-    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
-    orch_arp_init(&arp_state);
+    reset_states_preserving_ids();
     memset(lane_count,0,sizeof(lane_count));
 }
 void orch_sequence_set_chord(uint8_t root_pc,uint8_t minor)
 {
+    uint16_t note_id=tonnetz_state.next_note_id;
+    uint32_t event_id=tonnetz_state.next_source_event_id;
     sequence_config.tonnetz.root_pc=(uint8_t)(root_pc%12u);
     sequence_config.tonnetz.minor=(uint8_t)(minor!=0u);
     orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+    if(note_id>=0x4000u && note_id<0x8000u) tonnetz_state.next_note_id=note_id;
+    if(event_id>=0x10000000u) tonnetz_state.next_source_event_id=event_id;
 }
 void orch_sequence_set_arp_enabled(uint8_t enabled)
 {
@@ -59,6 +72,13 @@ void orch_sequence_set_arp_enabled(uint8_t enabled)
         if(!sequence_config.arp.probability) sequence_config.arp.probability=64u;
         if(!sequence_config.arp.ornament_density) sequence_config.arp.ornament_density=64u;
     } else sequence_config.arp.enabled_mask=0u;
+}
+void orch_sequence_set_part_family(uint8_t part,uint8_t family)
+{
+    uint8_t i;
+    if(family>ORCH_ARP_FAMILY_PERCUSSION) return;
+    for(i=0u;i<ORCH_TONNETZ_LANES;i++)
+        if(sequence_config.tonnetz.part[i]==part) sequence_config.family[i]=family;
 }
 uint8_t orch_sequence_get_step_ticks(void)
 {
