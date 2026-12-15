@@ -2,6 +2,11 @@
 #ifndef ORCH_EVENT_H
 #define ORCH_EVENT_H
 #include <stdint.h>
+static inline void orch_event_zero(void *ptr,uint32_t bytes)
+{
+    uint8_t *p=(uint8_t *)ptr;
+    while(bytes--) *p++=0u;
+}
 #ifdef __cplusplus
 extern "C" {
 #endif
