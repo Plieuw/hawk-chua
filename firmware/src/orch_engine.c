@@ -115,6 +115,12 @@ static int queue_event(orch_event_t e)
                     return 1;
                 p = (uint8_t)((p + 1u) & (ORCH_EVENT_CAPACITY - 1u));
             }
+            /* No queued note-on can be displaced: fail safe to all-off rather
+               than risk leaving a held note stuck behind a saturated queue. */
+            event_r = event_w;
+            events[event_w] = (orch_event_t){EV_ALL_OFF,0,0,0,0};
+            event_w = (uint8_t)((event_w + 1u) & (ORCH_EVENT_CAPACITY - 1u));
+            return 1;
         }
         return 0;
     }
