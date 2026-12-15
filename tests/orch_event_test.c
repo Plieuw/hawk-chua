@@ -32,10 +32,12 @@ int main(void)
     assert(orch_event_queue_pop_due(&q,4u,&out) && out.source_event_id==22u);
     orch_event_queue_init(&q);
     in=make_event(200u,ORCH_EVENT_NOTE_ON,31u); assert(orch_event_queue_push(&q,&in));
-    in=make_event(199u,ORCH_EVENT_NOTE_OFF,32u); assert(!orch_event_queue_push(&q,&in));
-    assert(q.rejected_order_count==1u);
+    in=make_event(199u,ORCH_EVENT_NOTE_OFF,32u); assert(orch_event_queue_push(&q,&in));
+    assert(q.rejected_order_count==0u);
+    assert(orch_event_queue_pop_due(&q,199u,&out) && out.source_event_id==32u);
+    assert(orch_event_queue_pop_due(&q,200u,&out) && out.source_event_id==31u);
     orch_event_queue_init(&q);
-    for(i=0u;i<ORCH_EVENT_QUEUE_CAPACITY-1u;i++) {
+    for(i=0u;i<ORCH_EVENT_QUEUE_CAPACITY;i++) {
         in=make_event(300u+i,ORCH_EVENT_NOTE_ON,40u+i); assert(orch_event_queue_push(&q,&in));
     }
     in=make_event(500u,ORCH_EVENT_NOTE_ON,99u); assert(!orch_event_queue_push(&q,&in));
