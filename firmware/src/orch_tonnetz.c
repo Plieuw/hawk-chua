@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "orch_tonnetz.h"
 #include <stddef.h>
-#include <string.h>
 static uint8_t pc12(int v) { return (uint8_t)((v%12+12)%12); }
 void orch_tonnetz_config_init(orch_tonnetz_config_t *c)
 {
     uint8_t i;
     if(!c) return;
-    memset(c,0,sizeof(*c));
+    orch_event_zero(c,0,sizeof(*c));
     c->root_pc=0u; c->minor=0u; c->step_count=4u; c->lane_mask=0x0Fu;
     for(i=0u;i<ORCH_TONNETZ_LANES;i++) {
         c->part[i]=i;
@@ -24,7 +23,7 @@ void orch_tonnetz_init(orch_tonnetz_state_t *s,const orch_tonnetz_config_t *c)
 {
     uint8_t i;
     if(!s) return;
-    memset(s,0,sizeof(*s));
+    orch_event_zero(s,0,sizeof(*s));
     s->root_pc=c?pc12(c->root_pc):0u;
     s->minor=c?(uint8_t)(c->minor!=0u):0u;
     s->next_note_id=0x4000u;
@@ -142,7 +141,7 @@ uint8_t orch_tonnetz_next_step(orch_tonnetz_state_t *s,const orch_tonnetz_config
         vel=st->velocity?st->velocity:96u;
         if(vel>127u) vel=127u;
         gate=st->gate<5u?5u:st->gate>100u?100u:st->gate;
-        e=&out[n++]; memset(e,0,sizeof(*e));
+        e=&out[n++]; orch_event_zero(e,0,sizeof(*e));
         e->target_frame=frame; e->musical_tick=tick;
         e->duration_frames=(uint32_t)(((uint64_t)step_frames*gate)/100u);
         if(!e->duration_frames) e->duration_frames=1u;
