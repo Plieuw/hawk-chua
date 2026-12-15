@@ -38,9 +38,9 @@ int main(void)
     for(i=0u;i<ORCH_EVENT_QUEUE_CAPACITY-1u;i++) {
         in=make_event(300u+i,ORCH_EVENT_NOTE_ON,40u+i); assert(orch_event_queue_push(&q,&in));
     }
-    in=make_event(400u,ORCH_EVENT_NOTE_ON,99u); assert(!orch_event_queue_push(&q,&in));
-    in=make_event(400u,ORCH_EVENT_NOTE_OFF,100u); assert(orch_event_queue_push(&q,&in));
-    assert(orch_event_queue_pop_due(&q,400u,&out));
+    in=make_event(500u,ORCH_EVENT_NOTE_ON,99u); assert(!orch_event_queue_push(&q,&in));
+    in=make_event(500u,ORCH_EVENT_NOTE_OFF,100u); assert(orch_event_queue_push(&q,&in));
+    assert(orch_event_queue_pop_due(&q,500u,&out));
     assert(out.type==ORCH_EVENT_ALL_OFF && out.priority==255u);
     assert(q.overflow_count==2u);
     puts("ORCH event model: ordering, timing, wrap, identity, overflow safety: ok");
