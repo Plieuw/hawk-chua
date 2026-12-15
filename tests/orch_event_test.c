@@ -37,6 +37,12 @@ int main(void)
     assert(orch_event_queue_pop_due(&q,199u,&out) && out.source_event_id==32u);
     assert(orch_event_queue_pop_due(&q,200u,&out) && out.source_event_id==31u);
     orch_event_queue_init(&q);
+    in=make_event(100u,ORCH_EVENT_NOTE_ON,77u); assert(orch_event_queue_push(&q,&in));
+    in=make_event(0u,ORCH_EVENT_ALL_OFF,78u); assert(orch_event_queue_push(&q,&in));
+    in=make_event(1u,ORCH_EVENT_NOTE_ON,79u); assert(!orch_event_queue_push(&q,&in));
+    assert(orch_event_queue_pop_due(&q,0u,&out) && out.type==ORCH_EVENT_ALL_OFF);
+    assert(!orch_event_queue_pop_due(&q,100u,&out));
+    orch_event_queue_init(&q);
     for(i=0u;i<ORCH_EVENT_QUEUE_CAPACITY;i++) {
         in=make_event(300u+i,ORCH_EVENT_NOTE_ON,40u+i); assert(orch_event_queue_push(&q,&in));
     }
