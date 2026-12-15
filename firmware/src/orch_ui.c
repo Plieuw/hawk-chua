@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+/* ORCH native 240x124 renderer. Included by ui.c in the firmware amalgamation.
+ * Main-loop only: read-only engine telemetry; no DSP work or engine-struct writes. */
+#if FELUCCA_ORCH
+static const uint16_t orch_ui_section[4] = {
+    RGB(173, 82, 70), RGB(185, 128, 62), RGB(74, 151, 145), RGB(191, 157, 105)
+};
+static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
+static uint8_t orch_ui_selected_part;
+
+static void orch_ui_label(int32_t x, int32_t y, const char *s, uint16_t c)
+{
+    cv_text(x, y, &AF_S, s, c);
+}
+static void orch_ui_value(int32_t x, int32_t y, const char *s, uint16_t c)
+{
+    cv_text_r(x, y, &AF_S, s, c, T_BG);
+}
+static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
+{
+    static const char *const L[4] = {"1", "2", "3", "4"};
+    const char *const V[4] = {a,b,c,d};
+    uint32_t i;
+    for (i=0;i<4u;i++) {
+        cv_begin(60u, KN_W + 2u * AF_S.h, T_BG);
+        ui_knob(10, 0, 0, 0, 127, -1, T_THEME, 0);
+        cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
+        cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
+        cv_blit(i * 60u, 150u);
+    }
+    lcd_sync();
+}
+static void orch_ui_plot_begin(void)
+{
+    uint32_t x;
+    cv_begin(240u, PLOT_H, T_BG);
+    /* Fine score rules: restrained, low-contrast, and cheap to draw. */
+    for (x=0;x<5u;x++)
+        cv_rect(8, 24 + (int32_t)x * 12, 224, 1, T_LINE);
+}
+static void orch_ui_home(void)
+{
+    static const uint8_t active[4] = {0,0,0,0};
+    orch_stats_t st;
+    uint32_t i;
+    char n[12], total[24];
+    (void)active;
+    orch_get_stats(&st);
+    orch_ui_plot_begin();
+    cv_text(8, 3, &AF_S, "CONDUCTOR / ENSEMBLE", T_TEXT);
+    cv_text_r(232, 3, &AF_S, "ORCH SCENE", T_THEME, T_BG);
+    for (i=0;i<4u;i++) {
+        int32_t y=39+(int32_t)i*22;
+        uint32_t voices=st.part_active_voices[i];
+        cv_rrect(7,y-5,226,18,3,T_SURF);
+        cv_rect(7,y-5,2,18,orch_ui_section[i]);
+        cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
+        cv_text(75,y,&AF_S,"ORCHESTRAL PRESET",T_MID);
+        cv_rrect(164,y-1,45,5,2,T_LINE);
+        if(voices) cv_rrect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,2,orch_ui_section[i]);
+        fmt_int(n,(int32_t)voices);
+        cv_text_r(228,y,&AF_S,n,T_TEXT,T_BG);
+    }
+    cv_rect(8,119,224,1,T_LINE);
+    fmt_int(n,(int32_t)st.active_voices);
+    str_cpy(total,"VOICES ",sizeof total); ui_cat(total,sizeof total,n);
+    cv_text(8,103,&AF_S,total,T_THEME);
+    fmt_int(n,(int32_t)st.voice_steals);
+    str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
+    cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("PART","PRESET","RANGE","LEVEL");
+}
+static void orch_ui_part(void)
+{
+    orch_ui_plot_begin();
+    cv_text(8,3,&AF_S,"PART / STAGE POSITION",T_TEXT);
+    cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
+    cv_rrect(20,29,200,65,8,T_SURF);
+    cv_line(120,34,120,88,T_LINE);
+    cv_line(43,57,197,57,T_LINE);
+    cv_line(62,40,178,40,T_LINE);
+    cv_line(62,76,178,76,T_LINE);
+    cv_line(62,40,120,57,T_LINE);
+    cv_line(178,40,120,57,T_LINE);
+    cv_line(62,76,120,57,T_LINE);
+    cv_line(178,76,120,57,T_LINE);
+    cv_rrect(112,49,16,16,8,orch_ui_section[orch_ui_selected_part]);
+    cv_text(8,101,&AF_S,"PLAYING RANGE",T_MID);
+    cv_rrect(8,110,224,7,3,T_LINE);
+    cv_rrect(66,110,108,7,3,orch_ui_section[orch_ui_selected_part]);
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("PART","POSITION","LOW","HIGH");
+}
+static void orch_ui_envelope(void)
+{
+    orch_envelope_t e;
+    char v[16];
+    orch_get_part_envelope(orch_ui_selected_part,&e);
+    orch_ui_plot_begin();
+    cv_text(8,3,&AF_S,"PLAYER RESPONSE / ADSR",T_TEXT);
+    cv_line(12,104,228,104,T_LINE);
+    cv_line(12,28,12,104,T_LINE);
+    {
+        int32_t x0=12,y0=104;
+        int32_t x1=12+(int32_t)(e.attack_ms>4000u?4000u:e.attack_ms)*48/4000;
+        int32_t x2=x1+(int32_t)(e.decay_ms>4000u?4000u:e.decay_ms)*48/4000;
+        int32_t sy=104-(int32_t)e.sustain_q15*62/32767;
+        int32_t x3=210;
+        cv_line(x0,y0,x1,30,T_THEME);
+        cv_line(x1,30,x2,sy,T_THEME);
+        cv_line(x2,sy,x3,sy,T_THEME);
+        cv_line(x3,sy,228,104,T_THEME);
+        cv_rect(x1-2,28,4,4,T_ACCENT);
+        cv_rect(x2-2,sy-2,4,4,T_ACCENT);
+    }
+    fmt_int(v,(int32_t)e.attack_ms); cv_text(10,111,&AF_S,"A",T_MID); cv_text(20,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.decay_ms); cv_text(67,111,&AF_S,"D",T_MID); cv_text(77,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.sustain_q15*100/32767); cv_text(124,111,&AF_S,"S",T_MID); cv_text(134,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.release_ms); cv_text(178,111,&AF_S,"R",T_MID); cv_text(188,111,&AF_S,v,T_TEXT);
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE");
+}
+static void orch_ui_performance(void)
+{
+    orch_ui_plot_begin();
+    cv_text(8,3,&AF_S,"PERFORMANCE / PHRASE",T_TEXT);
+    cv_line(10,95,230,95,T_LINE);
+    cv_line(10,83,45,76,T_THEME); cv_line(45,76,83,53,T_THEME);
+    cv_line(83,53,128,39,T_THEME); cv_line(128,39,174,49,T_THEME);
+    cv_line(174,49,230,83,T_THEME);
+    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,78,5,orch_ui_section[3]);
+    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,54,5,orch_ui_section[2]);
+    cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
+    cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("EXPR","EXCITE","ARTIC.","REALISM");
+}
+static void orch_ui_tonnetz(void)
+{
+    uint32_t i;
+    orch_ui_plot_begin();
+    cv_text(8,3,&AF_S,"TONNETZ / HARMONIC PATH",T_TEXT);
+    for(i=0;i<4u;i++) {
+        int32_t x=26+(int32_t)i*47;
+        cv_line(x,42,x+23,61,T_LINE);
+        cv_line(x+23,61,x+47,42,T_LINE);
+        cv_line(x+23,61,x+47,80,T_LINE);
+        cv_line(x,80,x+23,61,T_LINE);
+    }
+    cv_line(26,42,73,61,T_THEME); cv_line(73,61,120,80,T_THEME);
+    cv_line(120,80,167,61,T_THEME);
+    for(i=0;i<5u;i++) cv_rrect(22+(int32_t)i*47,38+(int32_t)(i&1u)*22,8,8,4,T_ACCENT);
+    for(i=0;i<4u;i++) {
+        int32_t y=94+(int32_t)i*7;
+        cv_line(8,y,232,y,T_LINE);
+        cv_text(10,y-6,&AF_S,(const char *[]){"S","A","T","B"}[i],orch_ui_section[3u-i]);
+    }
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("LANE","PATH","VELOC.","GATE");
+}
+static void orch_ui_space(void)
+{
+    orch_ui_plot_begin();
+    cv_text(8,3,&AF_S,"SPACE / SHARED CONCERT HALL",T_TEXT);
+    cv_line(18,88,222,88,T_THEME);
+    cv_line(18,88,32,55,T_LINE); cv_line(32,55,120,34,T_LINE);
+    cv_line(120,34,208,55,T_LINE); cv_line(208,55,222,88,T_LINE);
+    cv_line(45,88,55,63,T_LINE); cv_line(55,63,120,48,T_LINE);
+    cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
+    cv_line(120,42,120,88,T_MID);
+    cv_text(8,99,&AF_S,"ONE STEREO ROOM",T_TEXT);
+    cv_text_r(232,99,&AF_S,"4 SECTION SENDS",T_THEME,T_BG);
+    cv_line(8,115,232,115,T_LINE);
+    cv_blit(0,PLOT_Y);
+    orch_ui_footer("ROOM","DECAY","DAMP","WET");
+}
+static void orch_ui_draw(void)
+{
+    if(sys.page==0u) orch_ui_home();
+    else if(sys.page==11u) orch_ui_part();
+    else if(sys.page==1u) orch_ui_envelope();
+    else if(sys.page==8u) orch_ui_performance();
+    else if(sys.page==9u || sys.page==6u) orch_ui_tonnetz();
+    else if(sys.page==2u) orch_ui_space();
+    else { orch_ui_home(); }
+    ui_status(sys.page==0u?"ORCH  •  CONDUCTOR":
+              sys.page==11u?"PART  •  STAGE":
+              sys.page==1u?"ENVELOPE  •  PLAYER":
+              sys.page==8u?"PERFORMANCE  •  EXPRESSION":
+              sys.page==9u||sys.page==6u?"TONNETZ  •  SEQUENCE / ARP":
+              "SPACE  •  SHARED ROOM");
+}
+#endif
