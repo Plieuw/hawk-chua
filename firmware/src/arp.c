@@ -316,6 +316,10 @@ static uint32_t arp_sorted(uint8_t *s, uint8_t *v)
 
 static void arp_sound(uint32_t note, uint32_t vel)
 {
+#if FELUCCA_ORCH
+    /* In ORCH mode ARP is the downstream articulation planner, never a competing note-order generator. */
+    if(sys.k_on) return;
+#endif
     if (note > 127u || arp.non >= ARP_MAXN)
         return;
     if (arp.vmul != 100) {                       /* (GROOVE's VELOCITY) */
