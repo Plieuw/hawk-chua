@@ -791,13 +791,19 @@ static void karma_block(uint32_t n)
             kar.tq8 = 0;
             k_tick(res);
         }
-    } else if (kar.wait == 2u) {                 /* from silence: at once (MIDI clock: the next sixteenth) */
-        if (ext)
-            kar.wait = 1;
+    } else if (kar.wait == 2u) {
+        if (ext) kar.wait = 1;
         else {
-            kar.wait = 1;
-            kar.gt = 0xFFFFFFFFu;
-            kar.tq8 = 0;
+            kar.wait = 1; kar.gt = 0xFFFFFFFFu; kar.tq8 = 0;
+            k_tick(res);
+        }
+    }
+#else
+    if(kar.wait==2u) {
+        if(ext) kar.wait=1u;
+        else {
+            kar.wait=1u; kar.gt=0xFFFFFFFFu; kar.tq8=0u;
+            kar.event_frame=block_start;
             k_tick(res);
         }
     }
