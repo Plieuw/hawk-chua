@@ -27,6 +27,7 @@ static orch_event_queue_t event_queue;
 static volatile uint32_t render_frame;
 static uint32_t next_source_event_id;
 static uint16_t player_expr[PARTS];
+static uint16_t player_breath[PARTS];
 static uint8_t part_instrument[PARTS];
 static uint8_t event_source;
 static uint16_t master_gain;
@@ -181,7 +182,7 @@ void orch_init(void)
 {
     uint32_t i;
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
-    for(i=0;i<PARTS;i++) { player_expr[i]=32767u; part_instrument[i]=0u; }
+    for(i=0;i<PARTS;i++) { player_expr[i]=32767u; player_breath[i]=32767u; part_instrument[i]=0u; }
     orch_event_queue_init(&event_queue);
     orch_sequence_init();
     orch_set_instrument(0u,ORCH_CONTRABASS);
@@ -245,6 +246,10 @@ void orch_set_player_expression(uint8_t player,uint16_t q15)
 {
     if(player<PARTS) player_expr[player]=q15;
 }
+void orch_set_player_breath(uint8_t player,uint16_t q15)
+{
+    if(player<PARTS) player_breath[player]=q15;
+}
 static uint8_t orch_instrument_family(orch_instrument_t instrument)
 {
     if(instrument<=ORCH_CONTRABASS) return ORCH_ARP_FAMILY_STRINGS;
@@ -299,6 +304,9 @@ void orch_render_q15(int32_t *out,uint32_t frames)
             v->phase+=v->increment;
             gain=((uint32_t)BASE_GAIN*v->velocity*258u)>>15;
             gain=(gain*v->env)>>15;
+            /* CC2 is the player's excitation pressure (bow/breath/strike); CC11 is
+             * the independent musical expression layer applied after it. */
+            gain=(gain*player_breath[v->part])>>15;
             gain=(gain*player_expr[v->part])>>15;
             gain=(gain*master_gain)>>15;
             sample=(int32_t)(((int64_t)sample*gain)>>15);
