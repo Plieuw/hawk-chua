@@ -27,7 +27,8 @@ int orch_enqueue_note_on(uint8_t source_note, uint8_t pitch, uint8_t velocity, u
 int orch_enqueue_note_off(uint8_t source_note, uint8_t part);
 void orch_enqueue_all_off(void);
 void orch_kill(void);
-void orch_set_player_expression(uint8_t player, uint16_t q15);\nvoid orch_set_instrument(uint8_t part, orch_instrument_t instrument);
+void orch_set_player_expression(uint8_t player, uint16_t q15);
+void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
 void orch_set_master_gain(uint16_t q15);
 void orch_render_q15(int32_t *stereo_interleaved, uint32_t frames);
 void orch_get_stats(orch_stats_t *out);
