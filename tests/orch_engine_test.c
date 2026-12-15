@@ -5,6 +5,21 @@
 #include <string.h>
 #include "orch_engine.h"
 static int nonzero(const int32_t *x,unsigned n){unsigned i;for(i=0;i<n;i++)if(x[i])return 1;return 0;}
+static uint32_t peak_abs(const int32_t *x,unsigned n)
+{
+    unsigned i; uint32_t peak=0u;
+    for(i=0;i<n;i++) { uint32_t v=(uint32_t)(x[i]<0?-x[i]:x[i]); if(v>peak) peak=v; }
+    return peak;
+}
+static void render_discard(uint32_t frames)
+{
+    int32_t block[128u*2u];
+    while(frames) {
+        uint32_t n=frames>128u?128u:frames;
+        orch_render_q15(block,n);
+        frames-=n;
+    }
+}
 int main(void)
 {
     int32_t audio[256*2], violin_audio[128], trumpet_audio[128];
@@ -160,6 +175,35 @@ int main(void)
     assert(orch_enqueue_note_on(60u,60u,110u,0u));
     orch_render_q15(audio,128u);
     assert(nonzero(audio,256u));
-    puts("ORCH engine: events, expression CC11, breath CC2, release tails, allocator: ok");
+    /* Per-part ADSR is independent of the instrument baseline and releases from its
+       current level. The attack must rise over time; note-off starts the configured release. */
+    {
+        orch_envelope_t env={100u,20u,100u,16384u,200u,0u};
+        uint32_t first_peak,second_peak;
+        orch_init();
+        assert(orch_set_part_envelope(0u,&env));
+        assert(orch_enqueue_note_on(60u,60u,110u,0u));
+        orch_render_q15(audio,256u);
+        first_peak=peak_abs(audio,512u);
+        orch_render_q15(audio,256u);
+        second_peak=peak_abs(audio,512u);
+        assert(first_peak>0u && second_peak>first_peak);
+        render_discard(6000u);
+        assert(orch_enqueue_note_off(60u,0u));
+        orch_render_q15(audio,256u);
+        orch_get_stats(&s); assert(s.active_voices==1u);
+        render_discard(10000u);
+        orch_get_stats(&s); assert(s.active_voices==0u);
+        orch_reset_part_envelope(0u);
+        assert(!orch_set_part_envelope(4u,&env));
+    }
+    /* Plucked/struck profiles use a one-shot AD contour: they decay naturally even
+       while the key remains held, rather than sustaining like a bowed or blown part. */
+    orch_init();
+    orch_set_instrument(0u,ORCH_PIANO);
+    assert(orch_enqueue_note_on(60u,60u,110u,0u));
+    render_discard(120000u);
+    orch_get_stats(&s); assert(s.active_voices==0u);
+    puts("ORCH engine: events, CC2/CC11, profile ADSR, one-shot decay, release tails: ok");
     return 0;
 }
