@@ -13,7 +13,7 @@ static uint32_t mix32(uint32_t x)
 void orch_arp_config_init(orch_arp_config_t *c)
 {
     if(!c) return;
-    orch_event_zero(c,0,sizeof(*c));
+    orch_event_zero(c,sizeof(*c));
     c->enabled_mask=ORCH_ARP_MASK(ORCH_ARP_ARTIC_LEGATO)|
                     ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE);
     c->probability=0u; c->ornament_density=0u;
@@ -24,7 +24,7 @@ void orch_arp_config_init(orch_arp_config_t *c)
 void orch_arp_init(orch_arp_state_t *s)
 {
     if(!s) return;
-    orch_event_zero(s,0,sizeof(*s));
+    orch_event_zero(s,sizeof(*s));
     s->next_note_id=0x8000u;
     s->next_source_event_id=0x20000000u;
 }
