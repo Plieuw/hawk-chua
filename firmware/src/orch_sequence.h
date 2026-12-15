@@ -12,6 +12,7 @@ typedef struct {
     orch_tonnetz_config_t tonnetz;
     orch_arp_config_t arp;
     uint8_t family[ORCH_TONNETZ_LANES];
+    uint8_t step_ticks;
 } orch_sequence_config_t;
 typedef struct {
     uint32_t steps;
@@ -23,6 +24,10 @@ void orch_sequence_config_init(orch_sequence_config_t *config);
 void orch_sequence_init(void);
 void orch_sequence_configure(const orch_sequence_config_t *config);
 void orch_sequence_reset(void);
+void orch_sequence_set_chord(uint8_t root_pc, uint8_t minor);
+void orch_sequence_set_arp_enabled(uint8_t enabled);
+uint8_t orch_sequence_get_step_ticks(void);
+uint8_t orch_sequence_get_step_count(void);
 /* Call at Tonnetz step boundaries from the serialized control/event scheduler, never per sample. */
 uint8_t orch_sequence_step(uint32_t target_frame, uint32_t musical_tick,
                            uint32_t step_frames, uint32_t step_ticks);
