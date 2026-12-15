@@ -29,6 +29,7 @@ typedef struct {
     uint8_t active_voices;
 } orch_stats_t;
 void orch_init(void);
+uint32_t orch_get_render_frame(void);
 int orch_enqueue_event(const orch_event_t *event);
 int orch_enqueue_note_on(uint8_t source_note, uint8_t pitch, uint8_t velocity, uint8_t part);
 int orch_enqueue_note_off(uint8_t source_note, uint8_t part);
