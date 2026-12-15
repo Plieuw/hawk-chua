@@ -21,6 +21,23 @@ Reuse the existing page buttons, four encoders, SELECT, PRESETS, PLAY and SAVE. 
 
 The PRESETS encoder continues to load a complete scene. PLAY remains transport. SAVE remains explicit. The initial ORCH HOME screen should show voice pressure and voice-steal count without requiring a diagnostics page.
 
+## Native LCD renderer status
+
+The first ORCH-only renderer now lives in `firmware/src/orch_ui.c` and is included by `ui.c` only when `FELUCCA_ORCH=1`. The legacy HAWK CHUA draw path remains the compile-time fallback when the flag is zero.
+
+Current renderer routes the existing page IDs to the six visual scenes without changing the physical key scanner:
+- HOME / page 0 → ORCH HOME
+- EDIT / page 11 → PART
+- ENV / page 1 → ENVELOPE
+- LFO / page 8 → PERFORMANCE
+- SEQ / page 9 and ARP / page 6 → TONNETZ
+- FX / page 2 → SPACE
+- GLO / page 7 remains the existing MIDI page
+
+This is deliberately a rendering milestone, not a completed interaction milestone. The page visuals use the native 240×124 canvas and existing LCD drawing primitives. HOME reads allocator telemetry; ENVELOPE reads the selected part's envelope. The four encoder labels are visual affordances only at this stage: ORCH-specific encoder setters, preset selection, section range/pan, performance controls, Tonnetz focus semantics and shared reverb controls still need wiring through public APIs. Do not treat this commit as a finished playable ORCH UI.
+
+The renderer is main-loop display code only. It does not run in the audio callback and does not write engine structures. Build with `FELUCCA_ORCH=1` to compile the ORCH page path; build with `FELUCCA_ORCH=0` to retain the legacy renderer. A complete target build and LCD/hardware review are still required before installation.
+
 ## Divisi and voice policy
 
 - Tonnetz keeps its four fixed musical lanes: bass, tenor, alto and soprano. Each lane retains its own part assignment, register, velocity and gate.
