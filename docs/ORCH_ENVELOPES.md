@@ -43,7 +43,7 @@ The public structure still exposes all five time/level controls. A one-shot prof
 - Division for ramp increments occurs only when a note starts or is released, never in the sample loop.
 - The profile and per-part envelope are copied into the voice at note-on. Existing notes retain their captured envelope.
 - Times are clamped to 0–20,000 ms; zero means an immediate stage. Sustain is clamped to 0–32767 Q15.
-- Eight shared voice slots remain; this envelope work does not allocate another voice or per-part DSP instance.
+- The shared pool now has 16 fixed voice slots, budgeted as four voices per each of the four parts. Envelope state remains embedded in each voice; no per-note allocation or per-part DSP instance is created. This is a software budget, not a measured hardware polyphony guarantee.
 
 ## Initial profile starting points
 
