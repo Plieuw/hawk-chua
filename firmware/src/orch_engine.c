@@ -407,6 +407,8 @@ void orch_reset_part_envelope(uint8_t part)
     part_envelope_override[part]=0u;
     envelope_from_profile(&part_envelope[part],&instrument_profile[part_instrument[part]]);
 }
+/* Cubic time taper: useful 1 ms-scale resolution at the bottom, up to 20 s at 127.
+   Called only by the control/API path; the audio sample loop never divides. */
 static uint16_t envelope_cc_time_ms(uint8_t value,uint16_t maximum_ms)
 {
     uint64_t x=value;
