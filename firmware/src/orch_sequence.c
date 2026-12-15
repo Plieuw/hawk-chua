@@ -79,6 +79,16 @@ void orch_sequence_set_part_family(uint8_t part,uint8_t family)
     for(i=0u;i<ORCH_TONNETZ_LANES;i++)
         if(sequence_config.tonnetz.part[i]==part) sequence_config.family[i]=family;
 }
+void orch_sequence_set_part_range(uint8_t part,uint8_t low_note,uint8_t high_note)
+{
+    uint8_t i;
+    if(low_note>high_note) return;
+    for(i=0u;i<ORCH_TONNETZ_LANES;i++)
+        if(sequence_config.tonnetz.part[i]==part) {
+            sequence_config.tonnetz.low[i]=low_note;
+            sequence_config.tonnetz.high[i]=high_note;
+        }
+}
 uint8_t orch_sequence_get_step_ticks(void)
 {
     return sequence_config.step_ticks?sequence_config.step_ticks:6u;
@@ -87,7 +97,7 @@ uint8_t orch_sequence_get_step_count(void)
 {
     return sequence_config.tonnetz.step_count?sequence_config.tonnetz.step_count:1u;
 }
-static int frame_before(uint32_t a,uint32_t b) { return (int32_t)(a-b)<0; }
+static int sequence_frame_before(uint32_t a,uint32_t b) { return (int32_t)(a-b)<0; }
 uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uint32_t step_ticks)
 {
     orch_event_t intents[ORCH_TONNETZ_LANES];
@@ -119,7 +129,7 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
         uint8_t lane;
         for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
             if(cursor[lane]>=lane_count[lane]) continue;
-            if(best<0 || frame_before(lane_events[lane][cursor[lane]].target_frame,
+            if(best<0 || sequence_frame_before(lane_events[lane][cursor[lane]].target_frame,
                                       lane_events[(uint8_t)best][cursor[(uint8_t)best]].target_frame))
                 best=(int)lane;
         }
