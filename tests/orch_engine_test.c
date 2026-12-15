@@ -204,6 +204,25 @@ int main(void)
     assert(orch_enqueue_note_on(60u,60u,110u,0u));
     render_discard(120000u);
     orch_get_stats(&s); assert(s.active_voices==0u);
-    puts("ORCH engine: events, CC2/CC11, profile ADSR, one-shot decay, release tails: ok");
+    /* Normalized FM1 controls use a monotonic perceptual time curve; sustain is linear
+       and the preset API can read back the resolved milliseconds. */
+    {
+        orch_envelope_t env;
+        orch_init();
+        assert(orch_set_part_envelope_cc(0u,0u,0u,0u,0u,0u,0u));
+        assert(orch_get_part_envelope(0u,&env));
+        assert(env.attack_ms==0u && env.hold_ms==0u && env.decay_ms==0u &&
+               env.sustain_q15==0u && env.release_ms==0u);
+        assert(orch_set_part_envelope_cc(0u,127u,127u,127u,127u,127u,0u));
+        assert(orch_get_part_envelope(0u,&env));
+        assert(env.attack_ms==20000u && env.hold_ms==2000u && env.decay_ms==20000u &&
+               env.sustain_q15==32767u && env.release_ms==20000u);
+        assert(orch_set_part_envelope_cc(0u,64u,0u,64u,64u,64u,0u));
+        assert(orch_get_part_envelope(0u,&env));
+        assert(env.attack_ms>0u && env.attack_ms<20000u &&
+               env.sustain_q15>16000u && env.sustain_q15<17000u);
+        assert(!orch_get_part_envelope(4u,&env));
+    }
+    puts("ORCH engine: profile ADSR, normalized controls, CC2/CC11, one-shot decay: ok");
     return 0;
 }
