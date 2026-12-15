@@ -1,56 +1,29 @@
-# ARP / SEQ and orchestral performance integration
+# ORCH Tonnetz sequencer + ARP articulation integration
 
-## Principle
+ORCH mode follows the composition/performance separation:
 
-The FM1's existing ARP and KARMA/SEQ engines remain the authoritative note generators. ORCH does not create a competing clock, duplicate the patterns, or reinterpret their note order. Their generated note events enter the same ORCH voice/event path as live keyboard and MIDI notes.
+- **Tonnetz** is the user-directed generative sequencer. It creates the selected harmonic path and ensemble voice-leading.
+- **ARP** is the context-aware articulation and ornament layer, not a second independent arpeggiator. It interprets Tonnetz note intents as legato, détaché, staccato, spiccato, trill, turn, grace-note and tremolo behavior.
+- **Orchestration** assigns lanes to instrument parts and players.
+- **LOGIC / modulation matrix** routes Tonnetz distance, harmonic tension and voice movement to performance destinations.
 
-## Event path
+The user controls the Tonnetz path and the permission/density of ornaments. Conductor/player intelligence cannot silently change the chosen harmony or principal pitches.
 
-`Keyboard / MIDI chord`
--> `ARP or KARMA/SEQ` (when enabled)
--> `LOGIC` note mapping / quantisation
--> `performance source + velocity`
--> `ORCH event queue`
--> `part instrument profile`
--> `voice allocation / shared output`
+## FM1 code integration
 
-The existing owner hand-off in `keys.c` remains intact: ARP and KARMA are mutually exclusive unless LOGIC explicitly enables both. Held notes move between owners using the existing firmware behavior.
+The portable `orch_tonnetz.c` and `orch_arp.c` modules are now compiled into the opt-in `FELUCCA_ORCH=1` firmware translation unit. Their public interfaces and fixed-size event structures are in `firmware/src/orch_tonnetz.h`, `orch_arp.h` and `orch_event.h`.
 
-## Preserved musical data
+The Tonnetz module emits four bounded register-lane note intents with P/L/R/HOLD transformations, velocity, gate, duration, part identity and source-event identity. The ARP planner turns one intent into a bounded sorted event list. Ornament subevents carry `parent_event_id` and use reserved note/event identity ranges.
 
-- Source note and resulting pitch remain separate, so note-off ownership follows the original source key.
-- ARP velocity keeps its held-note velocity, groove multiplier and per-step accent.
-- KARMA/SEQ velocity keeps the GE velocity pattern, accent, probability, strum and per-event timing.
-- Existing ARP gate, KARMA duration, swing, MIDI clock, latch and MIDI output behavior remain the timing authorities.
-- A generated note-off releases the same ORCH part/source-note voice; the engine's queue protection prevents a saturated queue from silently leaving a note held.
+## Compatibility boundary
 
-## Source-aware instrument response
+The existing HAWK CHUA ARP and KARMA/SEQ code remains unchanged as the non-ORCH compatibility path. The new Tonnetz/ARP modules are compiled into the ORCH build but are not yet connected to the FM1 UI, clock callbacks or HOME/LOGIC modulation matrix. Do not describe the new sequencer as fully active until those integration points and the end-to-end event scheduler are implemented and tested.
 
-ORCH now tags note-on events as MANUAL, ARP or SEQ. The tag is captured with the queued event, so it cannot change underneath a pending note.
+## Validation still required
 
-- MANUAL: instrument's natural baseline attack.
-- ARP and SEQ are source labels for traceability, not timbral instructions by themselves.
-- The instrument's attack profile is independent of which generator supplied the note.
-- Original velocity, gate and event timing remain authoritative; future articulation choices must come from instrument capability, event intent and user settings.
-
-## Parts and instruments
-
-Instrument choice belongs to the part, not to the ARP/SEQ generator. Therefore the same pattern can play as a string section, woodwind section or brass section without rewriting the pattern. In MULTI mode the two currently exposed parts keep their independent instrument selection; layered mode can feed both parts as the existing firmware already does.
-
-## Modulation and control
-
-The existing HOME -> LOGIC -> performance/modulation routing remains the place for musical relationships. Velocity, accent, probability, humanisation, phrase dynamics and articulation should be exposed as sources/destinations there, rather than adding unrelated per-instrument sequencers.
-
-## Non-goals / safety invariants
-
-- The conductor does not generate, delete, transpose or rewrite source notes.
-- Instrument profiles do not alter the ARP/SEQ clock or note ordering.
-- ARP and SEQ do not bypass the common voice allocator.
-- No per-player reverb is created; all parts feed the planned shared room.
-- Audio rendering remains fixed-storage and bounded; no allocation or blocking work is added to the audio callback.
-
-## Current implementation boundary
-
-Implemented now: canonical absolute-frame event queue, source and note identity metadata, renderer-side due-event dispatch, legacy note API adapters, ARP/SEQ source tags, per-part instrument selection, and host regression assertions for event timing and source counters. The queue is single-producer/single-consumer; current FM1 ingress is serialized on the audio core. Its compiler barrier follows HAWK CHUA's existing `RING_PUBLISH()` pattern and does not claim cross-core synchronization. Do not move event production to the optional second core without adding and testing a target-specific atomic/fence mechanism.
-
-Still to implement: expressive bow/reed/lip/air excitation, detailed articulation state machines, independent multi-lane orchestral sequencing, full section divisi, per-player phrase variation, and a conductor that coordinates but never composes. Hardware CPU/DMA and musical validation are still required.
+- strict C99 host tests for Tonnetz transforms, voice-leading and ARP articulation;
+- firmware build using the JieLi toolchain;
+- UI/control mapping for Tonnetz path, lanes and articulation permissions;
+- exact clock-to-frame scheduling and serialized ingress;
+- instrument capability mapping and excitation DSP;
+- physical FM1 CPU, RAM, DMA and audio tests.
