@@ -1209,7 +1209,13 @@ static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it rende
 static void synth_render_(int32_t *out, uint32_t n)
 {
 #if FELUCCA_ORCH
+    orch_set_master_gain((uint16_t)clamp(sys.master_q12 * 8, 0, 32767));
     orch_render_q15(out, n);
+    {
+        orch_stats_t os;
+        orch_get_stats(&os);
+        sys.voices = os.active_voices;
+    }
     return;
 #else
     uint32_t i, k, busy = 0, newest = 0, mask = 0, own = 0;
