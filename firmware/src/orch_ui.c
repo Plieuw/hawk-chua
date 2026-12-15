@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 /* ORCH native 240x124 renderer. Included by ui.c in the firmware amalgamation.
- * Main-loop only: read-only engine telemetry; no DSP work or engine-struct writes. */
+ * Main-loop only: control APIs and telemetry; no DSP work or engine-struct writes. */
+#include "orch_sequence.h"
 #if FELUCCA_ORCH
 static const uint16_t orch_ui_section[4] = {
     RGB(173, 82, 70), RGB(185, 128, 62), RGB(74, 151, 145), RGB(191, 157, 105)
 };
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
+static uint8_t orch_ui_tonnetz_step;
 static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
     ORCH_PICCOLO, ORCH_FLUTE, ORCH_ALTO_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
@@ -96,6 +98,43 @@ static int orch_ui_control_page(void)
         }
         d=ui_enc(EN_K3);
         if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(2u); }
+        return 1;
+    }
+    if(sys.page==9u) {
+        orch_sequence_config_t cfg;
+        uint8_t count, step, transform, velocity, gate;
+        if(!orch_sequence_get_config(&cfg)) return 1;
+        count=cfg.tonnetz.step_count?cfg.tonnetz.step_count:1u;
+        if(orch_ui_tonnetz_step>=count) orch_ui_tonnetz_step=0u;
+        step=orch_ui_tonnetz_step;
+        transform=cfg.tonnetz.steps[step].transform;
+        velocity=cfg.tonnetz.steps[step].velocity;
+        gate=cfg.tonnetz.steps[step].gate;
+        d=ui_enc(EN_K1);
+        if(d) { orch_ui_tonnetz_step=(uint8_t)((step+count+(d>0?1u:count-1u))%count); step=orch_ui_tonnetz_step; transform=cfg.tonnetz.steps[step].transform; velocity=cfg.tonnetz.steps[step].velocity; gate=cfg.tonnetz.steps[step].gate; orch_ui_hot(0u); }
+        d=ui_enc(EN_K2);
+        if(d) { transform=(uint8_t)((transform+4u+(d>0?1u:3u))%4u); orch_ui_hot(1u); }
+        d=ui_enc(EN_K3);
+        if(d) { velocity=(uint8_t)clamp((int32_t)velocity+d*3,1,127); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4);
+        if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(3u); }
+        (void)orch_sequence_set_step(step,transform,velocity,gate);
+        return 1;
+    }
+    if(sys.page==6u) {
+        orch_sequence_config_t cfg;
+        uint8_t probability,density,staccato,spiccato;
+        if(!orch_sequence_get_config(&cfg)) return 1;
+        orch_sequence_set_arp_enabled(1u);
+        probability=cfg.arp.probability; density=cfg.arp.ornament_density;
+        staccato=cfg.arp.staccato_gate; spiccato=cfg.arp.spiccato_gate;
+        if(staccato<5u) staccato=55u;
+        if(spiccato<5u) spiccato=35u;
+        d=ui_enc(EN_K1); if(d) { probability=(uint8_t)clamp((int32_t)probability+d*3,0,127); orch_ui_hot(0u); }
+        d=ui_enc(EN_K2); if(d) { density=(uint8_t)clamp((int32_t)density+d*3,0,127); orch_ui_hot(1u); }
+        d=ui_enc(EN_K3); if(d) { staccato=(uint8_t)clamp((int32_t)staccato+d*5,5,100); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4); if(d) { spiccato=(uint8_t)clamp((int32_t)spiccato+d*5,5,100); orch_ui_hot(3u); }
+        orch_sequence_set_arp_performance(probability,density,staccato,spiccato);
         return 1;
     }
     return 0;
@@ -226,26 +265,39 @@ static void orch_ui_performance(void)
 }
 static void orch_ui_tonnetz(void)
 {
+    orch_sequence_config_t cfg;
     uint32_t i;
+    char v[8];
+    static const char *const tr[] = {"H","P","L","R"};
+    orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"TONNETZ / HARMONIC PATH",T_TEXT);
-    for(i=0;i<4u;i++) {
-        int32_t x=26+(int32_t)i*47;
-        cv_line(x,42,x+23,61,T_LINE);
-        cv_line(x+23,61,x+47,42,T_LINE);
-        cv_line(x+23,61,x+47,80,T_LINE);
-        cv_line(x,80,x+23,61,T_LINE);
+    cv_text(8,3,&AF_S,sys.page==6u?"TONNETZ / ARTICULATION":"TONNETZ / HARMONIC PATH",T_TEXT);
+    for(i=0;i<8u;i++) {
+        uint32_t step=i;
+        int32_t x=9+(int32_t)i*28;
+        uint8_t active=(uint8_t)(step<cfg.tonnetz.step_count);
+        uint8_t t=cfg.tonnetz.steps[step].transform;
+        if(step==orch_ui_tonnetz_step) cv_rect(x-2,28,24,76,T_SURF);
+        cv_rect(x,35,18,5,T_LINE);
+        if(active) cv_rect(x,35,(int32_t)cfg.tonnetz.steps[step].velocity*18/127,5,T_THEME);
+        cv_text(x+5,45,&AF_S,tr[t<4u?t:0u],step==orch_ui_tonnetz_step?T_ACCENT:T_TEXT);
+        fmt_int(v,(int32_t)cfg.tonnetz.steps[step].gate);
+        cv_text(x+2,59,&AF_S,v,T_MID);
+        cv_line(x+9,75,x+9,91,T_LINE);
+        cv_rect(x+5,88,8,4,(cfg.tonnetz.lane_mask&(1u<<(i%4u)))?orch_ui_section[i%4u]:T_DIM);
     }
-    cv_line(26,42,73,61,T_THEME); cv_line(73,61,120,80,T_THEME);
-    cv_line(120,80,167,61,T_THEME);
-    for(i=0;i<5u;i++) cv_rect(22+(int32_t)i*47,38+(int32_t)(i&1u)*22,8,8,T_ACCENT);
-    for(i=0;i<4u;i++) {
-        int32_t y=94+(int32_t)i*7;
-        cv_line(8,y,232,y,T_LINE);
-        cv_text(10,y-6,&AF_S,(const char *[]){"S","A","T","B"}[i],orch_ui_section[3u-i]);
+    if(sys.page==6u) {
+        fmt_int(v,(int32_t)cfg.arp.probability); cv_text(8,105,&AF_S,"PROB",T_MID); cv_text(34,105,&AF_S,v,T_TEXT);
+        fmt_int(v,(int32_t)cfg.arp.ornament_density); cv_text(78,105,&AF_S,"DENS",T_MID); cv_text(106,105,&AF_S,v,T_TEXT);
+        fmt_int(v,(int32_t)cfg.arp.staccato_gate); cv_text(148,105,&AF_S,"STA",T_MID); cv_text(174,105,&AF_S,v,T_TEXT);
+        fmt_int(v,(int32_t)cfg.arp.spiccato_gate); cv_text(198,105,&AF_S,"SPI",T_MID); cv_text(222,105,&AF_S,v,T_TEXT);
+        cv_blit(0,PLOT_Y);
+        orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
+    } else {
+        cv_text(8,105,&AF_S,"STEP / TRANSFORM / VELOCITY / GATE",T_MID);
+        cv_blit(0,PLOT_Y);
+        orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE");
     }
-    cv_blit(0,PLOT_Y);
-    orch_ui_footer("LANE","PATH","VELOC.","GATE");
 }
 static void orch_ui_space(void)
 {
