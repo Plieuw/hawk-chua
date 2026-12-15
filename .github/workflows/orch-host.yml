@@ -12,8 +12,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Strict C99 engine tests
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test
           ./orch_engine_test
+      - name: Tonnetz and ARP articulation tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_tonnetz.c tests/orch_tonnetz_test.c -o orch_tonnetz_test
+          ./orch_tonnetz_test
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_arp.c tests/orch_arp_test.c -o orch_arp_test
+          ./orch_arp_test
       - name: Strict C99 event queue tests
         run: |
           cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test
