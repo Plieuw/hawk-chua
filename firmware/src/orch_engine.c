@@ -254,6 +254,43 @@ static void start_voice(const orch_event_t *e)
         }
         stats.voice_steals++;
     }
+    {
+        orch_voice_t *v=&voices[best];
+        v->phase=0;
+        v->pitch=e->pitch;
+        v->increment=phase_inc[e->pitch];
+        v->source_note=(uint8_t)e->note_id;
+        v->note_id=e->note_id;
+        v->source_event_id=e->source_event_id;
+        v->velocity=e->velocity;
+        v->part=e->part;
+        v->instrument=part_instrument[v->part];
+        v->source=e->source;
+        {
+            const orch_envelope_t *pe=&part_envelope[v->part];
+            v->attack_frames=envelope_ms_to_frames(pe->attack_ms);
+            v->hold_frames=envelope_ms_to_frames(pe->hold_ms);
+            v->decay_frames=envelope_ms_to_frames(pe->decay_ms);
+            v->release_frames=envelope_ms_to_frames(pe->release_ms);
+            v->sustain_q15=pe->sustain_q15;
+            v->one_shot=pe->one_shot;
+        }
+        v->noise_state=0x9E3779B9u^e->source_event_id^((uint32_t)e->pitch<<16)^e->note_id;
+        if(!v->noise_state) v->noise_state=1u;
+        v->transient_env=32767u;
+        v->player=(e->player<PARTS)?e->player:(uint8_t)(best & 3u);
+        v->section=e->section;
+        v->articulation=e->articulation;
+        v->env_q16=0u;
+        v->active=1u;
+        v->releasing=0u;
+        v->age=++voice_clock;
+        envelope_start(v);
+    }
+    stats.note_ons++;
+    if(e->source==ORCH_EVENT_SOURCE_ARP) stats.arp_note_ons++;
+    else if(e->source==ORCH_EVENT_SOURCE_SEQ) stats.seq_note_ons++;
+}
 static void release_voice(const orch_event_t *e)
 {
     uint32_t i, best=ORCH_MAX_VOICES, oldest=0xffffffffu;
