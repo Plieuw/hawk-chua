@@ -50,6 +50,20 @@ int main(void)
     assert(orch_enqueue_note_on(60,60,100,0));
     orch_render_q15(audio,64);
     orch_get_stats(&s); assert(s.active_voices==1);
+    /* If only note-offs fill the queue, the next unique off escalates to all-off. */
+    orch_init();
+    assert(orch_enqueue_note_on(60,60,100,0));
+    orch_render_q15(audio,64);
+    for(i=0;i<ORCH_EVENT_CAPACITY-1u;i++)
+        assert(orch_enqueue_note_off((uint8_t)(1u+i),0));
+    assert(orch_enqueue_note_off(60,0));
+    orch_render_q15(audio,256);
+    orch_get_stats(&s);
+    for(i=0;i<120000 && s.active_voices;i+=256) {
+        orch_render_q15(audio,256);
+        orch_get_stats(&s);
+    }
+    assert(s.event_overflows==1 && s.active_voices==0);
     puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
     return 0;
 }
