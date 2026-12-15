@@ -119,3 +119,5 @@ built on (hardware layer, USB, update path). If you share a build, share its sou
 [LICENSING.md](LICENSING.md) and [CREDITS.md](CREDITS.md).
 
 See [ORCH parameter migration](docs/ORCH_PARAMETER_MIGRATION.md) for the complete HAWK CHUA-to-ORCH control mapping and DSP ownership rules.
+
+- [ORCH instrument envelopes](docs/ORCH_ENVELOPES.md): profile-aware A-H-D-S-R and one-shot AD behavior, per-part overrides and normalized controls.
