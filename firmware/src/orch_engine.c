@@ -15,7 +15,7 @@
 
 typedef struct {
     uint32_t phase, increment, age;
-    uint16_t env, velocity;
+    uint16_t env, velocity, attack_step;
     uint8_t active, releasing, source_note, pitch, part, player, instrument, source;
 } orch_voice_t;
 typedef struct { uint8_t type, note, pitch, velocity, part, source; } orch_event_t;
@@ -232,6 +232,7 @@ static void start_voice(const orch_event_t *e)
         v->part=e->part & 3u;
         v->instrument=part_instrument[v->part];
         v->source=e->source;
+        v->attack_step=(uint16_t)instrument_attack(v->instrument,v->source);
         v->player=(uint8_t)(best & 3u);
         v->env=0;
         v->active=1;
@@ -322,7 +323,7 @@ void orch_render_q15(int32_t *out,uint32_t frames)
                 v->env=(uint16_t)(v->env>drop?v->env-drop:0u);
                 if(!v->env) { v->active=0; continue; }
             } else if(v->env<ORCH_ENV_MAX) {
-                uint32_t attack=instrument_attack(v->instrument,v->source);
+                uint32_t attack=v->attack_step;
                 if(v->env<ORCH_ENV_MAX-attack) v->env=(uint16_t)(v->env+attack);
                 else v->env=ORCH_ENV_MAX;
             } else if(v->env>ENV_SUSTAIN) {
