@@ -38,7 +38,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 | `shape` | Chua circuit beta / orbit shape | **Remap candidate:** instrument spectral colour / harmonic tilt macro, only after profile DSP exposes a bounded control. |
 | `output` | Chua x/y/z voltage mix | **Remap candidate:** excitation-to-body balance or section tone blend. Not connected in the current engine; do not write into oscillator output. |
 | `ring` | low-pass-gate resonance | **Legacy-only.** ORCH uses explicit instrument excitation and body/resonance models; no LPG assumption. |
-| `attack, decay, sustain, release` | global gate ADSR | **Remap:** optional part-level envelope offsets over instrument-profile defaults. Keep the profile's natural response as the baseline. Do not replace every instrument with one identical global ADSR. |
+| `attack, decay, sustain, release` | global gate ADSR | **Remap:** profile-aware per-part A-H-D-S-R controls. Sustained strings/winds/brass use gated ADSR; plucked/struck parts use natural one-shot AD with optional early damping. The selected profile remains the baseline until the user overrides it. |
 | `master_q12` | master output level | **Retain** as master gain with headroom and smoothing. |
 | `analog` | per-voice circuit variation | **Remap candidate:** ensemble realism/variation amount, bounded and correlated by section; not independent random detuning. Default precision should be stable. |
 | `tune432` | A=432/A=440 | **Retain** only as an explicit global tuning reference; apply before pitch increment lookup and test all instruments. |
@@ -140,7 +140,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 - Replace the legacy HOME/ENV/FX page labels and knob targets in ORCH mode with Part / Dynamics / Excitation / Articulation / Space / Performance / Matrix pages. The legacy HAWK CHUA UI remains unchanged when `FELUCCA_ORCH=0`.
 - Add stable ORCH parameter IDs and one conversion layer between 0–127 UI/MIDI values and DSP units.
 - Wire CC2/CC11, CC7/CC10, pitch bend, velocity, aftertouch and sustain into the correct per-part/per-voice state. CC2 and CC11 have an initial implementation; verify channel-to-part routing beyond the current two-part compatibility path.
-- Implement per-part ADSR offsets over profile defaults; do not globally overwrite profile values.
+- The per-part A-H-D-S-R / one-shot AD engine and API are implemented. Still wire the FM1 Envelope page, preset persistence and perceptual 0–127 time conversion; do not replace profile defaults globally.
 - Implement profile-aware excitation/timbre controls and explicit section sends.
 - Implement shared stereo reverb, then profile and measure memory/CPU against the protected budget.
 - Add host tests for parameter endpoints, monotonic mappings, clamping, smoothing, reset behavior, MIDI channel routing and preset migration.
