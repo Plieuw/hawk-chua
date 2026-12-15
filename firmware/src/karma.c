@@ -690,7 +690,10 @@ static void k_logic_tick(int trig, int kdue)
 /* a MIDI clock (its own or MIDI's): the grid, the trigger waiting for a sixteenth, the step */
 static void k_tick(uint32_t res)
 {
-    int trig = 0, kdue = 0;
+    int kdue = 0;
+#if !FELUCCA_ORCH
+    int trig = 0;
+#endif
     kar.gt++;
     if (kar.wait == 1u && kar.gt % 6u == 0u &&    /* the trigger: the phrase from its start (LOGIC, the ARP playing
                                                   * on its own: at its bar, karma_block) */
@@ -701,7 +704,11 @@ static void k_tick(uint32_t res)
         kar.pos = kar.step = kar.c = 0;
         kar.phrase_t = 0;
         kar.triggers++;
+#if FELUCCA_ORCH
+        kdue = 1;
+#else
         trig = kdue = 1;
+#endif
     } else {
         if (!kar.running)
             return;
@@ -843,5 +850,7 @@ static void karma_block(uint32_t n)
         arp.lslave = 0;
     if (kar.running)
         kar.phrase_t = kar.phrase_t + n < kar.phrase_len ? kar.phrase_t + n : kar.phrase_len - 1u;
+#if !FELUCCA_ORCH
     k_env();
+#endif
 }
