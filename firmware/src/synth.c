@@ -493,8 +493,7 @@ static int32_t duck_g = 4096;                    /* Q12 */
 static volatile uint32_t synth_ons;              /* notes started (the panel's LFO and SCL blink on them) */
 static void synth_note_on(uint32_t key, uint32_t vel)
 {
-    uint32_t i, note;
-    voice_t *v = 0;
+    uint32_t note;
     synth_ons++;
     {   /* the sound's octave (TRANSPOSE: the preset's register), the key kept for the note off */
         int32_t t = (int32_t)(key & 127u) + 12 * (int32_t)sys.transpose;
@@ -504,8 +503,15 @@ static void synth_note_on(uint32_t key, uint32_t vel)
             t -= 12;
         note = (uint32_t)t;
     }
-    uint32_t lo = PART_LO(), pn = PART_N();         /* (MULTI: the part's voices) */
     uint32_t mp = sys.multi ? syn_part & 1u : 0u;
+#if FELUCCA_ORCH
+    (void)orch_enqueue_note_on((uint8_t)key, (uint8_t)note, (uint8_t)(vel > 127u ? 127u : vel), (uint8_t)mp);
+    sys.last_note = (uint8_t)key;
+    sys.last_vel = (uint8_t)vel;
+    return;
+#else
+    uint32_t i, lo = PART_LO(), pn = PART_N();
+    voice_t *v = 0;
     if (part_mono[mp]) {                            /* MONO: the part's one voice takes the note (the others let go);
                                                      * the key on top of the held ones (let go: back to the one under) */
         uint32_t j, w = 0;
@@ -629,11 +635,17 @@ steal:
     v->age = ++voice_clock;
     sys.last_note = (uint8_t)key;
     sys.last_vel = (uint8_t)vel;
+#endif
 }
 
 static void synth_note_off(uint32_t key)
 {
-    uint32_t i, mp = sys.multi ? syn_part & 1u : 0u;
+    uint32_t mp = sys.multi ? syn_part & 1u : 0u;
+#if FELUCCA_ORCH
+    (void)orch_enqueue_note_off((uint8_t)key, (uint8_t)mp);
+    return;
+#else
+    uint32_t i;
     if (part_mono[mp]) {                            /* MONO: off the held ones; the top let go: back to the one under */
         uint32_t j, w = 0, top = mono_n[mp] && mono_held[mp][mono_n[mp] - 1u] == key;
         for (j = 0; j < mono_n[mp]; j++)
@@ -691,15 +703,22 @@ static void play_off(uint32_t key)
 
 static void synth_all_off(void)
 {
+#if FELUCCA_ORCH
+    orch_enqueue_all_off();
+#else
     uint32_t i;
     mono_n[0] = mono_n[1] = 0;
     for (i = 0; i < NVOICE; i++)
         if (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN)
             voice[i].stage = ST_RELEASE;
+#endif
 }
 
 static void synth_kill(void)
 {
+#if FELUCCA_ORCH
+    orch_kill();
+#else
     uint32_t i;
     mono_n[0] = mono_n[1] = 0;
     for (i = 0; i < NVOICE; i++)
@@ -708,6 +727,7 @@ static void synth_kill(void)
     ksm_epoch++;
     voice_rr = 0;                                   /* (the cycle from the first voice again) */
     seat_next = 0;
+#endif
 }
 
 /* the ADSR and the gate's control, one frame; 1 = the voice is done */
@@ -1188,6 +1208,10 @@ static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it rende
 }
 static void synth_render_(int32_t *out, uint32_t n)
 {
+#if FELUCCA_ORCH
+    orch_render_q15(out, n);
+    return;
+#else
     uint32_t i, k, busy = 0, newest = 0, mask = 0, own = 0;
     int32_t m = (int32_t)sys.master_q12, sum[CTL], dl[CTL], dr[CTL], basis = (int32_t)(sys.basis & 127u);
     voice_t *tv = 0;
@@ -1402,6 +1426,7 @@ static void synth_render_(int32_t *out, uint32_t n)
         }
     }
     sys.voices = (uint8_t)busy;
+#endif
 }
 
 #include "arp.c"                                 /* the arpeggiator (keys.c drives it) */
