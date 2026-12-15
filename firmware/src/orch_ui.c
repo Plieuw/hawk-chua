@@ -18,6 +18,8 @@ static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_SNARE_DRUM, ORCH_BASS_DRUM, ORCH_TAM_TAM, ORCH_WOODBLOCK
 };
 static uint8_t orch_ui_instrument_index[4] = {3u, 2u, 1u, 0u};
+static uint16_t orch_ui_expression[4] = {32767u,32767u,32767u,32767u};
+static uint16_t orch_ui_excitation[4] = {32767u,32767u,32767u,32767u};
 static const char *const orch_ui_instrument_name[] = {
     "VIOLIN","VIOLA","CELLO","CONTRABASS","PICCOLO","FLUTE","ALTO FLUTE","OBOE",
     "ENGLISH HORN","E-FLAT CLAR.","CLARINET","BASS CLAR.","BASSOON","CONTRA BASSOON",
@@ -60,6 +62,14 @@ static int orch_ui_control_page(void)
             orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u);
             orch_ui_hot(0u);
         }
+        d=ui_enc(EN_K2);
+        if(d) {
+            uint32_t i=(uint32_t)orch_ui_instrument_index[orch_ui_selected_part];
+            i=(i+ORCH_UI_INSTRUMENTS+(d>0?1u:ORCH_UI_INSTRUMENTS-1u))%ORCH_UI_INSTRUMENTS;
+            orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
+            orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
+            orch_ui_hot(1u);
+        }
         return 1;
     }
     if(sys.page==1u) {
@@ -74,16 +84,14 @@ static int orch_ui_control_page(void)
     if(sys.page==8u) {
         d=ui_enc(EN_K1);
         if(d) {
-            static uint16_t expression[4]={32767u,32767u,32767u,32767u};
-            expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)expression[orch_ui_selected_part]+d*258,0,32767);
-            orch_set_player_expression(orch_ui_selected_part,expression[orch_ui_selected_part]);
+            orch_ui_expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_expression[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_expression(orch_ui_selected_part,orch_ui_expression[orch_ui_selected_part]);
             orch_ui_hot(0u);
         }
         d=ui_enc(EN_K2);
         if(d) {
-            static uint16_t excitation[4]={32767u,32767u,32767u,32767u};
-            excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)excitation[orch_ui_selected_part]+d*258,0,32767);
-            orch_set_player_breath(orch_ui_selected_part,excitation[orch_ui_selected_part]);
+            orch_ui_excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_excitation[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_breath(orch_ui_selected_part,orch_ui_excitation[orch_ui_selected_part]);
             orch_ui_hot(1u);
         }
         d=ui_enc(EN_K3);
@@ -148,6 +156,11 @@ static void orch_ui_home(void)
 }
 static void orch_ui_part(void)
 {
+    uint8_t low=0u, high=127u;
+    int32_t x, w;
+    orch_get_instrument_range(orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]],&low,&high);
+    x=8+(int32_t)low*224/127;
+    w=((int32_t)high-(int32_t)low)*224/127;
     orch_ui_plot_begin();
     cv_text(8,3,&AF_S,"PART / STAGE POSITION",T_TEXT);
     cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
@@ -163,7 +176,7 @@ static void orch_ui_part(void)
     cv_rect(112,49,16,16,orch_ui_section[orch_ui_selected_part]);
     cv_text(8,101,&AF_S,"PLAYING RANGE",T_MID);
     cv_rect(8,110,224,7,T_LINE);
-    cv_rect(66,110,108,7,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("PART","—","—","—");
 }
@@ -204,8 +217,8 @@ static void orch_ui_performance(void)
     cv_line(10,83,45,76,T_THEME); cv_line(45,76,83,53,T_THEME);
     cv_line(83,53,128,39,T_THEME); cv_line(128,39,174,49,T_THEME);
     cv_line(174,49,230,83,T_THEME);
-    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,78,5,orch_ui_section[3]);
-    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,54,5,orch_ui_section[2]);
+    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,(int32_t)(104u*orch_ui_expression[orch_ui_selected_part]/32767u),5,orch_ui_section[3]);
+    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,(int32_t)(104u*orch_ui_excitation[orch_ui_selected_part]/32767u),5,orch_ui_section[2]);
     cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
     cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
     cv_blit(0,PLOT_Y);
