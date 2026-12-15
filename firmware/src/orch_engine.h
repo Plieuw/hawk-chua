@@ -54,6 +54,7 @@ void orch_set_event_source(orch_source_t source);
 void orch_set_player_expression(uint8_t player, uint16_t q15);
 void orch_set_player_breath(uint8_t player, uint16_t q15);
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
+/* Direct millisecond API plus normalized FM1 controls; 0 is instant, 127 is max time. */
 int orch_set_part_envelope(uint8_t part, const orch_envelope_t *envelope);
 int orch_set_part_envelope_cc(uint8_t part, uint8_t attack, uint8_t hold, uint8_t decay, uint8_t sustain, uint8_t release, uint8_t one_shot);
 int orch_get_part_envelope(uint8_t part, orch_envelope_t *envelope);
