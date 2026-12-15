@@ -40,7 +40,8 @@ typedef struct {
     uint32_t seq_note_ons;
     uint32_t voice_steals;
     uint32_t event_overflows;
-    uint8_t active_voices;
+    uint32_t longest_envelope_remaining;
+    uint8_t active_voices, releasing_voices;
 } orch_stats_t;
 void orch_init(void);
 uint32_t orch_get_render_frame(void);
