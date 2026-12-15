@@ -120,6 +120,27 @@ int main(void)
     orch_render_q15(audio,64);
     orch_get_stats(&s);
     assert(s.note_ons==2 && s.arp_note_ons==1 && s.seq_note_ons==1);
+    /* The complete first-pass catalogue exposes practical registers for every family. */
+    {
+        uint8_t low=0u,high=0u;
+        assert(ORCH_INSTRUMENT_COUNT==38);
+        orch_get_instrument_range(ORCH_GLOCKENSPIEL,&low,&high);
+        assert(low==79u && high==108u);
+        orch_get_instrument_range(ORCH_TUBA,&low,&high);
+        assert(low==28u && high==67u);
+        orch_get_instrument_range(ORCH_TRIANGLE,&low,&high);
+        assert(low==72u && high==108u);
+    }
+    orch_init();
+    orch_set_instrument(0,ORCH_GLOCKENSPIEL);
+    assert(orch_enqueue_note_on(84,84,100,0));
+    orch_render_q15(audio,64);
+    assert(nonzero(audio,128));
+    orch_init();
+    orch_set_instrument(0,ORCH_SNARE_DRUM);
+    assert(orch_enqueue_note_on(60,60,100,0));
+    orch_render_q15(audio,64);
+    assert(nonzero(audio,128));
     puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
     return 0;
 }
