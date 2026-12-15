@@ -1,14 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "orch_event.h"
 #if defined(__GNUC__) || defined(__clang__)
-#define ORCH_BARRIER() __sync_synchronize()
-#define ORCH_SET_ALL_OFF(q) __sync_lock_test_and_set(&(q)->all_off_pending, 1u)
-#define ORCH_TAKE_ALL_OFF(q) __sync_lock_test_and_set(&(q)->all_off_pending, 0u)
+/* Match the FM1 core's RING_PUBLISH contract: compiler ordering on its single core. */
+#define ORCH_BARRIER() __asm__ volatile("" ::: "memory")
 #else
 #define ORCH_BARRIER() do { } while (0)
+#endif
 #define ORCH_SET_ALL_OFF(q) ((q)->all_off_pending = 1u)
 #define ORCH_TAKE_ALL_OFF(q) ((q)->all_off_pending ? ((q)->all_off_pending = 0u, 1u) : 0u)
-#endif
 static int frame_due(uint32_t now, uint32_t target) { return (int32_t)(now-target) >= 0; }
 void orch_event_queue_init(orch_event_queue_t *q)
 {
