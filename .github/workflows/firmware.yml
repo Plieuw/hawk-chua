@@ -105,7 +105,7 @@ jobs:
             ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
             cp "build/hawk-chua-${{ steps.ver.outputs.release }}.fwsc" build/hawk-chua.fwsc
           else
-            if [[ "$GITHUB_REF" == refs/heads/orch/* ]]; then
+            if [[ "$GITHUB_REF" == refs/heads/orch/* || "$GITHUB_HEAD_REF" == orch/* ]]; then
               FELUCCA_ORCH=1 FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
             else
               FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
