@@ -11,6 +11,22 @@ int main(void)
     orch_stats_t es;
     int32_t audio[512];
     uint8_t queued;
+    /* Enabling the ORCH ARP page must not opt the user into ornaments.
+       With default probability/density zero, only the four Tonnetz source notes are emitted. */
+    orch_init();
+    orch_sequence_config_init(&c);
+    c.tonnetz.step_count=1u;
+    c.tonnetz.steps[0].transform=ORCH_TONNETZ_HOLD;
+    c.tonnetz.steps[0].velocity=100u;
+    c.tonnetz.steps[0].gate=80u;
+    orch_sequence_configure(&c);
+    orch_sequence_set_arp_enabled(1u);
+    queued=orch_sequence_step(0u,0u,1000u,24u);
+    assert(queued==4u);
+    orch_render_q15(audio,1u);
+    orch_get_stats(&es);
+    assert(es.note_ons==4u && es.active_voices==4u);
+
     orch_init();
     orch_sequence_config_init(&c);
     c.tonnetz.step_count=1u;
