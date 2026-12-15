@@ -4532,7 +4532,11 @@ static void ui_input(void)
                 ui_say(t);
             }
         }
-    } else if (sys.page == 11u) {
+    }
+#if FELUCCA_ORCH
+    else if (orch_ui_control_page()) { /* ORCH owns its page encoders; legacy pages remain unchanged. */ }
+#endif
+    else if (sys.page == 11u) {
         if ((s = ui_enc(EN_K1)) != 0) {
             sys.mw_target = (uint8_t)clamp((int32_t)sys.mw_target + s, 0, FEG_NT - 1);
             ui_hot = 0; ui_hot_ms = fm1_ms;
