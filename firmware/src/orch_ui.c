@@ -7,6 +7,91 @@ static const uint16_t orch_ui_section[4] = {
 };
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
+static const orch_instrument_t orch_ui_instruments[] = {
+    ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
+    ORCH_PICCOLO, ORCH_FLUTE, ORCH_ALTO_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
+    ORCH_E_FLAT_CLARINET, ORCH_CLARINET, ORCH_BASS_CLARINET, ORCH_BASSOON, ORCH_CONTRABASSOON,
+    ORCH_TRUMPET, ORCH_CORNET, ORCH_FLUGELHORN, ORCH_FRENCH_HORN, ORCH_TROMBONE,
+    ORCH_BASS_TROMBONE, ORCH_EUPHONIUM, ORCH_TUBA, ORCH_HARP, ORCH_PIANO, ORCH_CELESTA,
+    ORCH_ORGAN, ORCH_TIMPANI, ORCH_GLOCKENSPIEL, ORCH_XYLOPHONE, ORCH_MARIMBA,
+    ORCH_VIBRAPHONE, ORCH_TUBULAR_BELLS, ORCH_TRIANGLE, ORCH_CYMBALS,
+    ORCH_SNARE_DRUM, ORCH_BASS_DRUM, ORCH_TAM_TAM, ORCH_WOODBLOCK
+};
+static uint8_t orch_ui_instrument_index[4] = {3u, 2u, 1u, 0u};
+static const char *const orch_ui_instrument_name[] = {
+    "VIOLIN","VIOLA","CELLO","CONTRABASS","PICCOLO","FLUTE","ALTO FLUTE","OBOE",
+    "ENGLISH HORN","E-FLAT CLAR.","CLARINET","BASS CLAR.","BASSOON","CONTRA BASSOON",
+    "TRUMPET","CORNET","FLUGELHORN","FRENCH HORN","TROMBONE","BASS TROMBONE",
+    "EUPHONIUM","TUBA","HARP","PIANO","CELESTA","ORGAN","TIMPANI","GLOCKENSPIEL",
+    "XYLOPHONE","MARIMBA","VIBRAPHONE","TUBULAR BELLS","TRIANGLE","CYMBALS",
+    "SNARE DRUM","BASS DRUM","TAM-TAM","WOODBLOCK"
+};
+#define ORCH_UI_INSTRUMENTS (sizeof orch_ui_instruments / sizeof orch_ui_instruments[0])
+
+static void orch_ui_hot(uint32_t cell)
+{
+    ui_hot=(uint8_t)cell;
+    ui_hot_ms=fm1_ms;
+}
+/* Called from the existing main-loop encoder dispatcher only. */
+static int orch_ui_control_page(void)
+{
+    int32_t d;
+    orch_envelope_t e;
+    if(sys.page==0u) {
+        d=ui_enc(EN_K1);
+        if(d) {
+            orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u);
+            orch_ui_hot(0u);
+        }
+        d=ui_enc(EN_K2);
+        if(d) {
+            uint32_t i=(uint32_t)orch_ui_instrument_index[orch_ui_selected_part];
+            i=(i+ORCH_UI_INSTRUMENTS+(d>0?1u:ORCH_UI_INSTRUMENTS-1u))%ORCH_UI_INSTRUMENTS;
+            orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
+            orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
+            orch_ui_hot(1u);
+        }
+        return 1;
+    }
+    if(sys.page==11u) {
+        d=ui_enc(EN_K1);
+        if(d) {
+            orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u);
+            orch_ui_hot(0u);
+        }
+        return 1;
+    }
+    if(sys.page==1u) {
+        if(!orch_get_part_envelope(orch_ui_selected_part,&e)) return 1;
+        d=ui_enc(EN_K1); if(d) { e.attack_ms=(uint16_t)clamp((int32_t)e.attack_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(0u); }
+        d=ui_enc(EN_K2); if(d) { e.decay_ms=(uint16_t)clamp((int32_t)e.decay_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(1u); }
+        d=ui_enc(EN_K3); if(d) { e.sustain_q15=(uint16_t)clamp((int32_t)e.sustain_q15+d*512,0,32767); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4); if(d) { e.release_ms=(uint16_t)clamp((int32_t)e.release_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(3u); }
+        (void)orch_set_part_envelope(orch_ui_selected_part,&e);
+        return 1;
+    }
+    if(sys.page==8u) {
+        d=ui_enc(EN_K1);
+        if(d) {
+            static uint16_t expression[4]={32767u,32767u,32767u,32767u};
+            expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)expression[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_expression(orch_ui_selected_part,expression[orch_ui_selected_part]);
+            orch_ui_hot(0u);
+        }
+        d=ui_enc(EN_K2);
+        if(d) {
+            static uint16_t excitation[4]={32767u,32767u,32767u,32767u};
+            excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)excitation[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_breath(orch_ui_selected_part,excitation[orch_ui_selected_part]);
+            orch_ui_hot(1u);
+        }
+        d=ui_enc(EN_K3);
+        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(2u); }
+        return 1;
+    }
+    return 0;
+}
 
 static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
 {
@@ -45,7 +130,7 @@ static void orch_ui_home(void)
         cv_rect(7,y-5,226,18,T_SURF);
         cv_rect(7,y-5,2,18,orch_ui_section[i]);
         cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
-        cv_text(75,y,&AF_S,"ORCHESTRAL PRESET",T_MID);
+        cv_text(75,y,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[i]],T_MID);
         cv_rect(164,y-1,45,5,T_LINE);
         if(voices) cv_rect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,orch_ui_section[i]);
         fmt_int(n,(int32_t)voices);
@@ -59,7 +144,7 @@ static void orch_ui_home(void)
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","PRESET","RANGE","LEVEL");
+    orch_ui_footer("PART","INSTRUMENT","—","—");
 }
 static void orch_ui_part(void)
 {
@@ -80,7 +165,7 @@ static void orch_ui_part(void)
     cv_rect(8,110,224,7,T_LINE);
     cv_rect(66,110,108,7,orch_ui_section[orch_ui_selected_part]);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","POSITION","LOW","HIGH");
+    orch_ui_footer("PART","—","—","—");
 }
 static void orch_ui_envelope(void)
 {
@@ -124,7 +209,7 @@ static void orch_ui_performance(void)
     cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
     cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("EXPR","EXCITE","ARTIC.","REALISM");
+    orch_ui_footer("CC11","CC2","PART","—");
 }
 static void orch_ui_tonnetz(void)
 {
