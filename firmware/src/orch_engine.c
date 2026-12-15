@@ -16,9 +16,9 @@
 typedef struct {
     uint32_t phase, increment, age;
     uint16_t env, velocity;
-    uint8_t active, releasing, source_note, pitch, part, player, instrument;
+    uint8_t active, releasing, source_note, pitch, part, player, instrument, source;
 } orch_voice_t;
-typedef struct { uint8_t type, note, pitch, velocity, part; } orch_event_t;
+typedef struct { uint8_t type, note, pitch, velocity, part, source; } orch_event_t;
 enum { EV_ON=1, EV_OFF=2, EV_ALL_OFF=3 };
 
 static const int16_t sine64[64] = {0,3212,6393,9512,12539,15446,18204,20787,23170,25329,27245,28898,30273,31356,32137,32609,32767,32609,32137,31356,30273,28898,27245,25329,23170,20787,18204,15446,12539,9512,6393,3212,0,-3212,-6393,-9512,-12539,-15446,-18204,-20787,-23170,-25329,-27245,-28898,-30273,-31356,-32137,-32609,-32767,-32609,-32137,-31356,-30273,-28898,-27245,-25329,-23170,-20787,-18204,-15446,-12539,-9512,-6393,-3212};
@@ -28,6 +28,7 @@ static orch_event_t events[ORCH_EVENT_CAPACITY];
 static volatile uint8_t event_w, event_r;
 static uint16_t player_expr[PARTS];
 static uint8_t part_instrument[PARTS];
+static uint8_t event_source;
 static uint16_t master_gain;
 static uint32_t voice_clock;
 static orch_stats_t stats;
@@ -180,7 +181,7 @@ static int queue_event(orch_event_t e)
             /* No queued note-on can be displaced: fail safe to all-off rather
                than risk leaving a held note stuck behind a saturated queue. */
             event_r = event_w;
-            events[event_w] = (orch_event_t){EV_ALL_OFF,0,0,0,0};
+            events[event_w] = (orch_event_t){EV_ALL_OFF,0,0,0,0,ORCH_SOURCE_MANUAL};
             event_w = (uint8_t)((event_w + 1u) & (ORCH_EVENT_CAPACITY - 1u));
             return 1;
         }
@@ -189,6 +190,22 @@ static int queue_event(orch_event_t e)
     events[event_w] = e;
     event_w = next;
     return 1;
+}
+static uint32_t instrument_attack(uint8_t instrument, uint8_t source)
+{
+    uint32_t step;
+    switch(instrument) {
+    case ORCH_VIOLIN: case ORCH_VIOLA: case ORCH_CELLO: case ORCH_CONTRABASS: step=16u; break;
+    case ORCH_PICCOLO: case ORCH_FLUTE: case ORCH_OBOE: case ORCH_CLARINET:
+    case ORCH_BASS_CLARINET: case ORCH_BASSOON: case ORCH_CONTRABASSOON: step=22u; break;
+    case ORCH_TRUMPET: case ORCH_FRENCH_HORN: case ORCH_TROMBONE:
+    case ORCH_BASS_TROMBONE: case ORCH_EUPHONIUM: case ORCH_TUBA: step=20u; break;
+    case ORCH_HARP: case ORCH_PIANO: case ORCH_CELESTA: step=160u; break;
+    case ORCH_TIMPANI: step=96u; break;
+    default: step=ATTACK_STEP; break;
+    }
+    if(source==ORCH_SOURCE_ARP) step += step >> 1;
+    return step;
 }
 static void start_voice(const orch_event_t *e)
 {
@@ -214,6 +231,7 @@ static void start_voice(const orch_event_t *e)
         v->velocity=e->velocity;
         v->part=e->part & 3u;
         v->instrument=part_instrument[v->part];
+        v->source=e->source;
         v->player=(uint8_t)(best & 3u);
         v->env=0;
         v->active=1;
@@ -221,6 +239,8 @@ static void start_voice(const orch_event_t *e)
         v->age=++voice_clock;
     }
     stats.note_ons++;
+    if(e->source==ORCH_SOURCE_ARP) stats.arp_note_ons++;
+    else if(e->source==ORCH_SOURCE_SEQ) stats.seq_note_ons++;
 }
 static void release_voice(const orch_event_t *e)
 {
@@ -250,19 +270,19 @@ void orch_init(void)
     uint32_t i;
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
     for(i=0;i<PARTS;i++) { player_expr[i]=32767u; part_instrument[i]=(uint8_t)(ORCH_VIOLIN+i); }
-    event_w=event_r=0; voice_clock=0; master_gain=32767u;
-    stats.rendered_frames=stats.note_ons=stats.note_offs=stats.voice_steals=stats.event_overflows=0;
+    event_w=event_r=0; voice_clock=0; master_gain=32767u; event_source=ORCH_SOURCE_MANUAL;
+    stats.rendered_frames=stats.note_ons=stats.note_offs=stats.arp_note_ons=stats.seq_note_ons=stats.voice_steals=stats.event_overflows=0;
     stats.active_voices=0;
 }
 int orch_enqueue_note_on(uint8_t source_note,uint8_t pitch,uint8_t velocity,uint8_t part)
 {
-    orch_event_t e={EV_ON,source_note,pitch,velocity,part};
+    orch_event_t e={EV_ON,source_note,pitch,velocity,part,event_source};
     if(pitch>127u || velocity==0u) return 0;
     return queue_event(e);
 }
 int orch_enqueue_note_off(uint8_t source_note,uint8_t part)
 {
-    orch_event_t e={EV_OFF,source_note,0,0,part};
+    orch_event_t e={EV_OFF,source_note,0,0,part,ORCH_SOURCE_MANUAL};
     return queue_event(e);
 }
 void orch_enqueue_all_off(void)
@@ -275,6 +295,7 @@ void orch_kill(void)
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
     event_r=event_w=0;
 }
+void orch_set_event_source(orch_source_t source) { event_source=(uint8_t)(source<=ORCH_SOURCE_SEQ?source:ORCH_SOURCE_MANUAL); }
 void orch_set_player_expression(uint8_t player,uint16_t q15)
 {
     if(player<PARTS) player_expr[player]=q15;
@@ -301,7 +322,8 @@ void orch_render_q15(int32_t *out,uint32_t frames)
                 v->env=(uint16_t)(v->env>drop?v->env-drop:0u);
                 if(!v->env) { v->active=0; continue; }
             } else if(v->env<ORCH_ENV_MAX) {
-                if(v->env<ORCH_ENV_MAX-ATTACK_STEP) v->env=(uint16_t)(v->env+ATTACK_STEP);
+                uint32_t attack=instrument_attack(v->instrument,v->source);
+                if(v->env<ORCH_ENV_MAX-attack) v->env=(uint16_t)(v->env+attack);
                 else v->env=ORCH_ENV_MAX;
             } else if(v->env>ENV_SUSTAIN) {
                 v->env=(uint16_t)(v->env>ENV_SUSTAIN+DECAY_STEP?v->env-DECAY_STEP:ENV_SUSTAIN);
