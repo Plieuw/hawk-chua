@@ -9,12 +9,20 @@ extern "C" {
 #define ORCH_MAX_VOICES 8u
 #define ORCH_EVENT_CAPACITY ORCH_EVENT_QUEUE_CAPACITY
 typedef enum {
+    /* Bowed strings */
     ORCH_VIOLIN=0, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
-    ORCH_PICCOLO, ORCH_FLUTE, ORCH_OBOE, ORCH_CLARINET, ORCH_BASS_CLARINET,
-    ORCH_BASSOON, ORCH_CONTRABASSOON,
-    ORCH_TRUMPET, ORCH_FRENCH_HORN, ORCH_TROMBONE, ORCH_BASS_TROMBONE,
-    ORCH_EUPHONIUM, ORCH_TUBA,
-    ORCH_HARP, ORCH_PIANO, ORCH_CELESTA, ORCH_TIMPANI,
+    /* Woodwinds */
+    ORCH_PICCOLO, ORCH_FLUTE, ORCH_ALTO_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
+    ORCH_E_FLAT_CLARINET, ORCH_CLARINET, ORCH_BASS_CLARINET, ORCH_BASSOON, ORCH_CONTRABASSOON,
+    /* Brass */
+    ORCH_TRUMPET, ORCH_CORNET, ORCH_FLUGELHORN, ORCH_FRENCH_HORN,
+    ORCH_TROMBONE, ORCH_BASS_TROMBONE, ORCH_EUPHONIUM, ORCH_TUBA,
+    /* Plucked and keyboard */
+    ORCH_HARP, ORCH_PIANO, ORCH_CELESTA, ORCH_ORGAN,
+    /* Tuned and orchestral percussion */
+    ORCH_TIMPANI, ORCH_GLOCKENSPIEL, ORCH_XYLOPHONE, ORCH_MARIMBA,
+    ORCH_VIBRAPHONE, ORCH_TUBULAR_BELLS, ORCH_TRIANGLE, ORCH_CYMBALS,
+    ORCH_SNARE_DRUM, ORCH_BASS_DRUM, ORCH_TAM_TAM, ORCH_WOODBLOCK,
     ORCH_INSTRUMENT_COUNT
 } orch_instrument_t;
 typedef enum { ORCH_SOURCE_MANUAL=0, ORCH_SOURCE_ARP=1, ORCH_SOURCE_SEQ=2 } orch_source_t;
@@ -38,6 +46,7 @@ void orch_kill(void);
 void orch_set_event_source(orch_source_t source);
 void orch_set_player_expression(uint8_t player, uint16_t q15);
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
+void orch_get_instrument_range(orch_instrument_t instrument, uint8_t *low_note, uint8_t *high_note);
 void orch_set_master_gain(uint16_t q15);
 void orch_render_q15(int32_t *stereo_interleaved, uint32_t frames);
 void orch_get_stats(orch_stats_t *out);
