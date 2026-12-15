@@ -12,8 +12,8 @@ Both values are 7-bit (0–127), expanded to Q15. Their power-on value is 127 so
 ## Compatibility decisions
 
 - CC11 and CC2 retain their MIDI Association meanings; they are not swapped.
-- CC7 remains channel volume in the existing HAWK CHUA MIDI path.
-- CC10 remains pan; CC64 sustain remains unchanged.
+- CC7 remains assigned to channel volume and CC10 to pan in the original HAWK CHUA mapping; their separate ORCH audio-path integration is still pending.
+- CC64 sustain remains unchanged in the MIDI input layer; full sustain-pedal voice ownership in ORCH is still pending.
 - HAWK CHUA has a pre-existing custom mapping of CC71–74 to its four HOME oscillator controls. ORCH does not steal CC74 for the common GM Brightness assignment, because that would break existing automation and controller setups.
 - CC1 remains the modulation wheel. CC74/brightness and additional timbral controls can be exposed later through an explicit ORCH mapping layer, without silently changing the existing HAWK CHUA profile.
 - MIDI channel pressure and polyphonic aftertouch are not silently aliased to CC2. They remain separate message types for a later expressive-control pass.
