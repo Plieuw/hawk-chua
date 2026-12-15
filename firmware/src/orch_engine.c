@@ -46,37 +46,99 @@ static int32_t voice_wave(uint32_t phase, uint32_t inc, uint8_t instrument)
     /* Compact instrument families: partial balance and transient colour differ,
        while all voices share one phase engine and one set of lookup tables. */
     switch (instrument) {
-    case ORCH_VIOLIN: case ORCH_VIOLA: case ORCH_CELLO: case ORCH_CONTRABASS:
-        if (inc < 0x40000000u) h2 = 6554;
-        if (inc < 0x2aaaaaaau) h3 = 3277;
-        if (inc < 0x20000000u) h4 = 983;
+    case ORCH_VIOLIN:
+        if (inc < 0x40000000u) h2=7000;
+        if (inc < 0x2aaaaaaau) h3=3600;
+        if (inc < 0x20000000u) h4=1300;
         break;
-    case ORCH_PICCOLO: case ORCH_FLUTE: case ORCH_CLARINET: case ORCH_BASS_CLARINET:
-        if (inc < 0x40000000u) h2 = instrument == ORCH_CLARINET ? 1800 : 900;
-        if (inc < 0x2aaaaaaau) h3 = 650;
+    case ORCH_VIOLA:
+        if (inc < 0x40000000u) h2=6200;
+        if (inc < 0x2aaaaaaau) h3=3000;
+        if (inc < 0x20000000u) h4=900;
         break;
-    case ORCH_OBOE: case ORCH_BASSOON: case ORCH_CONTRABASSOON:
-        if (inc < 0x40000000u) h2 = 7200;
-        if (inc < 0x2aaaaaaau) h3 = 4200;
-        if (inc < 0x20000000u) h4 = 1600;
+    case ORCH_CELLO:
+        if (inc < 0x40000000u) h2=5600;
+        if (inc < 0x2aaaaaaau) h3=2400;
+        if (inc < 0x20000000u) h4=700;
         break;
-    case ORCH_TRUMPET: case ORCH_TROMBONE: case ORCH_BASS_TROMBONE: case ORCH_EUPHONIUM: case ORCH_TUBA:
-        if (inc < 0x40000000u) h2 = 9000;
-        if (inc < 0x2aaaaaaau) h3 = 6000;
-        if (inc < 0x20000000u) h4 = 3600;
+    case ORCH_CONTRABASS:
+        if (inc < 0x40000000u) h2=4700;
+        if (inc < 0x2aaaaaaau) h3=1700;
+        break;
+    case ORCH_PICCOLO:
+        if (inc < 0x40000000u) h2=300;
+        if (inc < 0x2aaaaaaau) h3=4200;
+        if (inc < 0x20000000u) h4=1600;
+        break;
+    case ORCH_FLUTE:
+        if (inc < 0x40000000u) h2=900;
+        if (inc < 0x2aaaaaaau) h3=650;
+        break;
+    case ORCH_CLARINET:
+        if (inc < 0x40000000u) h2=1800;
+        if (inc < 0x2aaaaaaau) h3=900;
+        break;
+    case ORCH_BASS_CLARINET:
+        if (inc < 0x40000000u) h2=3900;
+        if (inc < 0x2aaaaaaau) h3=2300;
+        break;
+    case ORCH_OBOE:
+        if (inc < 0x40000000u) h2=7200;
+        if (inc < 0x2aaaaaaau) h3=4200;
+        if (inc < 0x20000000u) h4=1600;
+        break;
+    case ORCH_BASSOON:
+        if (inc < 0x40000000u) h2=6100;
+        if (inc < 0x2aaaaaaau) h3=2700;
+        break;
+    case ORCH_CONTRABASSOON:
+        if (inc < 0x40000000u) h2=5000;
+        if (inc < 0x2aaaaaaau) h3=1900;
+        break;
+    case ORCH_TRUMPET:
+        if (inc < 0x40000000u) h2=9000;
+        if (inc < 0x2aaaaaaau) h3=6000;
+        if (inc < 0x20000000u) h4=3600;
         break;
     case ORCH_FRENCH_HORN:
-        if (inc < 0x40000000u) h2 = 5200;
-        if (inc < 0x2aaaaaaau) h3 = 2300;
+        if (inc < 0x40000000u) h2=5200;
+        if (inc < 0x2aaaaaaau) h3=2300;
         break;
-    case ORCH_HARP: case ORCH_PIANO: case ORCH_CELESTA:
-        if (inc < 0x40000000u) h2 = 11000;
-        if (inc < 0x2aaaaaaau) h3 = 7000;
-        if (inc < 0x20000000u) h4 = 3500;
+    case ORCH_TROMBONE:
+        if (inc < 0x40000000u) h2=8000;
+        if (inc < 0x2aaaaaaau) h3=5000;
+        if (inc < 0x20000000u) h4=2500;
+        break;
+    case ORCH_BASS_TROMBONE:
+        if (inc < 0x40000000u) h2=6200;
+        if (inc < 0x2aaaaaaau) h3=3400;
+        break;
+    case ORCH_EUPHONIUM:
+        if (inc < 0x40000000u) h2=6600;
+        if (inc < 0x2aaaaaaau) h3=3900;
+        break;
+    case ORCH_TUBA:
+        if (inc < 0x40000000u) h2=5000;
+        if (inc < 0x2aaaaaaau) h3=2700;
+        break;
+    case ORCH_HARP:
+        if (inc < 0x40000000u) h2=10000;
+        if (inc < 0x2aaaaaaau) h3=6500;
+        if (inc < 0x20000000u) h4=3000;
+        break;
+    case ORCH_PIANO:
+        if (inc < 0x40000000u) h2=12000;
+        if (inc < 0x2aaaaaaau) h3=7500;
+        if (inc < 0x20000000u) h4=4500;
+        break;
+    case ORCH_CELESTA:
+        if (inc < 0x40000000u) h2=14000;
+        if (inc < 0x2aaaaaaau) h3=9000;
+        if (inc < 0x20000000u) h4=6000;
         break;
     case ORCH_TIMPANI:
-        if (inc < 0x40000000u) h2 = 12500;
-        if (inc < 0x2aaaaaaau) h3 = 2500;
+        if (inc < 0x40000000u) h2=12500;
+        if (inc < 0x2aaaaaaau) h3=2500;
         break;
     default: break;
     }
