@@ -2,6 +2,7 @@
 #ifndef ORCH_ENGINE_H
 #define ORCH_ENGINE_H
 #include <stdint.h>
+#include "orch_event.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,6 +29,7 @@ typedef struct {
     uint8_t active_voices;
 } orch_stats_t;
 void orch_init(void);
+int orch_enqueue_event(const orch_event_t *event);
 int orch_enqueue_note_on(uint8_t source_note, uint8_t pitch, uint8_t velocity, uint8_t part);
 int orch_enqueue_note_off(uint8_t source_note, uint8_t part);
 void orch_enqueue_all_off(void);
