@@ -2,11 +2,12 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "orch_engine.h"
 static int nonzero(const int32_t *x,unsigned n){unsigned i;for(i=0;i<n;i++)if(x[i])return 1;return 0;}
 int main(void)
 {
-    int32_t audio[256*2];
+    int32_t audio[256*2], violin_audio[128], trumpet_audio[128];
     orch_stats_t s;
     unsigned i;
     orch_init();
@@ -64,6 +65,18 @@ int main(void)
         orch_get_stats(&s);
     }
     assert(s.event_overflows==1 && s.active_voices==0);
+    /* Instrument profiles must produce different spectra from the same note. */
+    orch_init();
+    orch_set_instrument(0,ORCH_VIOLIN);
+    assert(orch_enqueue_note_on(60,60,100,0));
+    orch_render_q15(audio,64);
+    memcpy(violin_audio,audio,sizeof violin_audio);
+    orch_init();
+    orch_set_instrument(0,ORCH_TRUMPET);
+    assert(orch_enqueue_note_on(60,60,100,0));
+    orch_render_q15(audio,64);
+    memcpy(trumpet_audio,audio,sizeof trumpet_audio);
+    assert(memcmp(violin_audio,trumpet_audio,sizeof violin_audio)!=0);
     puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
     return 0;
 }
