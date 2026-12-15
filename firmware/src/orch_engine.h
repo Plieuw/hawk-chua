@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 #define ORCH_PART_COUNT 4u
+#define ORCH_ENVELOPE_MAX_MS 20000u
 #ifndef ORCH_MAX_VOICES
 /* Four lanes/parts with a four-voice divisi budget each. Override at build time
    only after target CPU/DMA profiling; the host default is not a hardware guarantee. */
