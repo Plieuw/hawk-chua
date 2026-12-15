@@ -22,7 +22,7 @@ int main(void)
     orch_sequence_configure(&c);
     orch_sequence_set_arp_enabled(1u);
     queued=orch_sequence_step(0u,0u,1000u,24u);
-    assert(queued==4u);
+    assert(queued==8u); /* four source attacks plus four paired note-offs */
     orch_render_q15(audio,1u);
     orch_get_stats(&es);
     assert(es.note_ons==4u && es.active_voices==4u);
