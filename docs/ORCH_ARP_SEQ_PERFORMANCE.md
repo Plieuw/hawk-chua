@@ -29,10 +29,9 @@ The existing owner hand-off in `keys.c` remains intact: ARP and KARMA are mutual
 ORCH now tags note-on events as MANUAL, ARP or SEQ. The tag is captured with the queued event, so it cannot change underneath a pending note.
 
 - MANUAL: instrument's natural baseline attack.
-- ARP: a somewhat faster attack for clearly articulated repeated notes.
-- SEQ: instrument's natural attack, retaining the sequencer's programmed velocity and gate.
-
-Instrument family also selects a compact attack response: bowed strings are slower, winds and brass are intermediate, and plucked/keyboard/percussion profiles are faster. This is a lightweight first-stage articulation distinction, not a finished physical model.
+- ARP and SEQ are source labels for traceability, not timbral instructions by themselves.
+- The instrument's attack profile is independent of which generator supplied the note.
+- Original velocity, gate and event timing remain authoritative; future articulation choices must come from instrument capability, event intent and user settings.
 
 ## Parts and instruments
 
@@ -52,6 +51,6 @@ The existing HOME -> LOGIC -> performance/modulation routing remains the place f
 
 ## Current implementation boundary
 
-Implemented now: event-source tags, source-aware instrument attack rates, existing ARP/SEQ velocity and gate data carried through the FM1 note path, per-part instrument selection, and host regression assertions for ARP/SEQ event counters.
+Implemented now: canonical absolute-frame event queue, source and note identity metadata, renderer-side due-event dispatch, legacy note API adapters, ARP/SEQ source tags, per-part instrument selection, and host regression assertions for event timing and source counters. The queue is single-producer/single-consumer; all source callbacks must be serialized through the firmware's event ingress.
 
 Still to implement: expressive bow/reed/lip/air excitation, detailed articulation state machines, independent multi-lane orchestral sequencing, full section divisi, per-player phrase variation, and a conductor that coordinates but never composes. Hardware CPU/DMA and musical validation are still required.
