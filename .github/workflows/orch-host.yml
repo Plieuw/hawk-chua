@@ -1,0 +1,26 @@
+name: ORCH host tests
+on:
+  push:
+    branches: ["orch/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  orch-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strict C99 engine tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test
+          ./orch_engine_test
+      - name: Strict C99 event queue tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test
+          ./orch_event_test
+      - name: Sanitizers
+        run: |
+          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test_san
+          ./orch_engine_test_san
+          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test_san
+          ./orch_event_test_san
