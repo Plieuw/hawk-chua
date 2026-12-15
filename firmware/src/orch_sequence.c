@@ -64,12 +64,11 @@ void orch_sequence_set_arp_enabled(uint8_t enabled)
 {
     if(enabled) {
         sequence_config.arp.enabled_mask=ORCH_ARP_MASK(ORCH_ARP_ARTIC_LEGATO)|
-            ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_STACCATO)|
-            ORCH_ARP_MASK(ORCH_ARP_ARTIC_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_TRILL)|
-            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TURN)|ORCH_ARP_MASK(ORCH_ARP_ARTIC_GRACE)|
-            ORCH_ARP_MASK(ORCH_ARP_ARTIC_TREMOLO);
-        /* Enabling the articulation page only opens the capability mask. Ornament probability and density
-           remain user-controlled and default to zero: enabling ARP must never invent notes by itself. */
+            ORCH_ARP_MASK(ORCH_ARP_ARTIC_DETACHE)|ORCH_ARP_MASK(ORCH_ARP_STACCATO)|
+            ORCH_ARP_MASK(ORCH_ARP_SPICCATO)|ORCH_ARP_MASK(ORCH_ARP_TRILL)|
+            ORCH_ARP_MASK(ORCH_ARP_TURN)|ORCH_ARP_MASK(ORCH_ARP_GRACE)|
+            ORCH_ARP_MASK(ORCH_ARP_TREMOLO);
+        /* Capability only: probability and density remain user-controlled and default to zero. */
     } else sequence_config.arp.enabled_mask=0u;
 }
 void orch_sequence_set_part_family(uint8_t part,uint8_t family)
@@ -88,6 +87,41 @@ void orch_sequence_set_part_range(uint8_t part,uint8_t low_note,uint8_t high_not
             sequence_config.tonnetz.low[i]=low_note;
             sequence_config.tonnetz.high[i]=high_note;
         }
+}
+int orch_sequence_get_config(orch_sequence_config_t *out)
+{
+    if(!out) return 0;
+    *out=sequence_config;
+    return 1;
+}
+int orch_sequence_set_step(uint8_t step,uint8_t transform,uint8_t velocity,uint8_t gate)
+{
+    orch_tonnetz_step_t *s;
+    if(step>=ORCH_TONNETZ_STEPS || transform>ORCH_TONNETZ_R || gate<5u || gate>100u)
+        return 0;
+    s=&sequence_config.tonnetz.steps[step];
+    s->transform=transform;
+    s->velocity=velocity>127u?127u:velocity;
+    s->gate=gate;
+    return 1;
+}
+void orch_sequence_set_step_count(uint8_t count)
+{
+    if(count<1u) count=1u;
+    if(count>ORCH_TONNETZ_STEPS) count=ORCH_TONNETZ_STEPS;
+    sequence_config.tonnetz.step_count=count;
+}
+void orch_sequence_set_lane_mask(uint8_t mask)
+{
+    sequence_config.tonnetz.lane_mask=(uint8_t)(mask&0x0Fu);
+}
+void orch_sequence_set_arp_performance(uint8_t probability,uint8_t density,
+                                       uint8_t staccato_gate,uint8_t spiccato_gate)
+{
+    sequence_config.arp.probability=probability>127u?127u:probability;
+    sequence_config.arp.ornament_density=density>127u?127u:density;
+    sequence_config.arp.staccato_gate=staccato_gate<5u?5u:staccato_gate>100u?100u:staccato_gate;
+    sequence_config.arp.spiccato_gate=spiccato_gate<5u?5u:spiccato_gate>100u?100u:spiccato_gate;
 }
 uint8_t orch_sequence_get_step_ticks(void)
 {
