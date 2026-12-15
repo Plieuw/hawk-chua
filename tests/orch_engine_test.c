@@ -33,7 +33,7 @@ int main(void)
     orch_render_q15(audio,256);
     orch_get_stats(&s); assert(s.active_voices==8 && s.voice_steals==4);
     orch_init();
-    for(i=0;i<ORCH_EVENT_CAPACITY;i++) (void)orch_enqueue_note_on(60,60,100,0);
+    for(i=0;i<=ORCH_EVENT_CAPACITY;i++) (void)orch_enqueue_note_on(60,60,100,0);
     orch_get_stats(&s); assert(s.event_overflows>0);
     /* A note-off must survive a saturated queue and release an already sounding note. */
     orch_init();
