@@ -81,6 +81,8 @@
 /* ----------------------------------------------------------- sound --- */
 #if FELUCCA_ORCH
 #include "orch_event.c"
+#include "orch_tonnetz.c"
+#include "orch_arp.c"
 #include "orch_engine.c"
 #endif
 #include "synth.c"
