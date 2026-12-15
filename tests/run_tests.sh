@@ -130,5 +130,9 @@ $CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_en
     firmware/src/orch_event.c firmware/src/orch_engine.c tests/orch_engine_test.c
 run "ORCH string engine: bounded events, overlaps, release, allocator" "$OUT/orch_engine_test"
 
+$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_event_test" \
+    firmware/src/orch_event.c tests/orch_event_test.c
+run "ORCH canonical event queue: timing, wrap, identity, overflow" "$OUT/orch_event_test"
+
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
 
