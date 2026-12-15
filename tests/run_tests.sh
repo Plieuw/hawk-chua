@@ -127,12 +127,20 @@ fi
 
 
 $CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_engine_test" \
-    firmware/src/orch_event.c firmware/src/orch_engine.c tests/orch_engine_test.c
+    firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_engine.c tests/orch_engine_test.c
 run "ORCH string engine: bounded events, overlaps, release, allocator" "$OUT/orch_engine_test"
 
 $CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_event_test" \
     firmware/src/orch_event.c tests/orch_event_test.c
 run "ORCH canonical event queue: timing, wrap, identity, overflow" "$OUT/orch_event_test"
+
+$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_tonnetz_test" \
+    firmware/src/orch_tonnetz.c tests/orch_tonnetz_test.c
+run "ORCH Tonnetz: harmony, voice-leading, lane routing" "$OUT/orch_tonnetz_test"
+
+$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_arp_test" \
+    firmware/src/orch_arp.c tests/orch_arp_test.c
+run "ORCH ARP: articulation, ornaments, event ownership" "$OUT/orch_arp_test"
 
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
 
