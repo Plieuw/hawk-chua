@@ -12,7 +12,7 @@ time with your gear.
 
 | | |
 | --- | --- |
-| **Install** (Chrome or Edge, USB cable) | **https://plieuw.github.io/hawk-chua/** |
+| **Install** (Chrome or Edge, USB cable) | **https://plieuw.github.io/hawk-chua/** |\n| **ORCH test-build install guide** | [ORCH installation](https://plieuw.github.io/hawk-chua/orch/) |
 | **Play it in the browser**, no FM-1 needed | https://plieuw.github.io/hawk-chua/webapp/try/ |
 | **Download** the `.fwsc` | [latest release](https://github.com/Plieuw/hawk-chua/releases/latest) |
 | **Manual** (Dutch) | [docs/HANDLEIDING.md](docs/HANDLEIDING.md) · [PDF](docs/HAWK-CHUA-handleiding.pdf) |
