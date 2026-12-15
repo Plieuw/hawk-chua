@@ -2,7 +2,6 @@
 #include "orch_sequence.h"
 #include "orch_engine.h"
 #include <stddef.h>
-#include <string.h>
 static orch_sequence_config_t sequence_config;
 static orch_tonnetz_state_t tonnetz_state;
 static orch_arp_state_t arp_state;
@@ -13,7 +12,7 @@ void orch_sequence_config_init(orch_sequence_config_t *c)
 {
     uint8_t i;
     if(!c) return;
-    memset(c,0,sizeof(*c));
+    orch_event_zero(c,0,sizeof(*c));
     orch_tonnetz_config_init(&c->tonnetz);
     orch_arp_config_init(&c->arp);
     for(i=0u;i<ORCH_TONNETZ_LANES;i++) c->family[i]=ORCH_ARP_FAMILY_STRINGS;
@@ -24,8 +23,8 @@ void orch_sequence_init(void)
     orch_sequence_config_init(&sequence_config);
     orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
     orch_arp_init(&arp_state);
-    memset(&sequence_stats,0,sizeof(sequence_stats));
-    memset(lane_count,0,sizeof(lane_count));
+    orch_event_zero(&sequence_stats,0,sizeof(sequence_stats));
+    orch_event_zero(lane_count,0,sizeof(lane_count));
 }
 static void reset_states_preserving_ids(void)
 {
@@ -43,13 +42,13 @@ void orch_sequence_configure(const orch_sequence_config_t *c)
     if(!c) return;
     sequence_config=*c;
     reset_states_preserving_ids();
-    memset(&sequence_stats,0,sizeof(sequence_stats));
-    memset(lane_count,0,sizeof(lane_count));
+    orch_event_zero(&sequence_stats,0,sizeof(sequence_stats));
+    orch_event_zero(lane_count,0,sizeof(lane_count));
 }
 void orch_sequence_reset(void)
 {
     reset_states_preserving_ids();
-    memset(lane_count,0,sizeof(lane_count));
+    orch_event_zero(lane_count,0,sizeof(lane_count));
 }
 void orch_sequence_set_chord(uint8_t root_pc,uint8_t minor)
 {
@@ -98,7 +97,7 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
                              step_frames,step_ticks,intents,ORCH_TONNETZ_LANES);
     if(!n) return 0u;
     orch_tonnetz_get_metrics(&tonnetz_state,&distance,&tension,&movement);
-    memset(lane_count,0,sizeof(lane_count));
+    orch_event_zero(lane_count,0,sizeof(lane_count));
     for(i=0u;i<n;i++) {
         uint8_t lane=intents[i].section;
         orch_arp_context_t context;
