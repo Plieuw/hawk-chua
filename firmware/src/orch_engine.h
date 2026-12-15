@@ -26,6 +26,12 @@ typedef enum {
     ORCH_INSTRUMENT_COUNT
 } orch_instrument_t;
 typedef enum { ORCH_SOURCE_MANUAL=0, ORCH_SOURCE_ARP=1, ORCH_SOURCE_SEQ=2 } orch_source_t;
+/* Per-part envelope in milliseconds and Q15 sustain. one_shot selects natural AD
+   behavior for plucked/struck profiles; note-off may still damp it early. */
+typedef struct {
+    uint16_t attack_ms, hold_ms, decay_ms, sustain_q15, release_ms;
+    uint8_t one_shot;
+} orch_envelope_t;
 typedef struct {
     uint32_t rendered_frames;
     uint32_t note_ons;
@@ -47,6 +53,8 @@ void orch_set_event_source(orch_source_t source);
 void orch_set_player_expression(uint8_t player, uint16_t q15);
 void orch_set_player_breath(uint8_t player, uint16_t q15);
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
+int orch_set_part_envelope(uint8_t part, const orch_envelope_t *envelope);
+void orch_reset_part_envelope(uint8_t part);
 void orch_get_instrument_range(orch_instrument_t instrument, uint8_t *low_note, uint8_t *high_note);
 void orch_set_master_gain(uint16_t q15);
 void orch_render_q15(int32_t *stereo_interleaved, uint32_t frames);
