@@ -43,8 +43,8 @@ int orch_event_queue_pop_due(orch_event_queue_t *q, uint32_t now, orch_event_t *
         /* A fail-safe release invalidates queued attacks as well as current voices. */
         q->read_index=q->write_index;
         ORCH_BARRIER();
-        e->target_frame=now; e->musical_tick=0u; e->source_event_id=0u;
-        e->note_id=0u; e->controller=0u; e->value=0;
+        e->target_frame=now; e->musical_tick=0u; e->duration_frames=0u; e->duration_ticks=0u;
+        e->source_event_id=0u; e->parent_event_id=0u; e->note_id=0u; e->controller=0u; e->value=0;
         e->type=ORCH_EVENT_ALL_OFF; e->source=ORCH_EVENT_SOURCE_PERFORMANCE;
         e->pitch=0u; e->velocity=0u; e->channel=0u; e->part=0u;
         e->section=0u; e->player=0u; e->articulation=0u; e->priority=255u;
