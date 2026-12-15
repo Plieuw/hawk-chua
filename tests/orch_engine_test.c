@@ -141,6 +141,25 @@ int main(void)
     assert(orch_enqueue_note_on(60,60,100,0));
     orch_render_q15(audio,64);
     assert(nonzero(audio,128));
-    puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
+    /* CC11 expression and CC2 excitation are independent, per-player controls. */
+    orch_init();
+    orch_set_player_expression(0u,0u);
+    orch_set_player_breath(0u,32767u);
+    assert(orch_enqueue_note_on(60u,60u,110u,0u));
+    orch_render_q15(audio,128u);
+    assert(!nonzero(audio,256u));
+    orch_init();
+    orch_set_player_expression(0u,32767u);
+    orch_set_player_breath(0u,0u);
+    assert(orch_enqueue_note_on(60u,60u,110u,0u));
+    orch_render_q15(audio,128u);
+    assert(!nonzero(audio,256u));
+    orch_init();
+    orch_set_player_expression(0u,32767u);
+    orch_set_player_breath(0u,32767u);
+    assert(orch_enqueue_note_on(60u,60u,110u,0u));
+    orch_render_q15(audio,128u);
+    assert(nonzero(audio,256u));
+    puts("ORCH engine: events, expression CC11, breath CC2, release tails, allocator: ok");
     return 0;
 }
