@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+#if FELUCCA_ORCH
+#include "orch_engine.h"
+#endif
 /* KARMA (the SEQ button): a phrase generator after Korg's KARMA (Kay Algorithmic Realtime Music Architecture, Stephen
  * Kay; its Basic Guide): the notes you hold are not played but feed a Generated Effect (GE) that makes a phrase of
  * them, in time, and keeps making it while you hold them (or LATCH). This firmware's own engine and GEs: the
@@ -372,7 +375,13 @@ static void k_sound(uint32_t note, uint32_t vel, int32_t pan, uint32_t dur)
     }
     synth_pan_next = (int16_t)pan;
     synth_pan_set = k_ge()->pan != PN_NONE;      /* (a GE without its own: BASIS's cycle, as played by hand) */
+#if FELUCCA_ORCH
+    orch_set_event_source(ORCH_SOURCE_SEQ);
+#endif
     gen_on(note, vel);
+#if FELUCCA_ORCH
+    orch_set_event_source(ORCH_SOURCE_MANUAL);
+#endif
     synth_pan_set = 0;
     kar.act[kar.nact].note = (uint8_t)note;
     kar.act[kar.nact++].off = kar.now + (dur ? dur : 1u);
