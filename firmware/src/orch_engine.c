@@ -26,7 +26,8 @@ static const uint32_t phase_inc[128] = {0x000c265eu,0x000cdf51u,0x000da345u,0x00
 static orch_voice_t voices[ORCH_MAX_VOICES];
 static orch_event_t events[ORCH_EVENT_CAPACITY];
 static volatile uint8_t event_w, event_r;
-static uint16_t player_expr[PARTS];\nstatic uint8_t part_instrument[PARTS];
+static uint16_t player_expr[PARTS];
+static uint8_t part_instrument[PARTS];
 static uint16_t master_gain;
 static uint32_t voice_clock;
 static orch_stats_t stats;
