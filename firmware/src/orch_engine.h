@@ -45,6 +45,7 @@ void orch_enqueue_all_off(void);
 void orch_kill(void);
 void orch_set_event_source(orch_source_t source);
 void orch_set_player_expression(uint8_t player, uint16_t q15);
+void orch_set_player_breath(uint8_t player, uint16_t q15);
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
 void orch_get_instrument_range(orch_instrument_t instrument, uint8_t *low_note, uint8_t *high_note);
 void orch_set_master_gain(uint16_t q15);
