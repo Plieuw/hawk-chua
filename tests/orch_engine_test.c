@@ -121,7 +121,6 @@ int main(void)
             orch_render_q15(audio,256u);
             orch_get_stats(&s);
         }
-        fprintf(stderr,"ADSR diag active=%u releasing=%u release_stage=%u sustain_stage=%u remaining=%lu note_offs=%lu\\n",(unsigned)s.active_voices,(unsigned)s.releasing_voices,(unsigned)s.release_stage_voices,(unsigned)s.sustain_stage_voices,(unsigned long)s.longest_envelope_remaining,(unsigned long)s.note_offs);
         assert(s.active_voices==1u);
     }
     /* ARP and SEQ events retain their origin at the instrument engine boundary. */
