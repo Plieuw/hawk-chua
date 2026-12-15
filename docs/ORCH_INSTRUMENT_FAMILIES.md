@@ -5,8 +5,8 @@ The ORCH engine uses one shared fixed-point voice renderer and compact per-instr
 ## Implemented profile identifiers
 
 - Strings: violin, viola, cello, contrabass
-- Woodwinds: flute, oboe, clarinet, bassoon
-- Brass: trumpet, French horn, trombone, tuba
+- Woodwinds: piccolo, flute, oboe, clarinet, bass clarinet, bassoon, contrabassoon
+- Brass: trumpet, French horn, trombone, bass trombone, euphonium, tuba
 - Plucked/keyboard: harp, piano, celesta
 - Percussion: timpani
 
