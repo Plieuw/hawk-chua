@@ -287,7 +287,7 @@ int orch_enqueue_note_off(uint8_t source_note,uint8_t part)
 }
 void orch_enqueue_all_off(void)
 {
-    orch_event_t e={EV_ALL_OFF,0,0,0,0}; (void)queue_event(e);
+    orch_event_t e={EV_ALL_OFF,0,0,0,0,ORCH_SOURCE_MANUAL}; (void)queue_event(e);
 }
 void orch_kill(void)
 {
