@@ -27,6 +27,7 @@ void orch_sequence_reset(void);
 void orch_sequence_set_chord(uint8_t root_pc, uint8_t minor);
 void orch_sequence_set_arp_enabled(uint8_t enabled);
 void orch_sequence_set_part_family(uint8_t part, uint8_t family);
+void orch_sequence_set_part_range(uint8_t part, uint8_t low_note, uint8_t high_note);
 uint8_t orch_sequence_get_step_ticks(void);
 uint8_t orch_sequence_get_step_count(void);
 /* Call at Tonnetz step boundaries from the serialized control/event scheduler, never per sample. */
