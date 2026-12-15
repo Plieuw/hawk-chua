@@ -180,7 +180,7 @@ void orch_init(void)
 {
     uint32_t i;
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
-    for(i=0;i<PARTS;i++) { player_expr[i]=32767u; part_instrument[i]=ORCH_VIOLIN; }
+    for(i=0;i<PARTS;i++) { player_expr[i]=32767u; part_instrument[i]=(uint8_t)(ORCH_VIOLIN+i); }
     event_w=event_r=0; voice_clock=0; master_gain=32767u;
     stats.rendered_frames=stats.note_ons=stats.note_offs=stats.voice_steals=stats.event_overflows=0;
     stats.active_voices=0;
