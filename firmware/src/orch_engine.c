@@ -484,6 +484,10 @@ void orch_get_stats(orch_stats_t *out)
     }
     stats.active_voices=(uint8_t)n;
     stats.releasing_voices=(uint8_t)rel;
+    for(i=0;i<ORCH_PART_COUNT;i++) out->part_active_voices[i]=0u;
+    for(i=0;i<ORCH_MAX_VOICES;i++)
+        if(voices[i].active && voices[i].part<ORCH_PART_COUNT)
+            ++out->part_active_voices[voices[i].part];
     stats.longest_envelope_remaining=longest;
     stats.event_overflows=event_queue.overflow_count;
     *out=stats;
