@@ -32,8 +32,12 @@ static uint8_t kb_ch[NKEYS];                     /* the MIDI channel its note on
 static void kb_out(uint32_t pkt)                 /* a note on to USB MIDI out, if it is on (the GLO page; the offs
                                                   * go always: none left hanging when it is turned off) */
 {
-    if ((sys.midi_usb & 2u) && !sys.arp_on && !sys.k_on)   /* (ARP, KARMA: what they make goes out instead) */
+#if FELUCCA_ORCH
+    if ((sys.midi_usb & 2u) && !sys.k_on) midi_out_event(pkt);
+#else
+    if ((sys.midi_usb & 2u) && !sys.arp_on && !sys.k_on)
         midi_out_event(pkt);
+#endif
 }
 static uint8_t note_held[128];                   /* sources holding each note */
 static uint8_t note_sus[128];                    /* bit 0: let go under a pedal (sounds on), bit 1: held when SOSTENUTO
