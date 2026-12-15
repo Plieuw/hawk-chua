@@ -407,6 +407,30 @@ void orch_reset_part_envelope(uint8_t part)
     part_envelope_override[part]=0u;
     envelope_from_profile(&part_envelope[part],&instrument_profile[part_instrument[part]]);
 }
+static uint16_t envelope_cc_time_ms(uint8_t value,uint16_t maximum_ms)
+{
+    uint64_t x=value;
+    if(!value) return 0u;
+    return (uint16_t)(1u+((uint64_t)(maximum_ms-1u)*x*x*x)/(127u*127u*127u));
+}
+int orch_set_part_envelope_cc(uint8_t part,uint8_t attack,uint8_t hold,uint8_t decay,
+                              uint8_t sustain,uint8_t release,uint8_t one_shot)
+{
+    orch_envelope_t e;
+    e.attack_ms=envelope_cc_time_ms(attack,ORCH_ENVELOPE_MAX_MS);
+    e.hold_ms=envelope_cc_time_ms(hold,2000u);
+    e.decay_ms=envelope_cc_time_ms(decay,ORCH_ENVELOPE_MAX_MS);
+    e.sustain_q15=(uint16_t)(((uint32_t)sustain*32767u+63u)/127u);
+    e.release_ms=envelope_cc_time_ms(release,ORCH_ENVELOPE_MAX_MS);
+    e.one_shot=one_shot?1u:0u;
+    return orch_set_part_envelope(part,&e);
+}
+int orch_get_part_envelope(uint8_t part,orch_envelope_t *envelope)
+{
+    if(part>=PARTS || !envelope) return 0;
+    *envelope=part_envelope[part];
+    return 1;
+}
 void orch_set_master_gain(uint16_t q15) { master_gain=q15; }
 void orch_render_q15(int32_t *out,uint32_t frames)
 {
