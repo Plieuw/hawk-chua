@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "orch_engine.h"
+static int nonzero(const int32_t *x,unsigned n){unsigned i;for(i=0;i<n;i++)if(x[i])return 1;return 0;}
+int main(void)
+{
+    int32_t audio[256*2];
+    orch_stats_t s;
+    unsigned i;
+    orch_init();
+    assert(orch_enqueue_note_on(60,60,110,0));
+    orch_render_q15(audio,256);
+    assert(nonzero(audio,512));
+    orch_get_stats(&s); assert(s.note_ons==1 && s.active_voices==1);
+    assert(orch_enqueue_note_on(60,64,100,0));
+    orch_render_q15(audio,64);
+    orch_get_stats(&s); assert(s.active_voices==2);
+    assert(orch_enqueue_note_off(60,0));
+    orch_render_q15(audio,128);
+    orch_get_stats(&s); assert(s.note_offs==1 && s.active_voices==2);
+    orch_enqueue_all_off();
+    orch_render_q15(audio,256);
+    orch_get_stats(&s);
+    for(i=0;i<120000 && s.active_voices;i+=256) {
+        orch_render_q15(audio,256);
+        orch_get_stats(&s);
+    }
+    assert(s.active_voices==0);
+    for(i=0;i<12;i++) assert(orch_enqueue_note_on((uint8_t)(48+i),(uint8_t)(48+i),100,(uint8_t)(i&3)));
+    orch_render_q15(audio,256);
+    orch_get_stats(&s); assert(s.active_voices==8 && s.voice_steals==4);
+    orch_init();
+    for(i=0;i<ORCH_EVENT_CAPACITY;i++) (void)orch_enqueue_note_on(60,60,100,0);
+    orch_get_stats(&s); assert(s.event_overflows>0);
+    puts("ORCH engine: events, overlap note-off, release tails, allocator, queue overflow: ok");
+    return 0;
+}
