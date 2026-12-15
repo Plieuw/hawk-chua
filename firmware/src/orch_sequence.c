@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "orch_sequence.h"
+#include "orch_engine.h"
+#include <stddef.h>
+#include <string.h>
+static orch_sequence_config_t sequence_config;
+static orch_tonnetz_state_t tonnetz_state;
+static orch_arp_state_t arp_state;
+static orch_event_t lane_events[ORCH_TONNETZ_LANES][ORCH_ARP_MAX_EVENTS];
+static uint8_t lane_count[ORCH_TONNETZ_LANES];
+static orch_sequence_stats_t sequence_stats;
+void orch_sequence_config_init(orch_sequence_config_t *c)
+{
+    uint8_t i;
+    if(!c) return;
+    memset(c,0,sizeof(*c));
+    orch_tonnetz_config_init(&c->tonnetz);
+    orch_arp_config_init(&c->arp);
+    for(i=0u;i<ORCH_TONNETZ_LANES;i++) c->family[i]=ORCH_ARP_FAMILY_STRINGS;
+}
+void orch_sequence_init(void)
+{
+    orch_sequence_config_init(&sequence_config);
+    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+    orch_arp_init(&arp_state);
+    memset(&sequence_stats,0,sizeof(sequence_stats));
+    memset(lane_count,0,sizeof(lane_count));
+}
+void orch_sequence_configure(const orch_sequence_config_t *c)
+{
+    if(!c) return;
+    sequence_config=*c;
+    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+    orch_arp_init(&arp_state);
+    memset(&sequence_stats,0,sizeof(sequence_stats));
+    memset(lane_count,0,sizeof(lane_count));
+}
+void orch_sequence_reset(void)
+{
+    orch_tonnetz_init(&tonnetz_state,&sequence_config.tonnetz);
+    orch_arp_init(&arp_state);
+    memset(lane_count,0,sizeof(lane_count));
+}
+static int frame_before(uint32_t a,uint32_t b) { return (int32_t)(a-b)<0; }
+uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uint32_t step_ticks)
+{
+    orch_event_t intents[ORCH_TONNETZ_LANES];
+    uint8_t n,i,queued=0u,cursor[ORCH_TONNETZ_LANES]={0u,0u,0u,0u};
+    uint8_t distance=0u,tension=0u,movement=0u;
+    n=orch_tonnetz_next_step(&tonnetz_state,&sequence_config.tonnetz,frame,tick,
+                             step_frames,step_ticks,intents,ORCH_TONNETZ_LANES);
+    if(!n) return 0u;
+    orch_tonnetz_get_metrics(&tonnetz_state,&distance,&tension,&movement);
+    memset(lane_count,0,sizeof(lane_count));
+    for(i=0u;i<n;i++) {
+        uint8_t lane=intents[i].section;
+        orch_arp_context_t context;
+        uint8_t produced;
+        if(lane>=ORCH_TONNETZ_LANES) continue;
+        context.tonnetz_distance=distance;
+        context.harmonic_tension=tension;
+        context.voice_movement=movement;
+        context.phrase_position=(uint8_t)(tonnetz_state.step_index);
+        context.family=sequence_config.family[lane];
+        produced=orch_arp_articulate(&arp_state,&sequence_config.arp,&context,
+                                     &intents[i],lane_events[lane],ORCH_ARP_MAX_EVENTS);
+        lane_count[lane]=produced;
+        sequence_stats.generated_intents++;
+    }
+    /* Merge four already-sorted lane streams without heap use or an O(N^2) sort. */
+    for(;;) {
+        int best=-1;
+        uint8_t lane;
+        for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
+            if(cursor[lane]>=lane_count[lane]) continue;
+            if(best<0 || frame_before(lane_events[lane][cursor[lane]].target_frame,
+                                      lane_events[(uint8_t)best][cursor[(uint8_t)best]].target_frame))
+                best=(int)lane;
+        }
+        if(best<0) break;
+        if(orch_enqueue_event(&lane_events[(uint8_t)best][cursor[(uint8_t)best]])) {
+            queued++;
+            sequence_stats.queued_events++;
+        } else sequence_stats.rejected_events++;
+        cursor[(uint8_t)best]++;
+    }
+    sequence_stats.steps++;
+    return queued;
+}
+void orch_sequence_get_metrics(uint8_t *distance,uint8_t *tension,uint8_t *movement)
+{
+    orch_tonnetz_get_metrics(&tonnetz_state,distance,tension,movement);
+}
+void orch_sequence_get_stats(orch_sequence_stats_t *out)
+{
+    if(out) *out=sequence_stats;
+}
