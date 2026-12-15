@@ -116,7 +116,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 
 ## 4. ORCH defaults and invariants
 
-- Four initial parts remain bass, cello, viola and violin; the engine's eight voice slots are a shared voice pool, not eight independent instrument parts.
+- Four initial parts remain bass, cello, viola and violin. The shared pool is now 16 fixed slots, with a four-voice cap per part; it is not 16 independent instrument parts. The cap preserves room for each section and prevents one part from consuming the entire pool.
 - Part instrument and range are selected per part. Profile defaults define the baseline attack/decay/sustain/release and family capabilities.
 - CC11 expression and CC2 excitation initialize to full scale (127/127) and remain independent.
 - ARP ornaments are opt-in. Probability and ornament density initialize to zero. Enabling the ARP page must not silently turn ornament probability on.
@@ -151,7 +151,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 - `firmware/src/sys.h`: canonical legacy field inventory and defaults.
 - `firmware/src/keys.c`: MIDI CC map; CC11 expression and CC2 breath already call the ORCH engine.
 - `firmware/src/ui.c`: current legacy page/knob semantics and preset structures.
-- `firmware/src/orch_engine.c`: current 8-slot shared voice pool, four parts, fixed-point renderer, expression/excitation gain.
+- `firmware/src/orch_engine.c`: current 16-slot shared voice pool (four per part), four parts, fixed-point renderer, expression/excitation gain.
 - `firmware/src/orch_sequence.c` / `orch_arp.c`: Tonnetz and articulation defaults and enable behavior.
 - `docs/DSP_BUDGET.md`: FM1 sample rate, render block, DMA deadline and memory reservation.
 - `docs/ARCHITECTURE.md`: composition/performance boundary and shared effects architecture.
