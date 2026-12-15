@@ -8,14 +8,6 @@ static const uint16_t orch_ui_section[4] = {
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
 
-static void orch_ui_label(int32_t x, int32_t y, const char *s, uint16_t c)
-{
-    cv_text(x, y, &AF_S, s, c);
-}
-static void orch_ui_value(int32_t x, int32_t y, const char *s, uint16_t c)
-{
-    cv_text_r(x, y, &AF_S, s, c, T_BG);
-}
 static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
 {
     static const char *const L[4] = {"1", "2", "3", "4"};
@@ -40,11 +32,9 @@ static void orch_ui_plot_begin(void)
 }
 static void orch_ui_home(void)
 {
-    static const uint8_t active[4] = {0,0,0,0};
     orch_stats_t st;
     uint32_t i;
     char n[12], total[24];
-    (void)active;
     orch_get_stats(&st);
     orch_ui_plot_begin();
     cv_text(8, 3, &AF_S, "CONDUCTOR / ENSEMBLE", T_TEXT);
