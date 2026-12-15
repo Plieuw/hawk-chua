@@ -125,8 +125,10 @@ else
     echo "== skip the update entry and loader tests (no build/hawk-chua.fwsc: run ./build.sh first)"
 fi
 
-[ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
 
 $CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_engine_test" \
     firmware/src/orch_engine.c tests/orch_engine_test.c
 run "ORCH string engine: bounded events, overlaps, release, allocator" "$OUT/orch_engine_test"
+
+[ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
+
