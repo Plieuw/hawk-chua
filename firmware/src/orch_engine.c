@@ -4,6 +4,7 @@
  * The conductor currently supplies shared expression only; it never edits note events. */
 #include "orch_engine.h"
 #include "orch_event.h"
+#include "orch_sequence.h"
 #include <stddef.h>
 
 #define ORCH_ENV_MAX 32767u
@@ -234,6 +235,7 @@ void orch_init(void)
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
     for(i=0;i<PARTS;i++) { player_expr[i]=32767u; part_instrument[i]=(uint8_t)(ORCH_VIOLIN+i); }
     orch_event_queue_init(&event_queue);
+    orch_sequence_init();
     render_frame=0u; next_source_event_id=1u;
     voice_clock=0; master_gain=32767u; event_source=ORCH_SOURCE_MANUAL;
     stats.rendered_frames=stats.note_ons=stats.note_offs=stats.arp_note_ons=stats.seq_note_ons=stats.voice_steals=stats.event_overflows=0;
@@ -283,6 +285,7 @@ void orch_kill(void)
     uint32_t i;
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env=0; }
     orch_event_queue_init(&event_queue);
+    orch_sequence_reset();
 }
 void orch_set_event_source(orch_source_t source) { event_source=(uint8_t)(source<=ORCH_SOURCE_SEQ?source:ORCH_SOURCE_MANUAL); }
 void orch_set_player_expression(uint8_t player,uint16_t q15)
