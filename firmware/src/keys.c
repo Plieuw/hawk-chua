@@ -14,6 +14,9 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
+#if FELUCCA_ORCH
+#include "orch_sequence.h"
+#endif
 #define KB_SILENT 0xFFu
 #define KEY_VEL 100u                             /* the keys have no velocity: a fixed one */
 
@@ -39,7 +42,11 @@ static uint8_t sost_on;                          /* SOSTENUTO (CC 66) down */
 
 enum { OWN_SYNTH, OWN_ARP, OWN_KARMA, OWN_BOTH };   /* who the notes held go to (BOTH: LOGIC) */
 static uint8_t own_was, arp_was_hold, k_was_latch, k_was_on, arp_was_on;
+#if FELUCCA_ORCH
+static uint32_t owner(void) { return sys.k_on ? OWN_KARMA : OWN_SYNTH; }
+#else
 static uint32_t owner(void) { return logic_on() ? OWN_BOTH : sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
+#endif
 
 static void note_start(uint32_t note, uint32_t vel)
 {
@@ -82,6 +89,34 @@ static void note_end(uint32_t note)
  * LOGIC (the LOGIC page): else the one just turned on wins, the other goes off */
 static void arp_follow(void)
 {
+#if FELUCCA_ORCH
+    uint32_t k,o;
+    if(arp_was_on!=sys.arp_on) {
+        arp_was_on=sys.arp_on;
+        orch_sequence_set_arp_enabled(sys.arp_on);
+    }
+    k_was_on=sys.k_on;
+    o=owner();
+    if(o!=own_was) {
+        own_was=(uint8_t)o;
+        arp_reset();
+        karma_reset();
+        synth_all_off();
+        for(k=0u;k<128u;k++) if(note_held[k]) {
+            if(o==OWN_KARMA) karma_add(k,KEY_VEL);
+            else if(o==OWN_SYNTH) play_on(k,KEY_VEL);
+        }
+    }
+    if(sys.arp_hold!=arp_was_hold) {
+        arp_was_hold=sys.arp_hold;
+        if(!sys.arp_hold) arp_hold_released();
+    }
+    if(sys.k_latch!=k_was_latch) {
+        k_was_latch=sys.k_latch;
+        if(!sys.k_latch) karma_latch_released();
+    }
+#else
+
     uint32_t k, o;
     if (!sys.k_logic && sys.k_on && !k_was_on && sys.arp_on)
         sys.arp_on = 0;
@@ -129,6 +164,8 @@ latch:
         if (!sys.k_latch)
             karma_latch_released();
     }
+
+#endif
 }
 
 static void keys_all_off(void)
