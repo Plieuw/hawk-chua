@@ -154,6 +154,86 @@ static int orch_ui_control_page(void)
     return sys.page==7u?0:1;
 }
 
+static uint8_t orch_ui_play_last;
+static void orch_ui_input(void)
+{
+    uint32_t pressed=fm1_input_edges(0)|rm_btn,b;
+    int32_t d;
+    kb_home=(fm1_in.buttons&btn_bit(B_HOME))!=0u;
+    if(sys.page!=0u&&sys.page!=1u&&sys.page!=2u&&sys.page!=6u&&sys.page!=7u&&
+       sys.page!=8u&&sys.page!=9u&&sys.page!=11u) sys.page=0u;
+    if(keys_prog_req_b) {
+        orch_ui_program_change(1u,(uint8_t)((keys_prog_req_b-1u)&127u));
+        keys_prog_req_b=0u;
+    }
+    if(keys_prog_req) {
+        orch_ui_program_change(orch_ui_selected_part,(uint8_t)((keys_prog_req-1u)&127u));
+        keys_prog_req=0u;
+    }
+    for(b=0;b<NB;b++) {
+        if(!(pressed&btn_bit(b))) continue;
+        switch(b) {
+        case B_OCTDN:
+        case B_OCTUP:
+            sys.octave=(int8_t)clamp(sys.octave+(b==B_OCTUP?1:-1),OCT_MIN,OCT_MAX);
+            break;
+        case B_SAVE:
+            ui_say(settings_save()==0?"SETTINGS SAVED":"SAVE FAILED");
+            break;
+        case B_HOME: sys.page=0u; ui_force=1u; break;
+        case B_ENV: sys.page=sys.page==1u?0u:1u; ui_force=1u; break;
+        case B_FX: sys.page=sys.page==2u?0u:2u; ui_force=1u; break;
+        case B_ARP:
+            sys.page=sys.page==6u?0u:6u; orch_ui_play_last=0u; ui_force=1u;
+            break;
+        case B_SEQ:
+            sys.page=sys.page==9u?0u:9u; orch_ui_play_last=1u; ui_force=1u;
+            break;
+        case B_PLAY:
+            if(sys.page==6u||(sys.page!=9u&&!orch_ui_play_last)) {
+                sys.arp_on=(uint8_t)!sys.arp_on;
+                if(sys.arp_on) rt_auto=3u;
+                ui_say(sys.arp_on?"ARP ON":"ARP OFF");
+            } else {
+                sys.k_on=(uint8_t)!sys.k_on;
+                if(sys.k_on) rt_auto=3u;
+                ui_say(sys.k_on?"SEQUENCE ON":"SEQUENCE OFF");
+            }
+            break;
+        case B_LFO: sys.page=sys.page==8u?0u:8u; ui_force=1u; break;
+        case B_EDIT: sys.page=sys.page==11u?0u:11u; ui_force=1u; break;
+        case B_SCL:
+            orch_ui_cycle_part(1);
+            orch_ui_hot(2u);
+            ui_say("NEXT ORCHESTRA PART");
+            break;
+        case B_GLO: sys.page=sys.page==7u?0u:7u; ui_force=1u; break;
+        case B_REC: ui_say("RECORDER NOT IN ORCH"); break;
+        default: break;
+        }
+    }
+    if(sys.page==7u) {
+        d=ui_enc(EN_SELECT);
+        if(d) {
+            int32_t clock_mode=sys.clk_int?0:sys.autoplay?2:1;
+            clock_mode=clamp(clock_mode+(d>0?1:-1),0,2);
+            sys.clk_int=(uint8_t)(clock_mode==0);
+            if(clock_mode) sys.autoplay=(uint8_t)(clock_mode==2);
+            ui_say(clock_mode==0?"CLOCK INTERNAL":clock_mode==1?"CLOCK EXTERNAL":"CLOCK EXTERNAL + AUTOPLAY");
+        }
+        d=ui_enc(EN_K1);
+        if(d) { sys.midi_rx=(uint8_t)clamp((int32_t)sys.midi_rx+d,0,16); keys_panic_req=1; orch_ui_hot(0u); }
+        d=ui_enc(EN_K2);
+        if(d) { sys.midi_usb=(uint8_t)clamp((int32_t)sys.midi_usb+d,0,3); keys_panic_req=1; orch_ui_hot(1u); }
+        d=ui_enc(EN_K3);
+        if(d) { sys.ch_b=(uint8_t)clamp((int32_t)sys.ch_b+d,0,16); keys_panic_req=1; orch_ui_hot(2u); }
+        d=ui_enc(EN_K4);
+        if(d) { sys.midi_tx=(uint8_t)clamp((int32_t)sys.midi_tx+d,0,15); orch_ui_hot(3u); }
+    } else {
+        (void)orch_ui_control_page();
+    }
+}
+
 static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d,
                             int32_t va, int32_t vb, int32_t vc, int32_t vd)
 {
