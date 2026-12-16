@@ -4261,6 +4261,10 @@ static uint8_t arp_pre = 0xFF, seq_pre = 0xFF, mfx_pre = 0xFF;   /* (none chosen
 
 static void ui_input(void)
 {
+#if FELUCCA_ORCH
+    orch_ui_input();
+    return;
+#endif
     kb_home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;   /* (keys.c: HOME held, its black keys not notes) */
     if (!sys.multi && part_edit)                 /* (MULTI off: the knobs on A) */
         part_edit_set(0);
