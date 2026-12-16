@@ -16,20 +16,20 @@
 - ARP: ornament probability/density and staccato/spiccato gates; ornament probability/density remain zero by default.
 - SPACE: one shared fixed-point stereo Schroeder room, with room/decay/damping/wet controls plus SELECT-switched bass/cello/viola/violin send controls.
 - Public getters/setters for expression, pressure, pan and shared-room parameters.
-- Host tests link the shared room into the ORCH engine test and assert its static state remains below the 64 KiB design reserve.
+- Host tests link the shared room into the ORCH engine test and assert its static state remains below a 16 KiB budget. The compact stereo delay storage is 13,600 bytes (plus bounded metadata).
 
 ## Architecture constraints
 
 - The shared room is the only ORCH FX stage. No chorus, harmonizer, delay rack, per-part inserts or per-voice FX were added.
 - The room is one static instance shared by all four parts. Section sends feed the same stereo return.
-- Feedback and damping coefficients are calculated when room parameters change; the per-sample room loop contains no coefficient divisions.
+- Feedback and damping coefficients are calculated when room parameters change; the per-sample room loop contains no coefficient divisions. Delay lines are deliberately compacted for the FM1 RAM ceiling: four combs per channel use 541/587/631/673-sample bases and two allpasses use 271/211-sample bases, with the original 0.75–1.0 room scaling retained.
 - UI drawing and parameter changes remain in the main loop; the audio callback performs only bounded fixed-point rendering.
 - The renderer still uses the HAWK CHUA ORCH prototype engine on this integration branch. It is not yet a full source-level replacement with every module from canonical `Plieuw/orch:fm1-integration`.
 
 ## Required validation before installation
 
 1. GitHub Actions target build and all host tests must pass.
-2. Inspect the linker map and confirm the room's 26,616-byte delay arrays fit in the intended memory region.
+2. Inspect the linker map and confirm the room's 13,600-byte delay arrays fit in the intended memory region with adequate RAM headroom.
 3. Measure worst-case audio-block CPU and DMA timing with 16 active voices and the room enabled.
 4. Check note-off, dense Tonnetz/ARP bursts and voice allocation.
 5. Check all six LCD pages, encoder direction/range, section pan and room controls on the physical FM1.
