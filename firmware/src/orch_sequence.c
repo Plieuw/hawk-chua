@@ -208,9 +208,11 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
                 pattern_events[queued++]=off;
             }
         }
-        for(i=0u;i<queued;i++) {
-            if(orch_enqueue_event(&pattern_events[i])) sequence_stats.queued_events++;
+        { uint8_t count=queued; queued=0u;
+          for(i=0u;i<count;i++) {
+            if(orch_enqueue_event(&pattern_events[i])) { sequence_stats.queued_events++; queued++; }
             else sequence_stats.rejected_events++;
+          }
         }
     } else {
         for(i=0u;i<n;i++) {
