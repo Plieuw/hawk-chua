@@ -1458,7 +1458,9 @@ typedef struct {
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
+#if !FELUCCA_ORCH
 static uint8_t menv3_save;                       /* (settings_boot turned the saved presets' HEIGHT: save the mark) */
+#endif
 static int settings_save(void);
 static void settings_boot(void)    /* power-on, before the audio */
 {
