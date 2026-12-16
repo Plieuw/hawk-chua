@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA on M-VAVE FM1 Open: one compilation unit. The sound and the UI are the shared sources in
- * firmware/src (synth.c with everything it includes, keys.c, ui.c); the rest is this directory's thin layer on the
+/* ORCH on M-VAVE FM1 Open: one compilation unit. The ORCH engine and six-page UI are shared sources in
+ * firmware/src (ORCH engine, MIDI key adapter and ORCH UI); the rest is this directory's thin layer on the
  * FM1 SDK, which owns the platform: audio out, MIDI (USB, TRS, Bluetooth LE), the panel, the screen, the flash and
  * the updates.
  *
@@ -8,7 +8,7 @@
  *   hc_gfx.c    canvas, text        hc_store.c  the settings and presets in the user flash
  *   hc_midi.c   MIDI in / out       hc_sdk.c    the hooks the SDK calls (control task, MIDI, the instrument)
  *   hc_audio.c  the render the audio interrupt (app/board/audio.c) calls
- *   hc_data.c   HAWK CHUA's data in the user flash: the sound and the UI run from there (step 2 of the install) */
+ *   hc_data.c   ORCH runtime payload in user flash (step 2 of the install) */
 #include "hc_core.h"
 #include <stddef.h>
 #include "fm1_device.h"
