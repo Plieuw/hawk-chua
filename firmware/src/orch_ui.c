@@ -341,9 +341,11 @@ static void orch_ui_tonnetz(void)
     uint32_t i;
     char v[8];
     static const char *const tr[] = {"H","P","L","R"};
+    static const char *const lanes[] = {"BASS","TENOR","ALTO","SOPR."};
     orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,(sys.page==6u || sys.page==18u)?"TONNETZ / ARTICULATION":"TONNETZ / HARMONIC PATH",T_TEXT);
+    cv_text(8,3,&AF_S,(sys.page==6u || sys.page==18u)?"TONNETZ / ARTICULATION":
+            orch_ui_tonnetz_lane_focus?"TONNETZ / FOUR SCORE LANES":"TONNETZ / HARMONIC PATH",T_TEXT);
     for(i=0;i<8u;i++) {
         uint32_t step=i;
         int32_t x=9+(int32_t)i*28;
@@ -358,13 +360,27 @@ static void orch_ui_tonnetz(void)
         cv_line(x+9,75,x+9,91,T_LINE);
         cv_rect(x+5,88,8,4,(cfg.tonnetz.lane_mask&(1u<<(i%4u)))?orch_ui_section[i%4u]:T_DIM);
     }
-    if(sys.page==6u) {
+    if(sys.page==6u || sys.page==18u) {
         fmt_int(v,(int32_t)cfg.arp.probability); cv_text(8,105,&AF_S,"PROB",T_MID); cv_text(34,105,&AF_S,v,T_TEXT);
         fmt_int(v,(int32_t)cfg.arp.ornament_density); cv_text(78,105,&AF_S,"DENS",T_MID); cv_text(106,105,&AF_S,v,T_TEXT);
         fmt_int(v,(int32_t)cfg.arp.staccato_gate); cv_text(148,105,&AF_S,"STA",T_MID); cv_text(174,105,&AF_S,v,T_TEXT);
         fmt_int(v,(int32_t)cfg.arp.spiccato_gate); cv_text(198,105,&AF_S,"SPI",T_MID); cv_text(222,105,&AF_S,v,T_TEXT);
         cv_blit(0,PLOT_Y);
         orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
+    } else if(orch_ui_tonnetz_lane_focus) {
+        for(i=0u;i<ORCH_TONNETZ_LANES;i++) {
+            int32_t x=8+(int32_t)i*57;
+            uint8_t low=cfg.tonnetz.low[i],high=cfg.tonnetz.high[i];
+            uint8_t enabled=(uint8_t)((cfg.tonnetz.lane_mask&(1u<<i))!=0u);
+            cv_rect(x-2,99,52,24,i==orch_ui_selected_lane?T_SURF:T_BG);
+            cv_text(x,101,&AF_S,lanes[i],i==orch_ui_selected_lane?T_ACCENT:T_TEXT);
+            fmt_int(v,(int32_t)low); cv_text(x,113,&AF_S,v,T_MID);
+            cv_text(x+16,113,&AF_S,"-",T_MID);
+            fmt_int(v,(int32_t)high); cv_text(x+23,113,&AF_S,v,T_MID);
+            if(enabled) cv_rect(x+42,102,6,6,orch_ui_section[i]);
+        }
+        cv_blit(0,PLOT_Y);
+        orch_ui_footer("LANE","MASK","LOW","HIGH");
     } else {
         cv_text(8,105,&AF_S,"STEP / TRANSFORM / VELOCITY / GATE",T_MID);
         cv_blit(0,PLOT_Y);
