@@ -517,6 +517,22 @@ void orch_render_q15(int32_t *out,uint32_t frames)
     stats.rendered_frames+=frames;
     stats.active_voices=(uint8_t)active;
 }
+uint8_t orch_get_active_notes(uint8_t *notes, uint8_t *sources, uint8_t capacity)
+{
+    uint32_t i;
+    uint8_t count=0u;
+    if(!notes || !sources || !capacity) return 0u;
+    for(i=0;i<ORCH_MAX_VOICES && count<capacity;i++) {
+        const orch_voice_t *v=&voices[i];
+        if(v->active && !v->releasing) {
+            notes[count]=v->pitch;
+            sources[count]=v->source;
+            ++count;
+        }
+    }
+    return count;
+}
+
 void orch_get_stats(orch_stats_t *out)
 {
     uint32_t i,n=0,rel=0,longest=0;
