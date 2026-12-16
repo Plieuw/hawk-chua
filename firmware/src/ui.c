@@ -61,8 +61,10 @@
  * to fit (each axis follows its own range). Drawing: the canvas (gfx.c cv_*) is 240 x 124 at most, blitted by DMA
  * while the next frame is prepared. */
 #define UI_VERSION FELUCCA_VERSION
-#if !FELUCCA_ORCH
-#define TRACE_DRAW 640u                  /* points drawn per frame (of chua_trace's TRACE_N) */
+#if FELUCCA_ORCH
+#define TRACE_DRAW 1u
+#else
+#define TRACE_DRAW 640u
 #endif
 #define PLOT_Y 24u                       /* the plot: 240 x 124 from here */
 #define PLOT_H 124
@@ -2150,6 +2152,7 @@ static void ui_status(const char *s)
 static int32_t sc_c[3], sc_r[3] = {2 << 8, 1 << 7, 3 << 8};   /* each axis: its centre and half range, Q8 (smoothed) */
 
 /* the axes' ranges over the points drawn: the centre follows, the range grows at once and shrinks slowly */
+#if !FELUCCA_ORCH
 static void plot_scale(const int16_t *const *a, uint32_t w, uint32_t n)
 {
     uint32_t k, i;
@@ -2206,7 +2209,6 @@ static int32_t wave_open(void)
     return c;
 }
 
-#if !FELUCCA_ORCH
 static void draw_plot(void)
 {
     static const int16_t *const AX[3] = {chua_trace.x, chua_trace.y, chua_trace.z};
@@ -3159,7 +3161,9 @@ static void ui_draw(void)
 #if !FELUCCA_ORCH
     uint32_t reg = chua_regime(sys.chaos);
 #endif
-    style_frame();                               /* (the UI STYLE's moving colours) */
+#if !FELUCCA_ORCH
+    style_frame();                               /* legacy animated UI styles */
+#endif
     {   /* the GLO pages (MIDI, MULTI, SOUND, UI STYLE) keep the plain ground; the others the style's, all over */
         uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u;
         if (off != cv_style_off) {
@@ -3869,12 +3873,14 @@ static void splash_psy(uint32_t ms)
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
+#if !FELUCCA_ORCH
     if (sys.ui_style % US_COUNT == US_PSYCHE) {
         draw_text_box(0, 190, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
         pix_text("PLIEUWSKI", 210, 2, 2);
         splash_psy(0);
         return;
     }
+#endif
 #if FELUCCA_ORCH
     pix_text("ORCH", 66, 6, 8);
     draw_text_box(0, 138, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
