@@ -297,7 +297,10 @@ static void release_voice(const orch_event_t *e)
     uint32_t i, best=ORCH_MAX_VOICES, oldest=0xffffffffu;
     for(i=0;i<ORCH_MAX_VOICES;i++) {
         orch_voice_t *v=&voices[i];
-        if(v->active && !v->releasing && v->note_id==e->note_id && v->part==e->part && v->age<oldest) {
+        /* One-shot plucked/struck voices own their natural decay. A generated
+           NOTE_OFF must not cut off the instrument's transient/tail. */
+        if(v->active && !v->one_shot && !v->releasing &&
+           v->note_id==e->note_id && v->part==e->part && v->age<oldest) {
             oldest=v->age; best=i;
         }
     }
@@ -310,7 +313,8 @@ static void apply_event(const orch_event_t *e)
     else if(e->type==ORCH_EVENT_ALL_OFF) {
         uint32_t i;
         for(i=0;i<ORCH_MAX_VOICES;i++)
-            if(voices[i].active) envelope_release(&voices[i]);
+            if(voices[i].active && !voices[i].one_shot)
+                envelope_release(&voices[i]);
     }
     /* CONTROL and ARTICULATION remain metadata until M3/M4 implement them. */
 }
