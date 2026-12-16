@@ -97,6 +97,7 @@ static void (*volatile hc_ovl_entry_round)(uint32_t) __attribute__((section(".da
 
 static void hc_ui_start(void)
 {
+    orch_init();                    /* the ORCH payload is mapped and checked before any engine state is touched. */
     palette_set(0);
     kb_boot_hold = 1;                            /* no notes from the keys under the splash */
     hc_ovl_entry_boot();
@@ -116,9 +117,9 @@ static void hc_plain(uint32_t now)
     t = now;
     if (hc_plain_key == 0xFFFFFFFFu) {
         lcd_fill(0, 0, 240, 240, T_BG);
-        draw_text_box(0, 40, 240, &AF_M, "HAWK CHUA", T_THEME, 1);
+        draw_text_box(0, 40, 240, &AF_M, "ORCH", T_THEME, 1);
         draw_text_box(0, 64, 240, &AF_S, "FM1 OPEN  " HC_VERSION, T_MID, 1);
-        draw_text_box(0, 150, 240, &AF_S, "INSTALL STEP 2: HAWK CHUA DATA", T_TEXT, 1);
+        draw_text_box(0, 150, 240, &AF_S, "INSTALL STEP 2: ORCH ENGINE DATA", T_TEXT, 1);
         draw_text_box(0, 170, 240, &AF_S, "(THE INSTALL PAGE, CHROME OR EDGE)", T_DIM, 1);
     }
     hc_plain_key = key;
@@ -182,17 +183,15 @@ static void hc_safe_screen(void)
     draw_text_box(0, 190, 240, &AF_S, "PLAY: TRY TO START AGAIN", T_DIM, 1);
 }
 
-static void hc_start(void)                       /* HAWK CHUA's start (not in SAFE MODE) */
+static void hc_start(void)                       /* ORCH start (not in SAFE MODE) */
 {
     keys_init();
     hc_panel_read();
     master_acc = -1;
     master_poll();
     hc_data_boot();
-    if (hc_data_ok()) {
-        orch_init();
+    if (hc_data_ok())
         hc_ui_start();
-    }
 }
 
 void groove_screen_init(void)
