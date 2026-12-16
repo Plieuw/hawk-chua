@@ -3,6 +3,7 @@
 #define ORCH_ENGINE_H
 #include <stdint.h>
 #include "orch_event.h"
+#include "orch_reverb.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -51,6 +52,12 @@ void orch_kill(void);
 void orch_set_event_source(orch_source_t source);
 void orch_set_player_expression(uint8_t player, uint16_t q15);
 void orch_set_player_breath(uint8_t player, uint16_t q15);
+uint16_t orch_get_player_expression(uint8_t player);
+uint16_t orch_get_player_breath(uint8_t player);
+void orch_set_part_pan(uint8_t part, uint16_t pan_q15);
+uint16_t orch_get_part_pan(uint8_t part);
+void orch_reverb_set_control(orch_reverb_param_t parameter, uint8_t value);
+uint8_t orch_reverb_get_control(orch_reverb_param_t parameter);
 void orch_set_instrument(uint8_t part, orch_instrument_t instrument);
 int orch_set_part_envelope(uint8_t part, const orch_envelope_t *envelope);
 int orch_set_part_envelope_cc(uint8_t part, uint8_t attack, uint8_t hold, uint8_t decay, uint8_t sustain, uint8_t release, uint8_t one_shot);
