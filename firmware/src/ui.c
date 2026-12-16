@@ -3168,7 +3168,7 @@ static void ui_draw(void)
     else if (sys.page == 11u) str_cpy(a, "PART", sizeof a);
     else if (sys.page == 1u) str_cpy(a, "ENVELOPE", sizeof a);
     else if (sys.page == 8u) str_cpy(a, "PERFORMANCE", sizeof a);
-    else if (sys.page == 9u || sys.page == 6u) str_cpy(a, "TONNETZ", sizeof a);
+    else if (sys.page == 9u || sys.page == 6u || sys.page == 18u) str_cpy(a, "TONNETZ", sizeof a);
     else if (sys.page == 2u) str_cpy(a, "SPACE", sizeof a);
 #endif
     if (note < 128u && sys.voices) {
@@ -3179,9 +3179,13 @@ static void ui_draw(void)
         str_cpy(b, usb.config && !usb.suspended ? "USB" : "", sizeof b);
     ui_head(a, b);
 #if FELUCCA_ORCH
-    orch_ui_draw();
-    ui_force = 0;
-    return;
+    if (sys.page == 0u || sys.page == 11u || sys.page == 1u ||
+        sys.page == 8u || sys.page == 9u || sys.page == 6u ||
+        sys.page == 18u || sys.page == 2u) {
+        orch_ui_draw();
+        ui_force = 0;
+        return;
+    }
 #endif
 
     ui_val_c = sys.page == 5u ? T_FM : 0;   /* (the MOD ENV: its values green) */
