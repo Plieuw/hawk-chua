@@ -2364,7 +2364,9 @@ static void draw_env(void)
     cv_blit(0, PLOT_Y);
 }
 
-#include "fx_art.c"                              /* the FX page's pictures: each model drawn, moving with its sound */
+#if !FELUCCA_ORCH
+#include "fx_art.c"
+#endif
 #include "ui_style.c"                            /* the UI STYLE: palettes and backdrops (GLO's fourth page) */
 
 /* the SHIMMER page's picture (fx_art.c art_shimmer): the room in 3D, the tail's wavefronts spreading and climbing;
