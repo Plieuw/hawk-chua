@@ -5,7 +5,7 @@ name: fm1-open
 
 on:
   push:
-    branches: [fm1-open, "open/**"]
+    branches: [fm1-open, "open/**", "orch/**"]
     paths: ["open/**", "firmware/src/**", ".github/workflows/open.yml"]
   workflow_dispatch:
     inputs:
