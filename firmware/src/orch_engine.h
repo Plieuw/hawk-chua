@@ -60,6 +60,8 @@ void orch_get_instrument_range(orch_instrument_t instrument, uint8_t *low_note, 
 void orch_set_master_gain(uint16_t q15);
 void orch_render_q15(int32_t *stereo_interleaved, uint32_t frames);
 void orch_get_stats(orch_stats_t *out);
+/* Snapshot active sounding pitches and their source for the FM1 key-LED view. */
+uint8_t orch_get_active_notes(uint8_t *notes, uint8_t *sources, uint8_t capacity);
 #ifdef __cplusplus
 }
 #endif
