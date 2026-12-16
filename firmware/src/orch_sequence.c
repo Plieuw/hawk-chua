@@ -7,7 +7,7 @@ static orch_tonnetz_state_t tonnetz_state;
 static orch_arp_state_t arp_state;
 static orch_event_t lane_events[ORCH_TONNETZ_LANES][ORCH_ARP_MAX_EVENTS];
 static uint8_t lane_count[ORCH_TONNETZ_LANES];
-#define ORCH_PATTERN_MAX_EVENTS 64u
+#define ORCH_PATTERN_MAX_EVENTS 16u
 static orch_event_t pattern_events[ORCH_PATTERN_MAX_EVENTS];
 static orch_sequence_stats_t sequence_stats;
 void orch_sequence_config_init(orch_sequence_config_t *c)
