@@ -49,7 +49,7 @@ All public macro values may remain normalized 0–127 for the FM1 UI and MIDI CC
 
 | HAWK CHUA field | Legacy meaning | ORCH disposition |
 |---|---|---|
-| `osc` | Chua or noise-program selector | **Replace** with per-part ORCH instrument ID (38 current profiles). Never select one global oscillator for the whole orchestra. |
+| `osc` | Chua or noise-program selector | **Replace** with per-part ORCH instrument ID (31 standard-orchestra profiles plus harpsichord). Never select one global oscillator for the whole orchestra. |
 | `np_x, np_y, np_level` | noise-program controls | **Remap candidates:** breath/bow/strike noise colour and level, gated by instrument-family capability. No global noise layer on every voice. |
 | `menv_len, menv_skew, menv_height, menv_bend` | per-note modulation envelope | **Retain concept, redesign destination model:** a per-part/per-note performance envelope routed through the modulation matrix. Keep pitch as opt-in destination; never use it to rewrite Tonnetz notes. |
 | `menv_target` | legacy mod-envelope target index | **Replace** with a stable destination ID, not an array index into legacy controls. |
