@@ -63,7 +63,12 @@ static uint8_t hc_ui_on;                         /* the UI started (its data che
  * checked out (tools/ovl_split.py keeps everything the firmware calls itself out of it) */
 static void hc_ui_boot(void)
 {
-    settings_boot();                             /* the saved settings, the preset */
+    settings_boot();                             /* retained MIDI/transport settings */
+#if FELUCCA_ORCH
+    sys.page=0u;
+    sys.arp_on=0u;
+    sys.k_on=0u;
+#endif
     style_apply();                               /* ui_style.c: the UI STYLE's palette */
     draw_splash();
     ui_leds_init();
