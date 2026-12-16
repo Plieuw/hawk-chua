@@ -80,6 +80,20 @@ int main(void)
     orch_render_q15(audio,1u);
     orch_get_stats(&es);
     assert(es.note_ons==2u);
+    orch_init();
+    orch_sequence_config_init(&c);
+    c.tonnetz.step_count=1u;
+    c.tonnetz.steps[0].transform=ORCH_TONNETZ_HOLD;
+    c.tonnetz.steps[0].velocity=100u;
+    c.tonnetz.steps[0].gate=80u;
+    orch_sequence_configure(&c);
+    orch_sequence_set_pattern(1u,ORCH_PATTERN_UP_DOWN,8u,80u,2u);
+    queued=orch_sequence_step(0u,0u,1000u,24u);
+    assert(queued==16u); /* bounded eight-note/two-octave pass, paired note-offs */
+    orch_sequence_get_stats(&ss);
+    assert(ss.queued_events==16u && ss.rejected_events==0u);
+    orch_get_stats(&es);
+    assert(es.event_overflows==0u);
     puts("ORCH sequence: Tonnetz lanes -> chord-pattern ARP / ornament layer separation: ok");
     return 0;
 }
