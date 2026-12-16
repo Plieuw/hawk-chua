@@ -238,6 +238,7 @@ static void chua_params_part(uint32_t part, int snap)   /* the knobs smoothed (s
 }
 
 /* --------------------------------------------------------------- trace --- */
+#if !FELUCCA_ORCH
 #define TRACE_N 1024u                            /* a power of two */
 static struct {
     int16_t x[TRACE_N], y[TRACE_N], z[TRACE_N];  /* Q8 (the state >> 12) */
@@ -253,6 +254,7 @@ static void trace_put(const chua_t *s)
     RING_PUBLISH();
     chua_trace.w++;
 }
+#endif
 
 /* --------------------------------------------------------------- voices --- */
 static const uint32_t NOTE_INC_TOP[12] = {   /* phase increment (2^32 per cycle) of notes 120..131 */
