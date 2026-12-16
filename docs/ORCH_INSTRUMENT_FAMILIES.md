@@ -1,14 +1,16 @@
 # ORCH instrument families
 
-The ORCH engine now exposes 38 instrument profiles across five families. Instrument selection is per part; voices capture the part's instrument at note start. Every profile supplies a compact harmonic balance, attack/decay/sustain/release response, transient-noise level and approximate playable MIDI range.
+The ORCH selector is intentionally limited to a conventional symphony-orchestra palette plus **harpsichord** as a continuo option. The catalogue contains 31 profiles. The four initial parts remain bass, cello, viola and violin; each part may select any listed instrument, while its playable range and envelope baseline follow the selected profile.
 
 ## Catalogue
 
-- **Bowed strings:** violin, viola, cello, contrabass.
-- **Woodwinds:** piccolo, flute, alto flute, oboe, English horn, E-flat clarinet, clarinet, bass clarinet, bassoon, contrabassoon.
-- **Brass:** trumpet, cornet, flugelhorn, French horn, trombone, bass trombone, euphonium, tuba.
-- **Plucked / keyboard:** harp, piano, celesta, organ.
-- **Tuned / orchestral percussion:** timpani, glockenspiel, xylophone, marimba, vibraphone, tubular bells, triangle, cymbals, snare drum, bass drum, tam-tam, woodblock.
+- **Bowed strings (4):** violin, viola, cello, contrabass.
+- **Woodwinds (8):** piccolo, flute, oboe, English horn, clarinet, bass clarinet, bassoon, contrabassoon.
+- **Brass (5):** trumpet, French horn, trombone, bass trombone, tuba.
+- **Plucked / continuo (2):** harp, harpsichord.
+- **Orchestral percussion (12):** timpani, glockenspiel, xylophone, marimba, vibraphone, tubular bells, triangle, cymbals, snare drum, bass drum, tam-tam, woodblock.
+
+The catalogue deliberately excludes alternate or specialist colour instruments (alto flute, E-flat clarinet, cornet, flugelhorn, euphonium), general keyboard instruments (piano, celesta, organ), and non-core additions. This keeps the FM1 selector focused and avoids carrying profiles that are outside the chosen orchestral concept. The list is a practical playable palette, not a claim that every symphony uses every instrument in every work.
 
 The register table is an approximate orchestration guide, not an absolute physical limit. Tonnetz lanes are constrained to the selected part's instrument range and their ARP articulation capabilities are selected from the instrument family.
 
@@ -24,13 +26,13 @@ The register table is an approximate orchestration guide, not an absolute physic
 
 ## Acoustic boundary
 
-These are timbral sketches, not sampled performances or complete physical models. The first-pass engine does not yet model bow pressure and position, reed/lip excitation, breath, hammer/pluck contact, membrane modes or plate resonances. Those should be added selectively after CPU and audio measurements.
+These are timbral sketches, not sampled performances or complete physical models. The first-pass engine does not yet model bow pressure and position, reed/lip excitation, breath, hammer/pluck contact, membrane modes or plate resonances. Harpsichord uses a dedicated plucked/struck one-shot profile; it is not a piano substitute. Those models should be refined selectively after CPU and audio measurements.
 
 ## Performance roadmap
 
 1. Refine bowed-string excitation and player-level legato, détaché, spiccato and tremolo.
 2. Add selective brass lip/air and woodwind reed/breath models.
-3. Improve piano/harp/celesta transients and natural decay.
+3. Improve harp and harpsichord transients and natural decay.
 4. Add tuned percussion modes and more convincing unpitched percussion behavior.
 5. Add conductor coordination for ensemble timing, phrasing and dynamics without changing the source composition.
 
