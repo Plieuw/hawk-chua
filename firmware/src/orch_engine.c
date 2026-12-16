@@ -63,26 +63,19 @@ static const orch_instrument_profile_t instrument_profile[ORCH_INSTRUMENT_COUNT]
     PROF(4700,1700,400,70,16,250,24000,470,300,0,14,28,67), /* contrabass */
     PROF(300,4200,1600,12,0,100,27500,130,700,0,14,74,108), /* piccolo */
     PROF(900,650,180,24,0,130,27000,180,650,0,14,60,96), /* flute */
-    PROF(1200,900,250,28,0,150,26800,210,750,0,14,53,89), /* alto flute */
     PROF(7200,4200,1600,14,0,110,26500,170,650,0,14,58,91), /* oboe */
     PROF(6000,3600,1300,22,0,150,26000,220,700,0,14,48,84), /* English horn */
-    PROF(900,5000,1700,12,0,100,27000,140,550,0,14,65,100), /* E-flat clarinet */
     PROF(1800,900,350,18,0,120,26800,160,500,0,14,50,94), /* clarinet */
     PROF(3900,2300,900,22,0,160,26500,220,600,0,14,34,82), /* bass clarinet */
     PROF(6100,2700,900,28,0,170,26000,240,750,0,14,34,78), /* bassoon */
     PROF(5000,1900,500,35,0,190,25500,280,700,0,14,22,64), /* contrabassoon */
     PROF(9000,6000,3600,18,8,130,26000,190,400,0,14,54,94), /* trumpet */
-    PROF(7500,4800,2500,20,8,140,26000,200,350,0,14,55,94), /* cornet */
-    PROF(6200,3400,1400,24,8,160,25800,230,450,0,14,48,86), /* flugelhorn */
     PROF(5200,2300,1000,38,12,190,25500,280,300,0,14,41,82), /* French horn */
     PROF(8000,5000,2500,24,8,150,26000,210,350,0,14,40,77), /* trombone */
     PROF(6200,3400,1400,28,8,170,25800,240,400,0,14,34,72), /* bass trombone */
-    PROF(6600,3900,1600,25,8,160,26000,220,350,0,14,34,76), /* euphonium */
     PROF(5000,2700,1000,34,8,190,25500,260,300,0,14,28,67), /* tuba */
     PROF(10000,6500,3000,2,0,1900,0,700,1300,1,12,24,103), /* harp */
-    PROF(12000,7500,4500,3,0,2600,0,260,1800,1,12,21,108), /* piano */
-    PROF(14000,9000,6000,2,0,1800,0,380,1200,1,12,60,108), /* celesta */
-    PROF(4000,1200,300,5,0,15,32767,65,250,0,14,36,96), /* organ */
+    PROF(11000,8000,4500,3,0,1800,0,420,1500,1,12,36,96), /* harpsichord */
     PROF(12500,2500,1000,3,0,1800,0,900,1800,1,12,36,84), /* timpani */
     PROF(15000,10000,7000,2,0,1500,0,800,700,1,12,79,108), /* glockenspiel */
     PROF(14000,8500,5000,2,0,850,0,650,1000,1,12,65,96), /* xylophone */
@@ -395,7 +388,7 @@ static uint8_t orch_instrument_family(orch_instrument_t instrument)
     if(instrument<=ORCH_CONTRABASS) return ORCH_ARP_FAMILY_STRINGS;
     if(instrument<=ORCH_CONTRABASSOON) return ORCH_ARP_FAMILY_WOODWIND;
     if(instrument<=ORCH_TUBA) return ORCH_ARP_FAMILY_BRASS;
-    if(instrument<=ORCH_ORGAN) return ORCH_ARP_FAMILY_PLUCKED;
+    if(instrument<=ORCH_HARPSICHORD) return ORCH_ARP_FAMILY_PLUCKED;
     return ORCH_ARP_FAMILY_PERCUSSION;
 }
 void orch_get_instrument_range(orch_instrument_t instrument,uint8_t *low,uint8_t *high)
