@@ -20,16 +20,15 @@ The amplitude path is:
 
 ### Sustained instruments: A-H-D-S-R
 
-Bowed strings, winds, brass and organ use an attack, optional peak hold, decay to sustain, sustain while gated, and release after note-off.
+Bowed strings, winds and brass use an attack, optional peak hold, decay to sustain, sustain while gated, and release after note-off.
 
 - Strings have slower attacks and longer releases; the contrabass is slower than the violin.
 - Winds and brass have quicker, more defined attacks; French horn and low reeds retain softer/slower profiles.
--  has near-immediate attack and full sustain.
 - Note-off always starts release from the current envelope level, including during attack or decay.
 
 ### Plucked and struck instruments: one-shot A-D
 
-Harp, harpsichord, celesta, mallets and orchestral percussion use a one-shot attack/decay contour. The decay continues even while the key remains held; the note naturally ends at the end of its decay. An earlier note-off can damp the note using its profile release. This avoids an artificial infinite sustain on a piano or bell.
+Harp, harpsichord, mallet instruments and orchestral percussion use a one-shot attack/decay contour. The decay continues even while the key remains held; the note naturally ends at the end of its decay. An earlier note-off can damp the note using its profile release. This avoids an artificial infinite sustain on a plucked or struck instrument.
 
 The public structure still exposes all five time/level controls. A one-shot profile uses zero sustain and ignores the held-gate sustain stage.
 
@@ -60,9 +59,7 @@ Times are A/H/D/R in milliseconds; S is a Q15 level. These are compact additive-
 | French horn | 38 / 12 / 190 / 25500 / 280 | Rounded brass onset |
 | Trumpet | 18 / 8 / 130 / 26000 / 190 | Clear brass articulation |
 | Harp | 2 / 0 / 1900 / 0 / 700 | One-shot pluck decay |
-| Harpsichord | 3 / 0 / 2600 / 0 / 260 | One-shot struck decay |
-|  | 2 / 0 / 1800 / 0 / 380 | Bright one-shot decay |
-| Organ | 5 / 0 / 15 / 32767 / 65 | Near-gated sustained tone |
+| Harpsichord | 3 / 0 / 1800 / 0 / 420 | Bright plucked continuo decay |
 | Glockenspiel | 2 / 0 / 1500 / 0 / 800 | Bell-like one-shot decay |
 | Timpani | 3 / 0 / 1800 / 0 / 900 | Rounded one-shot drum decay |
 
@@ -80,7 +77,7 @@ Host regression coverage now checks:
 - attack level rises over successive blocks;
 - note-off releases from the current level and completes within the configured duration;
 - invalid part indices are rejected;
-- piano one-shot decay ends without note-off;
+- harpsichord one-shot decay ends without note-off;
 - existing CC2/CC11 independence, event ownership and voice allocation remain tested.
 
 Target CPU load, audible quality, and exact timing at the FM1's measured I2S clock still require hardware validation.
