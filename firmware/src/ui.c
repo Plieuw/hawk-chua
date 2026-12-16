@@ -4392,16 +4392,27 @@ static void ui_input(void)
             sys.page = sys.page == 0u ? 14u : 0u;
             ui_force = 1;
             break;
-        case B_ENV:                                     /* the ENV page, the MOD ENV page, back HOME */
+        case B_ENV:
+#if FELUCCA_ORCH
+            sys.page = sys.page == 1u ? 0u : 1u;       /* ORCH: player envelope only */
+#else
             sys.page = sys.page == 1u ? 5u : sys.page == 5u ? 0u : 1u;
+#endif
             ui_force = 1;
             break;
-        case B_FX:                                      /* MOD FX, the resonator, the shimmer, back HOME */
-            sys.page = sys.page == 20u ? 2u : sys.page == 2u ? 3u : sys.page == 3u ? 0u : 20u;   /* (MOD FX, FX, SHIMMER: the
-                                                                                   * signal's order) */
+        case B_FX:
+#if FELUCCA_ORCH
+            sys.page = sys.page == 2u ? 0u : 2u;       /* ORCH: one shared reverb/SPACE page */
+#else
+            sys.page = sys.page == 20u ? 2u : sys.page == 2u ? 3u : sys.page == 3u ? 0u : 20u;
+#endif
             ui_force = 1;
             break;
-        case B_REC:                                     /* the TAPE page; there (and on FREE EG's): record */
+        case B_REC:
+#if FELUCCA_ORCH
+            ui_say("REC DISABLED IN ORCH");
+            break;
+#else
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: record the armed track (PLAY held: erase it) */
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
                 tape.req = er ? 3u : 2u;
@@ -4417,6 +4428,7 @@ static void ui_input(void)
                 ui_force = 1;
             }
             break;
+#endif
         case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME; PLAY starts it */
             if (sys.k_on && !sys.arp_on && sys.page != 6u && sys.page != 18u) {   /* (KARMA playing: the ARP joins it
                                                          * at once, no PLAY needed, as LOGIC's PLAY does) */
@@ -4474,16 +4486,20 @@ static void ui_input(void)
                 ui_say("STOP");
             }
             break;
-        case B_LFO:                                     /* the FREE EG page and back (REC records there) */
-            sys.page = sys.page == 8u ? 0u : 8u;
+        case B_LFO:
+            sys.page = sys.page == 8u ? 0u : 8u;       /* ORCH: PERFORMANCE, not an LFO */
             ui_force = 1;
             break;
         case B_EDIT:                                    /* the EDIT page (mod wheel, velocity) and back */
             sys.page = sys.page == 11u ? 0u : 11u;
             ui_force = 1;
             break;
-        case B_SCL:                                     /* the PAN page (BASIS, ORBIT) and back */
+        case B_SCL:
+#if FELUCCA_ORCH
+            ui_say("USE PART PAGE FOR STAGE PAN");
+#else
             sys.page = sys.page == 10u ? 0u : 10u;
+#endif
             ui_force = 1;
             break;
         case B_GLO:                                     /* the MIDI page, the SOUND page, UI STYLE, back */
