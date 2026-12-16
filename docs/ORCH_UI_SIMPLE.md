@@ -63,6 +63,11 @@ All ORCH scenes now share a small line-drawn lyre mark, consistent page title an
 
 The page contract above reflects the controls actually wired in the current branch. A dash means that encoder is intentionally unused on that page; do not imply a control exists just because a footer slot is available. SPACE remains a visual representation of the single shared stereo reverb only. Its parameter controls are reserved until the engine exposes real shared-room setters/getters.
 
+
+## Instrument selector scope (2026-12-16)
+
+The HOME and PART instrument selector exposes only the 31-profile standard-orchestra palette: bowed strings, conventional woodwinds, conventional brass, harp, orchestral percussion, and harpsichord as the single added continuo keyboard instrument. Piano, celesta, organ and specialist alternate winds/brass are not selectable. The four default parts remain bass, cello, viola and violin. Instrument names, selector IDs, range lookup and envelope profile indices share the same compact enum order.
+
 ## Divisi and voice policy
 
 - Tonnetz keeps its four fixed musical lanes: bass, tenor, alto and soprano. Each lane retains its own part assignment, register, velocity and gate.
