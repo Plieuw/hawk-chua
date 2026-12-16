@@ -385,6 +385,14 @@ def main():
         m = re.match(r"^([0-9a-fA-F]+)\s+(?:([0-9a-fA-F]+)\s+)?([A-Za-z])\s+(\S+)", line)
         if m:
             syms[m.group(4)] = int(m.group(1), 16)
+    # ORCH is the only instrument in this target. Fail the build if CHUA's oscillator
+    # or the built-in CHUA preset bank survives section garbage collection.
+    legacy = ["chua_step", "chua_g", "chua_params_part", "chua_trace", "PRESETS", "preset_load"]
+    present = [name for name in legacy if name in syms]
+    if present:
+        raise SystemExit(f"legacy CHUA instrument symbols remain in the ORCH image: {present}")
+    print("checks: CHUA oscillator and built-in preset bank excluded from ORCH image")
+
     # the audio ISR in internal SRAM (as Build.ps1 Test-Firmware): the interrupt, the SDK's output path and ORCH's
     # way in (hc_render: silence, or the sound in the data only while the data is in place); none may be absent
     need = ["fm1_audio_irq", "fm1_audio_copy", "fm1_output_mix", "fm1_usb_audio_read", "fm1_bluetooth_audio_read",
