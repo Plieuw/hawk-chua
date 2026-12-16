@@ -199,8 +199,8 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
                 on.duration_ticks=(sub_ticks*(uint32_t)sequence_config.pattern_gate)/100u;
                 on.source=ORCH_EVENT_SOURCE_ARP;
                 on.parent_event_id=intents[order[idx]].source_event_id;
-                on.source_event_id=0x20000000u|((uint32_t)(tonnetz_state.step_index&0x7Fu)<<8)|slot;
-                on.note_id=(uint16_t)(0x8000u|((tonnetz_state.step_index&0x7Fu)<<4)|slot);
+                on.source_event_id=arp_state.next_source_event_id++;
+                on.note_id=arp_state.next_note_id++;
                 off=on; off.type=ORCH_EVENT_NOTE_OFF;
                 off.target_frame=start+len; off.duration_frames=0u; off.duration_ticks=0u;
                 if(queued+2u>ORCH_PATTERN_MAX_EVENTS) break;
