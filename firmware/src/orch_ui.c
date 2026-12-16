@@ -37,6 +37,19 @@ static void orch_ui_hot(uint32_t cell)
     ui_hot_ms=fm1_ms;
 }
 /* Called from the existing main-loop encoder dispatcher only. */
+void orch_ui_cycle_part(int direction)
+{
+    orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(direction>0?1:3))&3u);
+}
+void orch_ui_program_change(uint8_t part,uint8_t program)
+{
+    uint8_t index;
+    if(part>=4u) return;
+    index=(uint8_t)(program%ORCH_UI_INSTRUMENTS);
+    orch_ui_instrument_index[part]=index;
+    orch_set_instrument(part,orch_ui_instruments[index]);
+}
+
 static int orch_ui_control_page(void)
 {
     int32_t d;
@@ -529,12 +542,13 @@ static void orch_ui_draw(void)
     else if(sys.page==8u) orch_ui_performance();
     else if(sys.page==9u || sys.page==6u) orch_ui_tonnetz();
     else if(sys.page==2u) orch_ui_space();
+    else if(sys.page==7u) draw_midi();
     else { orch_ui_home(); }
     ui_status(sys.page==0u?"ORCH  •  CONDUCTOR":
               sys.page==11u?"PART  •  STAGE":
               sys.page==1u?"ENVELOPE  •  PLAYER":
               sys.page==8u?"PERFORMANCE  •  EXPRESSION":
               sys.page==9u||sys.page==6u?"TONNETZ  •  SEQUENCE / ARP":
-              "SPACE  •  SHARED ROOM");
+              sys.page==7u?"MIDI  •  TRANSPORT":"SPACE  •  SHARED ROOM");
 }
 #endif
