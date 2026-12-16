@@ -145,15 +145,20 @@ static int orch_ui_control_page(void)
     return 0;
 }
 
-static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
+static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d,
+                            int32_t va, int32_t vb, int32_t vc, int32_t vd)
 {
     static const char *const L[4] = {"1", "2", "3", "4"};
     const char *const V[4] = {a,b,c,d};
+    const int32_t value[4] = {va,vb,vc,vd};
     uint32_t i;
     for (i=0;i<4u;i++) {
         cv_begin(60u, KN_W + 2u * AF_S.h, T_BG);
         if (V[i] && V[i][0] != '-') {
-            ui_knob(10, 0, 0, 0, 127, -1, T_THEME, 0);
+            /* The previous renderer always drew value=0, so the knob ring
+             * appeared empty even while the encoder changed the parameter. */
+            ui_knob(10, 0, clamp(value[i],0,127), 0, 127, -1,
+                    orch_ui_section[i], 0);
             cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
             cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
         } else {
@@ -201,7 +206,7 @@ static void orch_ui_home(void)
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","—","—");
+    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
 }
 static void orch_ui_part(void)
 {
@@ -227,7 +232,7 @@ static void orch_ui_part(void)
     cv_rect(8,110,224,7,T_LINE);
     cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","—","—","—");
+    orch_ui_footer("PART","—","—","—", orch_ui_selected_part*42, 0, 0, 0);
 }
 static void orch_ui_envelope(void)
 {
@@ -256,7 +261,7 @@ static void orch_ui_envelope(void)
     fmt_int(v,(int32_t)e.sustain_q15*100/32767); cv_text(124,111,&AF_S,"S",T_MID); cv_text(134,111,&AF_S,v,T_TEXT);
     fmt_int(v,(int32_t)e.release_ms); cv_text(178,111,&AF_S,"R",T_MID); cv_text(188,111,&AF_S,v,T_TEXT);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE");
+    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE", e.attack_ms*127/ORCH_ENVELOPE_MAX_MS, e.decay_ms*127/ORCH_ENVELOPE_MAX_MS, e.sustain_q15*127/32767, e.release_ms*127/ORCH_ENVELOPE_MAX_MS);
 }
 static void orch_ui_performance(void)
 {
@@ -271,7 +276,7 @@ static void orch_ui_performance(void)
     cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
     cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("CC11","CC2","PART","—");
+    orch_ui_footer("CC11","CC2","PART","—", orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767, orch_ui_selected_part*42, 0);
 }
 static void orch_ui_tonnetz(void)
 {
@@ -319,7 +324,7 @@ static void orch_ui_tonnetz(void)
             }
         }
         cv_blit(0,PLOT_Y);
-        orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE");
+        orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE", orch_ui_tonnetz_step*127/((cfg.tonnetz.step_count>1u)?cfg.tonnetz.step_count-1u:1u), cfg.tonnetz.steps[orch_ui_tonnetz_step].transform*42, cfg.tonnetz.steps[orch_ui_tonnetz_step].velocity, cfg.tonnetz.steps[orch_ui_tonnetz_step].gate*127/100);
     } else {
         /* This firmware branch currently implements articulation/ornament
          * controls here, not the separate chord-pattern ARP engine. Make that
@@ -349,7 +354,7 @@ static void orch_ui_tonnetz(void)
         fmt_int(v,(int32_t)cfg.arp.spiccato_gate);
         cv_rect(180,114,48,4,T_LINE); cv_rect(180,114,(int32_t)cfg.arp.spiccato_gate*48/100,4,T_THEME);
         cv_blit(0,PLOT_Y);
-        orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
+        orch_ui_footer("DIRECTION","RATE","GATE","OCTAVES", cfg.pattern_direction*32, cfg.pattern_rate*127/8, cfg.pattern_gate*127/100, (cfg.pattern_octaves-1u)*127);
     }
 }
 static void orch_ui_space(void)
@@ -366,7 +371,7 @@ static void orch_ui_space(void)
     cv_text_r(232,99,&AF_S,"CONTROLS PENDING",T_ACCENT,T_BG);
     cv_line(8,115,232,115,T_LINE);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("—","—","—","—");
+    orch_ui_footer("—","—","—","—",0,0,0,0);
 }
 static void orch_ui_draw(void)
 {
