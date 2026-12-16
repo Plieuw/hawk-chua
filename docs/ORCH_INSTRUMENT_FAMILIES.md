@@ -24,6 +24,12 @@ The register table is an approximate orchestration guide, not an absolute physic
 - Instrument attack/decay/release values come from profile data, not a per-sample switch.
 - Reverb remains shared at section/master level rather than duplicated per voice.
 
+## Velocity-sensitive tone
+
+The renderer now applies a per-note brightness contour from MIDI velocity in addition to the existing amplitude response. The control-rate calculation uses a family-specific depth: bowed strings and winds are more restrained, while brass, plucked continuo and percussion respond more strongly. The resulting multiplier scales the stored second through fourth partials; it is calculated once at note-on, so it adds no per-sample division or dynamic allocation.
+
+This is an expressive first step, not a substitute for dedicated bow, reed, lip, pluck or resonator models. It is intentionally bounded to the existing partial bank and must be evaluated on the FM1 target before increasing voice count or adding more oscillators.
+
 ## Acoustic boundary
 
 These are timbral sketches, not sampled performances or complete physical models. The first-pass engine does not yet model bow pressure and position, reed/lip excitation, breath, hammer/pluck contact, membrane modes or plate resonances. Harpsichord uses a dedicated plucked/struck one-shot profile; it is not a piano substitute. Those models should be refined selectively after CPU and audio measurements.
