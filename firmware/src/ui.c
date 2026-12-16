@@ -3871,6 +3871,29 @@ static void splash_psy(uint32_t ms)
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
+#if FELUCCA_ORCH
+    {
+        uint32_t i;
+        /* A quiet concert-hall proscenium: nested arches, string lines and a small four-family stage. */
+        cv_begin(240,240,T_BG);
+        for(i=0;i<6u;i++) {
+            int32_t inset=22+(int32_t)i*9, apex=24+(int32_t)i*8;
+            cv_line(inset,122,inset,75,T_LINE);
+            cv_line(inset,75,120,apex,T_THEME);
+            cv_line(120,apex,240-inset,75,T_THEME);
+            cv_line(240-inset,75,240-inset,122,T_LINE);
+        }
+        for(i=0;i<12u;i++)
+            cv_line(42+(int32_t)i*14,116,120,35,T_LINE);
+        for(i=0;i<6u;i++)
+            cv_line(34,124+(int32_t)i*8,206,124+(int32_t)i*8,T_LINE);
+        cv_rect(76,116,8,6,T_ACCENT);
+        cv_rect(104,116,8,6,T_THEME);
+        cv_rect(132,116,8,6,T_MID);
+        cv_rect(160,116,8,6,T_TEXT);
+        cv_blit(0,0);
+    }
+#endif
 #if !FELUCCA_ORCH
     if (sys.ui_style % US_COUNT == US_PSYCHE) {
         draw_text_box(0, 190, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
