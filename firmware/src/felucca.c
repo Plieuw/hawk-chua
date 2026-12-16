@@ -84,6 +84,7 @@
 #include "orch_tonnetz.c"
 #include "orch_arp.c"
 #include "orch_sequence.c"
+#include "orch_reverb.c"
 #include "orch_engine.c"
 #endif
 #include "synth.c"
