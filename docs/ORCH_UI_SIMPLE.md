@@ -1,6 +1,6 @@
 # ORCH simple FM1 interface
 
-Status: ORCH-only native renderer and first live controls implemented on `orch/first-engine`; full page contract is not yet complete. Keep the existing interface unchanged when `FELUCCA_ORCH=0`.
+Status: six ORCH visual pages and their primary encoder controls are integrated on `orch/beta-0.2.0`. This is a test beta, not a hardware-validated release. Keep the existing interface unchanged when `FELUCCA_ORCH=0`.
 
 ## Audit result
 
