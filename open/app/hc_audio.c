@@ -2,14 +2,14 @@
 /* ORCH on FM1 Open: the orchestral engine, one SDK block (128 frames, stereo) at a time. The audio interrupt
  * (app/board/audio.c) calls hc_render; it mixes in USB and Bluetooth audio and sends the block out
  * (app/audio_output.c). Per sub-block of CTL frames: the keys and MIDI in (keys_block), then the synth (Q15 stereo).
- * The sound's code lives in HAWK CHUA's data (hc_data.c), as the UI's: without it, or while it is written, silence. */
+ * The ORCH code lives in its runtime payload (hc_data.c), as the UI's: without it, or while it is written, silence. */
 #define OUT_SHIFT 7                              /* Q15 -> 24-bit: -6 dBFS ceiling, as on the Felucca build */
 extern volatile uint16_t hc_load_q8;             /* app/board/audio.c: the interrupt's share of a block */
 static int32_t hc_block[2u * HALF_FRAMES] __attribute__((aligned(4)));
 
 FM1_AUDIO_CODE unsigned hc_output_level(void) { return 127u; }  /* (MASTER is applied in synth.c: sys.master_q12) */
 
-/* the sound, in HAWK CHUA's data (hc_data.c): called only through hc_ovl_entry_audio, and only while the data is in
+/* ORCH, in its runtime payload (hc_data.c): called only through hc_ovl_entry_audio, and only while the data is in
  * place (hc_ovl_audio); per sub-block of CTL frames the keys and MIDI in, then the synth */
 static void hc_render_ovl(int32_t *out)
 {
