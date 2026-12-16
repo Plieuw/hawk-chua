@@ -148,7 +148,7 @@ static int orch_ui_control_page(void)
         (void)orch_sequence_set_step(step,transform,velocity,gate);
         return 1;
     }
-    if(sys.page==6u) {
+    if(sys.page==6u || sys.page==18u) {
         uint8_t probability,density,staccato,spiccato;
         if(!orch_sequence_get_config(&cfg)) return 1;
         orch_sequence_set_arp_enabled(1u);
@@ -316,7 +316,7 @@ static void orch_ui_tonnetz(void)
     static const char *const tr[] = {"H","P","L","R"};
     orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,sys.page==6u?"TONNETZ / ARTICULATION":"TONNETZ / HARMONIC PATH",T_TEXT);
+    cv_text(8,3,&AF_S,(sys.page==6u || sys.page==18u)?"TONNETZ / ARTICULATION":"TONNETZ / HARMONIC PATH",T_TEXT);
     for(i=0;i<8u;i++) {
         uint32_t step=i;
         int32_t x=9+(int32_t)i*28;
@@ -375,14 +375,14 @@ static void orch_ui_draw(void)
     else if(sys.page==11u) orch_ui_part();
     else if(sys.page==1u) orch_ui_envelope();
     else if(sys.page==8u) orch_ui_performance();
-    else if(sys.page==9u || sys.page==6u) orch_ui_tonnetz();
+    else if(sys.page==9u || sys.page==6u || sys.page==18u) orch_ui_tonnetz();
     else if(sys.page==2u) orch_ui_space();
     else { orch_ui_home(); }
     ui_status(sys.page==0u?"ORCH  •  CONDUCTOR":
               sys.page==11u?"PART  •  STAGE":
               sys.page==1u?"ENVELOPE  •  PLAYER":
               sys.page==8u?"PERFORMANCE  •  EXPRESSION":
-              sys.page==9u||sys.page==6u?"TONNETZ  •  SEQUENCE / ARP":
+              sys.page==9u||sys.page==6u||sys.page==18u?"TONNETZ  •  SEQUENCE / ARP":
               "SPACE  •  SHARED ROOM");
 }
 #endif
