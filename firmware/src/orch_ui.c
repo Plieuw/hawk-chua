@@ -326,8 +326,9 @@ static void orch_ui_tonnetz(void)
         /* Eight-note score strip: note order and gate length are explicit. */
         {
             static const char *const dn[]={"UP","DOWN","UP/DN","DN/UP","ROTATE"};
-            uint8_t count=cfg.tonnetz.lane_mask?4u:0u;
+            uint8_t count=0u;
             uint8_t slots=cfg.pattern_rate>8u?8u:cfg.pattern_rate;
+            for(i=0u;i<4u;i++) if(cfg.tonnetz.lane_mask&(1u<<i)) count++;
             cv_text(8,3,&AF_S,"TONNETZ ARPEGGIO / CHORD VOICING",T_TEXT);
             cv_text_r(232,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
             for(i=0;i<4u;i++) {
@@ -336,7 +337,7 @@ static void orch_ui_tonnetz(void)
                 cv_text(8,y,&AF_S,lane[i],enabled?orch_ui_section[i]:T_DIM);
                 cv_line(25,y+5,230,y+5,T_LINE);
             }
-            {
+            if(count) {
                 uint8_t active=0u, total=(uint8_t)(count*cfg.pattern_octaves);
                 for(i=0;i<slots;i++) {
                     uint8_t pos,idx;
