@@ -362,7 +362,7 @@ static void orch_ui_home(void)
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text_r(230,114,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","EXPR","CC2", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767);
+    orch_ui_footer("PART","INST","EXPR","CC2", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767);
 }
 static const char *orch_ui_family_name(orch_instrument_t instrument)
 {
@@ -425,7 +425,7 @@ static void orch_ui_part(void)
     ui_cat(range,sizeof range,hi);
     cv_text_r(230,101,&AF_S,range,T_TEXT,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","EXPR","CC2", orch_ui_selected_part*42,
+    orch_ui_footer("PART","INST","EXPR","CC2", orch_ui_selected_part*42,
                    (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)(ORCH_UI_INSTRUMENTS-1u),
                    orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767);
 }
@@ -558,7 +558,7 @@ static void orch_ui_tonnetz(void)
                 cv_text(x-2,y-13,&AF_S,step_no,T_MID);
             }
         }
-        cv_text(8,82,&AF_S,"H HOLD   P PARALLEL   L LEADING   R RELATIVE",T_MID);
+        cv_text(8,82,&AF_S,"H HOLD  P PAR  L LEAD  R REL",T_MID);
         /* Four persistent orchestral lanes; muted lanes remain visible. */
         for(i=0;i<4u;i++) {
             int32_t y=94+(int32_t)i*6;
