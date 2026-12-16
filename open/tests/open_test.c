@@ -311,10 +311,10 @@ int main(int argc, char **argv)
     audio(200);
     scan.notes = 0;
     audio(100);
-    printf("  (peak %d, preset %u %s)\n", (int)peak, sys.preset, PRESETS[sys.preset % NPRESETS].name);
+    printf("  (peak %d)\n", (int)peak);
     check("sound: a key plays", peak > 20000);
     check("sound: in range (24-bit)", peak < 8388608);
-    for (k = 0; k < 3u; k++) {                   /* USB, TRS, Bluetooth: each source plays */
+    for (k = 0; k < 3u; k++) {                   /* USB, TRS, Bluetooth LE: each source plays */
         peak = 0;
         midi(k == 0 ? FM1_MIDI_USB : k == 1 ? FM1_MIDI_DIN : FM1_MIDI_BLE, 0x90, 60, 100);
         audio(150);
@@ -331,18 +331,20 @@ int main(int argc, char **argv)
     scan.notes = 0;
     audio(20);
     check("sound: the keys' notes go out on USB and Bluetooth LE", sent[FM1_MIDI_USB] >= 2u && sent[FM1_MIDI_BLE] >= 2u);
-    for (k = 0; k < 40u; k++) {                  /* presets through: every block in range */
-        sys.preset = (uint16_t)(k * 13u % NPRESETS);
-        preset_load(sys.preset);
-        peak = 0;
-        midi(FM1_MIDI_USB, 0x90, (uint8_t)(48 + k % 24u), 110);
+    for (k = 0; k < ORCH_INSTRUMENT_COUNT; k++) {
+        uint8_t low, high, note;
+        orch_instrument_t instrument=(orch_instrument_t)k;
+        orch_set_instrument(0u,instrument);
+        orch_get_instrument_range(instrument,&low,&high);
+        note=(uint8_t)(((uint16_t)low+high)/2u);
+        peak=0;
+        midi(FM1_MIDI_USB,0x90,note,110);
         audio(60);
-        midi(FM1_MIDI_USB, 0x80, (uint8_t)(48 + k % 24u), 0);
+        midi(FM1_MIDI_USB,0x80,note,0);
         audio(30);
-        if (peak >= 8388608)
-            break;
+        if(peak<=20000 || peak>=8388608) break;
     }
-    check("sound: 40 presets, every block in range", k == 40u);
+    check("sound: all ORCH instrument profiles render in range", k == ORCH_INSTRUMENT_COUNT);
 
     /* ARP and sequence are two focuses of the same Tonnetz page. */
     press(B_ARP);
