@@ -8,10 +8,10 @@
  * screen that asks for step 2. The store (hc_store.c) keeps the end of the partition; an upload never reaches it.
  *
  * Upload, SysEx (manufacturer 7D, non-commercial), one message at a time, each answered (as Orkest's bank):
- *   F0 7D 48 43 10 F7                                  INFO  -> 11 state, total(5), room(5), version...
- *   F0 7D 48 43 20 total(5) F7                         BEGIN -> 7E 20 0(5)       (the UI stops)
- *   F0 7D 48 43 21 offset(5) count(2) data sum F7      DATA  -> 7E 21 next(5)   or 7D 21 error expected(5)
- *   F0 7D 48 43 22 F7                                  END   -> 7E 22 total(5)  or 7D 22 error state(5)
+ *   F0 7D 4F 52 10 F7                                  INFO  -> 11 state, total(5), room(5), version...
+ *   F0 7D 4F 52 20 total(5) F7                         BEGIN -> 7E 20 0(5)       (the UI stops)
+ *   F0 7D 4F 52 21 offset(5) count(2) data sum F7      DATA  -> 7E 21 next(5)   or 7D 21 error expected(5)
+ *   F0 7D 4F 52 22 F7                                  END   -> 7E 22 total(5)  or 7D 22 error state(5)
  * numbers 7 bits a byte, low first; data: 8 bytes per 7 (the first holds the others' top bits), count <= 512,
  * sum = the data bytes XOR, & 7F. Sectors are erased as the data reaches them; the host sends DATA in order. */
 #define HC_DATA_MAGIC 0x4144524Fu                /* "ORDA" */
