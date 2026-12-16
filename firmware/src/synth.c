@@ -817,11 +817,6 @@ static inline int32_t lpg_frame(voice_t *v, int32_t x)
     return (int32_t)(((int64_t)v2 * eg.comp) >> 20);                         /* Q23 x Q12 -> Q15 */
 }
 
-#include "resonator.c"                          /* legacy declarations; linker drops the unused render path */
-#include "shimmer.c"
-#include "noise.c"
-
-#if !FELUCCA_ORCH
 /* a second signal through the voice's gate as it is now (its coefficients and level; its own state c1, c2): MOD FX
  * SHIFT's side, so left and right close alike */
 static inline int32_t lpg_side(const voice_t *v, int32_t x, int32_t *c1, int32_t *c2)
@@ -869,7 +864,10 @@ static uint32_t voice_h(const voice_t *v, int32_t *hs)
 /* FREE EG at audio rate (feg.c, LENGTH AM / FM): its loop read at x 1/2 .. 4 the note, every sample, on the voice's
  * level (AM) or its pitch (FM) */
 static struct { uint8_t on, depth, fm, mid; uint32_t r16; const uint8_t *curve; } feg_am;   /* mid: the loop's mean */
-static voice_t *render_tv;                       /* legacy renderer trace */
+#include "resonator.c"                          /* the FX resonators (Rings' models), after the voices */
+#include "shimmer.c"                            /* legacy shimmer reverb; not in the ORCH signal path */
+static voice_t *render_tv;                       /* the voice the trace follows (set before the voices render) */
+#include "noise.c"                              /* legacy noise programs; not in the ORCH signal path */
 
 /* one voice's block into sum[0..n-1] (mono); restarts: the counter of the core it runs on */
 static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restarts)
@@ -1200,8 +1198,6 @@ static void spk_bass(int32_t *l, int32_t *r, uint32_t n)
     }
 }
 static volatile uint32_t synth_out_lvl;          /* (ui.c: the ENV light) */
-#endif /* !FELUCCA_ORCH: Chua voice renderer and its DSP dependencies */
-
 static void synth_render_(int32_t *out, uint32_t n);
 static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: B edited swapped out and back) */
 {
