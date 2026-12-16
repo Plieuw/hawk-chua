@@ -68,15 +68,21 @@ static void hc_ui_boot(void)
     sys.page=0u;
     sys.arp_on=0u;
     sys.k_on=0u;
+    palette_set(UI_PALETTE);                     /* fixed ORCH amber/gold palette; no CHUA UI styles */
+#else
+    style_apply();
 #endif
-    style_apply();                               /* ui_style.c: the UI STYLE's palette */
     draw_splash();
     ui_leds_init();
 }
 static void hc_ui_round(uint32_t now)
 {
-    if (hc_splash) {                             /* the splash; MIDI in already plays (PSYCHEDELIC: longer, moving) */
+    if (hc_splash) {                             /* the splash; MIDI in already plays */
+#if FELUCCA_ORCH
+        int psy = 0;                               /* ORCH's static hall splash, never the CHUA psychedelic scene */
+#else
         int psy = sys.ui_style % US_COUNT == US_PSYCHE;
+#endif
         uint32_t t = now - hc_boot_ms;
         if (t < (psy ? SPLASH_PSY_MS : 600u)) {
             if (psy && now - hc_frame_ms >= 40u) {
