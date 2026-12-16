@@ -2,6 +2,9 @@
 /* ORCH native 240x124 renderer. Included by ui.c in the firmware amalgamation.
  * Main-loop only: control APIs and telemetry; no DSP work or engine-struct writes. */
 #include "orch_sequence.h"
+
+/* ui.c defines this later in the same firmware translation unit. */
+static int32_t ui_enc(uint32_t role);
 #if FELUCCA_ORCH
 static const uint16_t orch_ui_section[4] = {
     RGB(173, 82, 70), RGB(185, 128, 62), RGB(74, 151, 145), RGB(191, 157, 105)
