@@ -188,6 +188,19 @@ static void orch_ui_plot_begin(void)
     cv_rect(10,9,2,2,T_THEME);
     cv_rect(228,9,2,2,T_THEME);
 }
+static void orch_ui_header(const char *title, const char *page)
+{
+    /* Small lyre mark and page number unify every scene without bitmap assets. */
+    cv_line(10,14,10,7,T_THEME);
+    cv_line(10,7,13,4,T_THEME);
+    cv_line(13,4,16,7,T_THEME);
+    cv_line(16,7,16,14,T_THEME);
+    cv_line(10,14,16,14,T_THEME);
+    cv_line(12,6,12,13,T_THEME);
+    cv_line(14,6,14,13,T_THEME);
+    cv_text(25,3,&AF_S,title,T_TEXT);
+    cv_text_r(230,3,&AF_S,page,T_THEME,T_BG);
+}
 static void orch_ui_home(void)
 {
     orch_stats_t st;
@@ -195,8 +208,7 @@ static void orch_ui_home(void)
     char n[12], total[24];
     orch_get_stats(&st);
     orch_ui_plot_begin();
-    cv_text(10,3,&AF_S,"ORCHESTRA",T_THEME);
-    cv_text_r(230,3,&AF_S,"CONDUCTOR",T_MID,T_BG);
+    orch_ui_header("ORCH HOME","01");
     /* Four compact section panels, each with a live divisi meter. */
     for(i=0;i<4u;i++) {
         int32_t y=29+(int32_t)i*20;
@@ -235,8 +247,7 @@ static void orch_ui_part(void)
     x=8+(int32_t)low*224/127;
     w=((int32_t)high-(int32_t)low)*224/127;
     orch_ui_plot_begin();
-    cv_text(10,3,&AF_S,"SECTION / STAGE",T_THEME);
-    cv_text_r(230,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_TEXT,T_BG);
+    orch_ui_header("PART / STAGE","02");
     /* Stage map: four compact section stands around the conductor.
      * Full instrument identity is shown separately to avoid clipped labels. */
     cv_text(10,25,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME);
@@ -273,7 +284,7 @@ static void orch_ui_envelope(void)
     char v[16];
     orch_get_part_envelope(orch_ui_selected_part,&e);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PLAYER RESPONSE / ADSR",T_TEXT);
+    orch_ui_header("ENVELOPE","03");
     cv_line(12,104,228,104,T_LINE);
     cv_line(12,28,12,104,T_LINE);
     {
@@ -304,7 +315,7 @@ static void orch_ui_performance(void)
         int32_t excitation=(int32_t)orch_ui_excitation[orch_ui_selected_part]*100/32767;
         int32_t peak=30+(100-excitation)*35/100;
         int32_t tail=34+(100-expression)*42/100;
-        cv_text(8,3,&AF_S,"PERFORMANCE / PHRASE",T_TEXT);
+        orch_ui_header("PERFORMANCE","04");
         cv_line(10,95,230,95,T_LINE);
         /* Expression shapes the phrase's carried level; excitation its attack. */
         cv_line(10,88,45,peak+18,T_THEME);
@@ -334,7 +345,7 @@ static void orch_ui_tonnetz(void)
     (void)orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
     if(sys.page==9u) {
-        cv_text(8,3,&AF_S,"TONNETZ / HARMONIC PATH",T_TEXT);
+        orch_ui_header("TONNETZ / SEQ","05");
         /* Tonnetz as a connected harmonic map. Each selected step is
          * numbered in sequence order; colour marks the active path. */
         for(i=0;i<4u;i++) {
@@ -390,8 +401,8 @@ static void orch_ui_tonnetz(void)
             uint8_t count=0u;
             uint8_t slots=cfg.pattern_rate>8u?8u:cfg.pattern_rate;
             for(i=0u;i<4u;i++) if(cfg.tonnetz.lane_mask&(1u<<i)) count++;
-            cv_text(8,3,&AF_S,"TONNETZ ARPEGGIO / CHORD VOICING",T_TEXT);
-            cv_text_r(232,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
+            orch_ui_header("CHORD ARPEGGIO","07");
+            cv_text_r(205,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
             for(i=0;i<4u;i++) {
                 int32_t y=36+(int32_t)i*17;
                 uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
@@ -436,8 +447,7 @@ static void orch_ui_space(void)
 {
     uint32_t i;
     orch_ui_plot_begin();
-    cv_text(10,3,&AF_S,"CONCERT HALL",T_THEME);
-    cv_text_r(230,3,&AF_S,"SHARED ROOM",T_MID,T_BG);
+    orch_ui_header("SPACE / CONCERT HALL","06");
     /* Architectural arch motif, drawn with straight segments for the FM1 LCD. */
     cv_line(24,103,24,65,T_LINE); cv_line(24,65,43,42,T_THEME);
     cv_line(43,42,76,29,T_THEME); cv_line(76,29,120,25,T_THEME);
@@ -453,8 +463,8 @@ static void orch_ui_space(void)
         cv_line(x,103,x,91,T_LINE);
         cv_rect(x-2,88,4,3,T_MID);
     }
-    cv_text(10,109,&AF_S,"ONE STEREO REVERB",T_TEXT);
-    cv_text_r(230,109,&AF_S,"UI PENDING",T_ACCENT,T_BG);
+    cv_text(10,109,&AF_S,"SHARED STEREO REVERB",T_TEXT);
+    cv_text_r(230,109,&AF_S,"API PENDING",T_ACCENT,T_BG);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("—","—","—","—",0,0,0,0);
 }
