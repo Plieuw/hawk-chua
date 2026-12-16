@@ -4334,7 +4334,17 @@ static void ui_input(void)
     int32_t s;
     char t[24], v[12];
     rm_btn = 0;
-    if (keys_prog_req_b) {                              /* MULTI: a program change on B's channel: B's sound */
+#if FELUCCA_ORCH
+    if (keys_prog_req_b) {
+        orch_ui_program_change(1u,(uint8_t)((keys_prog_req_b-1u)&127u));
+        keys_prog_req_b=0;
+    }
+    if (keys_prog_req) {
+        orch_ui_program_change(orch_ui_selected_part,(uint8_t)((keys_prog_req-1u)&127u));
+        keys_prog_req=0;
+    }
+#else
+    if (keys_prog_req_b) {
         uint32_t pg = keys_prog_req_b - 1u;
         keys_prog_req_b = 0;
         part_b_load(pg);
@@ -4342,32 +4352,28 @@ static void ui_input(void)
         ui_cat(t, sizeof t, preset_name(part_preset(1)));
         ui_say(t);
     }
-    if (keys_prog_req) {                                /* MIDI program change: that preset */
-        uint32_t pg = keys_prog_req - 1u;               /* (bank x 128 + program) */
+    if (keys_prog_req) {
+        uint32_t pg = keys_prog_req - 1u;
         keys_prog_req = 0;
         preset_load(pg);
         str_cpy(t, preset_name(sys.preset), sizeof t);
         ui_say(t);
     }
-    {   /* TAPE: OCT- and OCT+ both down (in any order, however close) = BOUNCE, once a hold; the octave the first of
-         * them moved goes back; said when they are let go (the screen waits while both are held, main.c) */
+#endif
+#if !FELUCCA_ORCH
+    {   /* Legacy TAPE bounce gesture. */
         uint32_t both = btn_bit(B_OCTDN) | btn_bit(B_OCTUP), held = fm1_in.buttons & both;
         if (held == both) {
             if (!oct_both && (sys.page == 12u || sys.page == 13u)) {
-                oct_both = 2;
-                tape.req = 4;
-                sys.octave = oct_was;
-            } else if (!oct_both)
-                oct_both = 1;
+                oct_both = 2; tape.req = 4; sys.octave = oct_was;
+            } else if (!oct_both) oct_both = 1;
         } else if (!held) {
-            if (oct_both == 2u)
-                ui_say("BOUNCE: ALL ON TRACK 1");
-            if (oct_both)
-                ui_force = 1;
-            oct_both = 0;
-            oct_was = sys.octave;                       /* (none held: the octave a first press would leave) */
+            if (oct_both == 2u) ui_say("BOUNCE: ALL ON TRACK 1");
+            if (oct_both) ui_force = 1;
+            oct_both = 0; oct_was = sys.octave;
         }
     }
+#endif
     for (b = 0; b < NB; b++) {
         if (!(pressed & btn_bit(b)))
             continue;
@@ -4379,25 +4385,36 @@ static void ui_input(void)
                                                          * (main.c), not an octave */
             sys.octave = (int8_t)clamp(sys.octave + (b == B_OCTUP ? 1 : -1), OCT_MIN, OCT_MAX);
             break;
-        case B_SAVE: {                                  /* the settings, and the sound over the preset playing */
-            int e = settings_save();
-            e |= flash_ok ? upre_save(sys.preset) : 1;
-            ui_say(!e ? "PRESET SAVED" : flash_ok ? "SAVE FAILED" : "NO FLASH");
+        case B_SAVE: {
+#if FELUCCA_ORCH
+            ui_say(settings_save()==0?"SETTINGS SAVED":"SAVE FAILED");
+#else
+            { int e=settings_save(); e|=flash_ok?upre_save(sys.preset):1;
+              ui_say(!e?"PRESET SAVED":flash_ok?"SAVE FAILED":"NO FLASH"); }
+#endif
             break;
         }
-        case B_HOME:                                    /* the oscillator's page; there: the BANK menu, again: back */
-            sys.page = sys.page == 0u ? 14u : 0u;
-            ui_force = 1;
-            break;
-        case B_ENV:                                     /* the ENV page, the MOD ENV page, back HOME */
-            sys.page = sys.page == 1u ? 5u : sys.page == 5u ? 0u : 1u;
-            ui_force = 1;
-            break;
-        case B_FX:                                      /* MOD FX, the resonator, the shimmer, back HOME */
-            sys.page = sys.page == 20u ? 2u : sys.page == 2u ? 3u : sys.page == 3u ? 0u : 20u;   /* (MOD FX, FX, SHIMMER: the
-                                                                                   * signal's order) */
-            ui_force = 1;
-            break;
+        case B_HOME:
+#if FELUCCA_ORCH
+            sys.page=0u;
+#else
+            sys.page=sys.page==0u?14u:0u;
+#endif
+            ui_force=1; break;
+        case B_ENV:
+#if FELUCCA_ORCH
+            sys.page=sys.page==1u?0u:1u;
+#else
+            sys.page=sys.page==1u?5u:sys.page==5u?0u:1u;
+#endif
+            ui_force=1; break;
+        case B_FX:
+#if FELUCCA_ORCH
+            sys.page=sys.page==2u?0u:2u;
+#else
+            sys.page=sys.page==20u?2u:sys.page==2u?3u:sys.page==3u?0u:20u;
+#endif
+            ui_force=1; break;
         case B_REC:                                     /* the TAPE page; there (and on FREE EG's): record */
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: record the armed track (PLAY held: erase it) */
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
@@ -4414,79 +4431,62 @@ static void ui_input(void)
                 ui_force = 1;
             }
             break;
-        case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME; PLAY starts it */
-            if (sys.k_on && !sys.arp_on && sys.page != 6u && sys.page != 18u) {   /* (KARMA playing: the ARP joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.arp_on = 1;
-                ui_say("ARP + KARMA ON");
+        case B_ARP:
+#if FELUCCA_ORCH
+            sys.page=sys.page==6u?0u:6u;
+#else
+            if(sys.k_on&&!sys.arp_on&&sys.page!=6u&&sys.page!=18u){if(!sys.k_logic)sys.k_logic=1;sys.arp_on=1;}
+            if(sys.page!=6u&&sys.page!=18u&&!sys.arp_on){sys.arp_on=1;rt_auto=3;}
+            sys.page=sys.page==6u?18u:sys.page==18u?0u:6u;
+#endif
+            play_last=0; ui_force=1; break;
+        case B_SEQ:
+#if FELUCCA_ORCH
+            sys.page=sys.page==9u?0u:9u;
+#else
+            if(sys.arp_on&&!sys.k_on&&sys.page!=9u&&sys.page!=17u){if(!sys.k_logic)sys.k_logic=1;sys.k_on=1;}
+            if(sys.page!=9u&&sys.page!=17u&&!sys.k_on){sys.k_on=1;rt_auto=3;}
+            sys.page=sys.page==9u?17u:sys.page==17u?0u:9u;
+#endif
+            play_last=1; ui_force=1; break;
+        case B_PLAY:
+#if FELUCCA_ORCH
+            if(sys.page==6u || (sys.page!=9u && !play_last)) {
+                sys.arp_on=(uint8_t)!sys.arp_on;
+                if(sys.arp_on) rt_auto=3;
+                ui_say(sys.arp_on?"ARP ON":"ARP OFF");
+            } else {
+                sys.k_on=(uint8_t)!sys.k_on;
+                if(sys.k_on) rt_auto=3;
+                ui_say(sys.k_on?"SEQUENCE ON":"SEQUENCE OFF");
             }
-            if (sys.page != 6u && sys.page != 18u && !sys.arp_on) {   /* (opened: it plays at once, AUTOPLAY: no notes
-                                                         * chosen yet: C major, latched) */
-                sys.arp_on = 1;
-                rt_auto = 3;
-                ui_say(sys.k_on ? "ARP + KARMA ON" : "ARP ON");
-            }
-            sys.page = sys.page == 6u ? 18u : sys.page == 18u ? 0u : 6u;   /* (the ARP, its GROOVE, back) */
-            play_last = 0;
-            ui_force = 1;
+#else
+            if(sys.page==12u||sys.page==13u){tape.req=1;ui_say(tape.playing?"TAPE STOP":"TAPE PLAY");}
+            else if(sys.page==17u){int both=!(sys.arp_on&&sys.k_on);if(both&&!sys.k_logic)sys.k_logic=1;sys.arp_on=sys.k_on=(uint8_t)both;ui_say(both?"ARP + KARMA ON":"STOP");}
+            else if(sys.page==6u||sys.page==18u||(sys.page!=9u&&!play_last&&!sys.k_on)){sys.arp_on=(uint8_t)!sys.arp_on;ui_say(sys.arp_on?"ARP ON":"ARP OFF");}
+            else if(sys.page==9u||(play_last&&!sys.arp_on)){sys.k_on=(uint8_t)!sys.k_on;ui_say(sys.k_on?"KARMA ON":"KARMA OFF");}
+            else {sys.arp_on=sys.k_on=0;ui_say("STOP");}
+#endif
             break;
-        case B_SEQ:                                     /* the KARMA page, the LOGIC page, back HOME; PLAY starts it */
-            if (sys.arp_on && !sys.k_on && sys.page != 9u && sys.page != 17u) {   /* (the ARP playing: KARMA joins it
-                                                         * at once, no PLAY needed, as LOGIC's PLAY does) */
-                if (!sys.k_logic)
-                    sys.k_logic = 1;
-                sys.k_on = 1;
-                ui_say("ARP + KARMA ON");
-            }
-            if (sys.page != 9u && sys.page != 17u && !sys.k_on) {   /* (opened: it plays at once, as the ARP) */
-                sys.k_on = 1;
-                rt_auto = 3;
-                ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
-            }
-            sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, LOGIC, back) */
-            play_last = 1;
-            ui_force = 1;
+        case B_LFO:
+            sys.page=sys.page==8u?0u:8u; ui_force=1; break;
+        case B_EDIT:
+            sys.page=sys.page==11u?0u:11u; ui_force=1; break;
+        case B_SCL:
+#if FELUCCA_ORCH
+            orch_ui_cycle_part(1);
+            ui_force=1;
+#else
+            sys.page=sys.page==10u?0u:10u; ui_force=1;
+#endif
             break;
-        case B_PLAY:                                    /* start / stop: the ARP or KARMA (the page's, else the last
-                                                         * one opened); what runs stops (the other one off) */
-            if (sys.page == 12u || sys.page == 13u) {   /* TAPE: its transport */
-                tape.req = 1;
-                ui_say(tape.playing ? "TAPE STOP" : "TAPE PLAY");
-            } else if (sys.page == 17u) {               /* LOGIC: the two together (with OR / AND / XOR), or stop */
-                int both = !(sys.arp_on && sys.k_on);
-                if (both && !sys.k_logic)
-                    sys.k_logic = 1;
-                sys.arp_on = sys.k_on = (uint8_t)both;
-                ui_say(both ? "ARP + KARMA ON" : "STOP");
-            } else if (sys.page == 6u || sys.page == 18u || (sys.page != 9u && !play_last && !sys.k_on)) {
-                sys.arp_on = (uint8_t)!sys.arp_on;
-                ui_say(sys.arp_on ? (sys.k_on ? (sys.k_logic ? "ARP ON + KARMA" : "ARP ON, KARMA OFF") : "ARP ON") : "ARP OFF");
-            } else if (sys.page == 9u || (play_last && !sys.arp_on)) {
-                sys.k_on = (uint8_t)!sys.k_on;
-                ui_say(sys.k_on ? (sys.arp_on ? (sys.k_logic ? "KARMA ON + ARP" : "KARMA ON, ARP OFF") : "KARMA ON") : "KARMA OFF");
-            } else {                                    /* (elsewhere, the other one running: it stops) */
-                sys.arp_on = sys.k_on = 0;
-                ui_say("STOP");
-            }
-            break;
-        case B_LFO:                                     /* the FREE EG page and back (REC records there) */
-            sys.page = sys.page == 8u ? 0u : 8u;
-            ui_force = 1;
-            break;
-        case B_EDIT:                                    /* the EDIT page (mod wheel, velocity) and back */
-            sys.page = sys.page == 11u ? 0u : 11u;
-            ui_force = 1;
-            break;
-        case B_SCL:                                     /* the PAN page (BASIS, ORBIT) and back */
-            sys.page = sys.page == 10u ? 0u : 10u;
-            ui_force = 1;
-            break;
-        case B_GLO:                                     /* the MIDI page, the SOUND page, UI STYLE, back */
-            sys.page = sys.page == 7u ? 16u : sys.page == 16u ? 19u : sys.page == 19u ? 0u : 7u;   /* (MULTI: on BANK) */
-            ui_force = 1;
-            break;
+        case B_GLO:
+#if FELUCCA_ORCH
+            sys.page=sys.page==7u?0u:7u;
+#else
+            sys.page=sys.page==7u?16u:sys.page==16u?19u:sys.page==19u?0u:7u;
+#endif
+            ui_force=1; break;
         default:
             str_cpy(t, "BUTTON ", sizeof t);
             ui_cat(t, sizeof t, B_NAME[b]);
