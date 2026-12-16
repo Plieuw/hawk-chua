@@ -5,7 +5,7 @@
   index.html                         redirect to the installer
   webapp/installer/index.html        open/web/index.html, self-contained (fm1pkg.js, fm1ota.js, hcdata.js inlined)
   firmware/orch-open-VER.fwsc   step 1: the firmware (FM1 Open + ORCH's platform layer)
-  firmware/orch-engine-data-VER.bin    step 2: ORCH's data (the sound's and the UI's code, the presets)
+  firmware/orch-engine-data-VER.bin    step 2: ORCH runtime payload (engine and UI code)
   firmware/FM-1_015.fwsc             M-VAVE's original V15 (FM1 Open's SDK, Apache-2.0): the way back, and the step
                                      from a Felucca-based firmware to FM1 Open
   firmware/licences/                 the licences that travel with them
