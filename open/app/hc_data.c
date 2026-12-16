@@ -14,7 +14,7 @@
  *   F0 7D 48 43 22 F7                                  END   -> 7E 22 total(5)  or 7D 22 error state(5)
  * numbers 7 bits a byte, low first; data: 8 bytes per 7 (the first holds the others' top bits), count <= 512,
  * sum = the data bytes XOR, & 7F. Sectors are erased as the data reaches them; the host sends DATA in order. */
-#define HC_DATA_MAGIC 0x41444348u                /* "HCDA" */
+#define HC_DATA_MAGIC 0x4144524Fu                /* "ORDA" */
 #define HC_DATA_COMMIT 0x54494D43u               /* "CMIT" */
 #define HC_DATA_HEAD 4096u                       /* the header's sector; .hc_ovl from here */
 struct hc_data_header {
@@ -95,7 +95,7 @@ static uint8_t chunk[CHUNK_MAX];
 
 void fm1_app_sysex(const uint8_t *m, size_t n)   /* the SDK's routing task: queue it */
 {
-    if (!m || n < 6u || n > MSG_MAX || m[1] != 0x7Du || m[2] != 0x48u || m[3] != 0x43u || mbox_full)
+    if (!m || n < 6u || n > MSG_MAX || m[1] != 0x7Du || m[2] != 0x4Fu || m[3] != 0x52u || mbox_full)
         return;                                  /* not ours, or one still waiting: the host retries */
     memcpy(mbox, m, n);
     mbox_n = (uint32_t)n;
@@ -126,8 +126,8 @@ static void reply(const uint8_t *body, unsigned n)
     unsigned port = mbox_src <= FM1_MIDI_BLE ? mbox_src : FM1_MIDI_USB;
     m[0] = 0xF0;
     m[1] = 0x7D;
-    m[2] = 0x48;
-    m[3] = 0x43;
+    m[2] = 0x4F;
+    m[3] = 0x52;
     memcpy(m + 4, body, n);
     m[4 + n] = 0xF7;
     while (fm1_midi_send_port(port, m, n + 5u) == -2 && fm1_millis() - t0 < 50u)
