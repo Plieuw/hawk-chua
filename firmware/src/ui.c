@@ -3140,6 +3140,14 @@ static void ui_draw(void)
 {
     char a[40], b[24], v[12];
     uint32_t note = sys.last_note, reg = chua_regime(sys.chaos);
+#if FELUCCA_ORCH
+    /* Old modulation and tape pages are not valid in the orchestra build. */
+    if (sys.page == 3u || sys.page == 5u || sys.page == 12u ||
+        sys.page == 13u || sys.page == 20u) {
+        sys.page = 0u;
+        ui_force = 1u;
+    }
+#endif
     style_frame();                               /* (the UI STYLE's moving colours) */
     {   /* the GLO pages (MIDI, MULTI, SOUND, UI STYLE) keep the plain ground; the others the style's, all over */
         uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u;
@@ -3961,8 +3969,11 @@ static void ui_leds(void)
     }
     if (sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u || sys.multi)   /* (lit: MULTI on too) */
         led_on(nl, panel.btn[B_GLO]);
-    {   /* SCL (BASIS, ORBIT) while in use: a blink at each note (on its page: lit, dark a moment at each note); LFO
-         * follows FREE EG: lit while its curve is over the middle, as the ENV light follows the envelope */
+#if FELUCCA_ORCH
+    if (sys.page == 8u)
+        led_on(nl, panel.btn[B_LFO]);            /* PERFORMANCE page */
+#else
+    {   /* legacy synth SCL and FREE EG indicators */
         static uint32_t ons_seen, on_ms;
         uint8_t fp = feg.pos;
         int scl = (sys.basis & 127u) || sys.orbit, blink;
@@ -3974,9 +3985,10 @@ static void ui_leds(void)
         blink = fm1_ms - on_ms < 90u;
         if (sys.page == 10u ? !(scl && blink) : scl && blink)
             led_on(nl, panel.btn[B_SCL]);
-        if (lfo || (sys.page == 8u && !(sys.feg_on && sys.feg_has)))   /* (its page, FREE EG not playing: lit) */
+        if (lfo || (sys.page == 8u && !(sys.feg_on && sys.feg_has)))
             led_on(nl, panel.btn[B_LFO]);
     }
+#endif
     if (sys.page == 11u)
         led_on(nl, panel.btn[B_EDIT]);
     {   /* the blinking, all in the tempo (the BPM, or the MIDI clock's): on for the first half of each beat; REC
@@ -3989,15 +4001,19 @@ static void ui_leds(void)
         } else if (!sys.arp_on && !sys.k_on && on &&   /* (stopped, on the ARP's or KARMA's pages: red, ready) */
                    (sys.page == 6u || sys.page == 18u || sys.page == 9u || sys.page == 17u))
             led_on(nl, panel.btn[B_PLAY]);
+#if !FELUCCA_ORCH
         if (sys.page == 12u || sys.page == 13u || ((tape.rec || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
-            (tape.playing && !tape.rec && on))   /* REC: the TAPE's pages; blinking: recording, the tape running, FREE EG's page (REC records there) */
+            (tape.playing && !tape.rec && on))
             led_on(nl, panel.btn[B_REC]);
+#endif
         if (fm1_ms % (4u * beat) < beat / 2u)    /* SAVE: always, once a bar (4/4: on its first beat) */
             led_on(nl, panel.btn[B_SAVE]);
-        if ((sys.page == 12u || sys.page == 13u) && on) {   /* TAPE: both OCTs (press both: BOUNCE) */
+#if !FELUCCA_ORCH
+        if ((sys.page == 12u || sys.page == 13u) && on) {
             led_on(nl, panel.btn[B_OCTDN]);
             led_on(nl, panel.btn[B_OCTUP]);
         }
+#endif
     }
     if ((sys.page >= 2u && sys.page <= 3u) || sys.page == 20u || sys.fx_mix || sys.sh_mix)   /* (FX lit: its pages, or FX on) */
         led_on(nl, panel.btn[B_FX]);
