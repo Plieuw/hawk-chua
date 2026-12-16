@@ -942,6 +942,34 @@ int main(int argc, char **argv)
         synth_kill();
         if (!ok) { printf("GLIDE (MONO's, at the tempo) FAIL\n"); bad = 1; }
     }
+#if FELUCCA_ORCH
+    {   /* ORCH generated notes are bright; held notes not in the current ARP/SEQ phrase are dim. */
+        uint32_t ok=1u;
+#define KLIT(l, k) ({ uint32_t p_, r_, f_ = 0; for (p_ = 0; p_ < FM1_NCOL; p_++) for (r_ = 1; r_ < 5u; r_++) \
+            if (FM1_KEYMAP[r_][p_] == (int8_t)(14u + (k)) && ((l)[p_] >> r_ & 1u)) f_ = 1; f_; })
+        orch_kill();
+        sys.octave=0u; sys.page=9u; sys.arp_on=1u; sys.k_on=0u;
+        fm1_in.notes=(1u<<7)|(1u<<11);
+        orch_set_event_source(ORCH_SOURCE_ARP);
+        orch_enqueue_note_on(60u,60u,100u,0u);
+        for(uint32_t b=0;b<8u;b++) synth_render(abuf_,CTL);
+        ui_leds();
+        ok &= KLIT(fm1_led,7) && KLIT(fm1_led_mid,11) && !KLIT(fm1_led,11);
+        orch_enqueue_note_off(60u,0u);
+        for(uint32_t b=0;b<8u;b++) synth_render(abuf_,CTL);
+        orch_enqueue_note_on(64u,64u,100u,0u);
+        for(uint32_t b=0;b<8u;b++) synth_render(abuf_,CTL);
+        ui_leds();
+        ok &= KLIT(fm1_led,11) && KLIT(fm1_led_mid,7) && !KLIT(fm1_led,7);
+        orch_enqueue_note_off(64u,0u);
+        for(uint32_t b=0;b<8u;b++) synth_render(abuf_,CTL);
+        sys.arp_on=0u; fm1_in.notes=0u; ui_leds();
+        ok &= !KLIT(fm1_led,7) && !KLIT(fm1_led,11);
+        orch_kill();
+#undef KLIT
+        if(!ok) { printf("key LEDs (ORCH generated notes, held keys dimmed) FAIL\n"); bad=1; }
+    }
+#else
     {   /* the keys' LEDs: the ARP playing lights the note it plays, the keys held dimmed (fm1_led_mid); a knob turned
          * on HOME: its value a dimmed bar; no ARP: the keys held lit */
         uint32_t b, k, step, seen_a = 0, seen_b = 0, ok = 1;
@@ -973,6 +1001,8 @@ int main(int argc, char **argv)
 #undef KLIT
         if (!ok) { printf("key LEDs (ARP notes lit, held keys dimmed) FAIL\n"); bad = 1; }
     }
+
+#endif
     if (off_screen) {
         printf("%d strips drawn outside the screen FAIL\n", off_screen);
         bad = 1;
