@@ -177,7 +177,7 @@ jobs:
             build/vibe/hawkchua.wasm
 
       - name: Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -191,7 +191,8 @@ jobs:
 
   pages:
     needs: build
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/orch/') || startsWith(github.ref, 'refs/tags/v'))
+    # ORCH/beta branches publish an Actions artifact only; they must not replace the public installer.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       pages: write
