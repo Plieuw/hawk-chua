@@ -20,8 +20,6 @@ static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_SNARE_DRUM, ORCH_BASS_DRUM, ORCH_TAM_TAM, ORCH_WOODBLOCK
 };
 static uint8_t orch_ui_instrument_index[4] = {3u, 2u, 1u, 0u};
-static uint16_t orch_ui_expression[4] = {32767u,32767u,32767u,32767u};
-static uint16_t orch_ui_excitation[4] = {32767u,32767u,32767u,32767u};
 static const char *const orch_ui_instrument_name[] = {
     "VIOLIN","VIOLA","CELLO","CONTRABASS","PICCOLO","FLUTE","ALTO FLUTE","OBOE",
     "ENGLISH HORN","E-FLAT CLAR.","CLARINET","BASS CLAR.","BASSOON","CONTRA BASSOON",
@@ -209,7 +207,7 @@ static void orch_ui_home(void)
     for (i=0;i<4u;i++) {
         int32_t y=39+(int32_t)i*22;
         uint32_t voices=st.part_active_voices[i];
-        cv_rect(7,y-5,226,18,T_SURF);
+        cv_rect(7,y-5,226,18,i==orch_ui_selected_part?T_LINE:T_SURF);
         cv_rect(7,y-5,2,18,orch_ui_section[i]);
         cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
         cv_text(75,y,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[i]],T_MID);
@@ -222,21 +220,26 @@ static void orch_ui_home(void)
     fmt_int(n,(int32_t)st.active_voices);
     str_cpy(total,"VOICES ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text(8,103,&AF_S,total,T_THEME);
+    fmt_int(n,(int32_t)(orch_get_player_expression(orch_ui_selected_part)*100u/32767u));
+    str_cpy(total,"LEVEL ",sizeof total); ui_cat(total,sizeof total,n);
+    cv_text(88,103,&AF_S,total,T_MID);
     fmt_int(n,(int32_t)st.voice_steals);
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","—","—");
+    orch_ui_footer("PART","INSTR.","REGISTER","LEVEL");
 }
 static void orch_ui_part(void)
 {
     uint8_t low=0u, high=127u;
-    int32_t x, w;
-    orch_get_instrument_range(orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]],&low,&high);
+    int32_t x,w,pan;
+    char v[12];
+    orch_ui_get_range(orch_ui_selected_part,&low,&high);
     x=8+(int32_t)low*224/127;
     w=((int32_t)high-(int32_t)low)*224/127;
+    pan=(int32_t)orch_get_part_pan(orch_ui_selected_part)*100/32767;
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PART / STAGE POSITION",T_TEXT);
+    cv_text(8,3,&AF_S,"PART / SEATING & REGISTER",T_TEXT);
     cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
     cv_rect(20,29,200,65,T_SURF);
     cv_line(120,34,120,88,T_LINE);
@@ -247,12 +250,14 @@ static void orch_ui_part(void)
     cv_line(178,40,120,57,T_LINE);
     cv_line(62,76,120,57,T_LINE);
     cv_line(178,76,120,57,T_LINE);
-    cv_rect(112,49,16,16,orch_ui_section[orch_ui_selected_part]);
-    cv_text(8,101,&AF_S,"PLAYING RANGE",T_MID);
-    cv_rect(8,110,224,7,T_LINE);
-    cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(20+(int32_t)pan*200/100-5,50,10,14,orch_ui_section[orch_ui_selected_part]);
+    cv_text(8,98,&AF_S,"PLAYABLE REGISTER",T_MID);
+    cv_rect(8,109,224,7,T_LINE);
+    cv_rect(x,109,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
+    fmt_int(v,(int32_t)low); cv_text(8,117,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)high); cv_text_r(232,117,&AF_S,v,T_TEXT,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","—","—","—");
+    orch_ui_footer("PART","SEAT","LOW","HIGH");
 }
 static void orch_ui_envelope(void)
 {
@@ -285,18 +290,23 @@ static void orch_ui_envelope(void)
 }
 static void orch_ui_performance(void)
 {
+    static const char *const pressure_name[]={"BOW ENERGY","BREATH","BRASS PRESSURE","STRIKE ENERGY","EXCITATION"};
+    uint8_t family=orch_ui_family(orch_ui_selected_part);
+    uint8_t pressure=(uint8_t)(family<5u?family:4u);
+    uint16_t expr=orch_get_player_expression(orch_ui_selected_part);
+    uint16_t excite=orch_get_player_breath(orch_ui_selected_part);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PERFORMANCE / PHRASE",T_TEXT);
+    cv_text(8,3,&AF_S,"PERFORMANCE / CONDUCTOR",T_TEXT);
     cv_line(10,95,230,95,T_LINE);
     cv_line(10,83,45,76,T_THEME); cv_line(45,76,83,53,T_THEME);
     cv_line(83,53,128,39,T_THEME); cv_line(128,39,174,49,T_THEME);
     cv_line(174,49,230,83,T_THEME);
-    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,(int32_t)(104u*orch_ui_expression[orch_ui_selected_part]/32767u),5,orch_ui_section[3]);
-    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,(int32_t)(104u*orch_ui_excitation[orch_ui_selected_part]/32767u),5,orch_ui_section[2]);
+    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,(int32_t)(104u*expr/32767u),5,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,(int32_t)(104u*excite/32767u),5,orch_ui_section[orch_ui_selected_part]);
     cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
-    cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
+    cv_text_r(230,115,&AF_S,pressure_name[pressure],T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("CC11","CC2","PART","—");
+    orch_ui_footer("CC11","CC2","ORN.PROB","DENSITY");
 }
 static void orch_ui_tonnetz(void)
 {
@@ -336,17 +346,28 @@ static void orch_ui_tonnetz(void)
 }
 static void orch_ui_space(void)
 {
+    static const orch_reverb_param_t p[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
+    static const orch_reverb_param_t sends[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
+    static const char *const names[4]={"BASS","CELLO","VIOLA","VIOLIN"};
+    uint8_t i;
+    char v[8];
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"SPACE / SHARED CONCERT HALL",T_TEXT);
+    cv_text(8,3,&AF_S,"SPACE / ONE SHARED STEREO ROOM",T_TEXT);
     cv_line(18,88,222,88,T_THEME);
     cv_line(18,88,32,55,T_LINE); cv_line(32,55,120,34,T_LINE);
     cv_line(120,34,208,55,T_LINE); cv_line(208,55,222,88,T_LINE);
     cv_line(45,88,55,63,T_LINE); cv_line(55,63,120,48,T_LINE);
     cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
     cv_line(120,42,120,88,T_MID);
-    cv_text(8,99,&AF_S,"ONE STEREO ROOM",T_TEXT);
-    cv_text_r(232,99,&AF_S,"4 SECTION SENDS",T_THEME,T_BG);
-    cv_line(8,115,232,115,T_LINE);
+    cv_text(8,96,&AF_S,"SHARED ROOM",T_TEXT);
+    for(i=0u;i<4u;i++) {
+        uint8_t value=orch_reverb_get_control(sends[i]);
+        int32_t x=8+(int32_t)i*57;
+        cv_text(x,106,&AF_S,names[i],T_MID);
+        cv_rect(x,117,48,4,T_LINE);
+        cv_rect(x,117,(int32_t)(48u*value/127u),4,orch_ui_section[i]);
+        fmt_int(v,(int32_t)orch_reverb_get_control(p[i]));
+    }
     cv_blit(0,PLOT_Y);
     orch_ui_footer("ROOM","DECAY","DAMP","WET");
 }
