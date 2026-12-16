@@ -88,6 +88,12 @@ void orch_sequence_set_part_range(uint8_t part,uint8_t low_note,uint8_t high_not
             sequence_config.tonnetz.high[i]=high_note;
         }
 }
+void orch_sequence_set_lane_range(uint8_t lane,uint8_t low_note,uint8_t high_note)
+{
+    if(lane>=ORCH_TONNETZ_LANES || low_note>high_note) return;
+    sequence_config.tonnetz.low[lane]=low_note;
+    sequence_config.tonnetz.high[lane]=high_note;
+}
 int orch_sequence_get_config(orch_sequence_config_t *out)
 {
     if(!out) return 0;
