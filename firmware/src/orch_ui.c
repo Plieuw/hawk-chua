@@ -158,7 +158,6 @@ static int orch_ui_control_page(void)
     return sys.page==7u?0:1;
 }
 
-static uint8_t orch_ui_play_last;
 static void orch_ui_input(void)
 {
     uint32_t pressed=fm1_input_edges(0)|rm_btn,b;
@@ -190,12 +189,12 @@ static void orch_ui_input(void)
         case B_ARP:
             if(sys.page==9u && orch_ui_tonnetz_focus) sys.page=0u;
             else { sys.page=9u; orch_ui_tonnetz_focus=1u; }
-            orch_ui_play_last=0u; ui_force=1u;
+            ui_force=1u;
             break;
         case B_SEQ:
             if(sys.page==9u && !orch_ui_tonnetz_focus) sys.page=0u;
             else { sys.page=9u; orch_ui_tonnetz_focus=0u; }
-            orch_ui_play_last=1u; ui_force=1u;
+            ui_force=1u;
             break;
         case B_PLAY:
             if(orch_ui_tonnetz_focus) {
