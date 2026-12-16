@@ -33,6 +33,8 @@ static volatile uint32_t render_frame;
 static uint32_t next_source_event_id;
 static uint16_t player_expr[PARTS];
 static uint16_t player_breath[PARTS];
+static uint16_t part_pan[PARTS];
+static orch_reverb_t shared_room;
 static uint8_t part_instrument[PARTS];
 static orch_envelope_t part_envelope[PARTS];
 static uint8_t part_envelope_override[PARTS];
@@ -318,6 +320,7 @@ void orch_init(void)
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env_q16=0u; }
     for(i=0;i<PARTS;i++) {
         player_expr[i]=32767u; player_breath[i]=32767u; part_instrument[i]=0u;
+        part_pan[i]=(uint16_t)(8192u+(uint32_t)i*8192u);
         part_envelope_override[i]=0u;
         part_envelope[i].attack_ms=25u; part_envelope[i].hold_ms=0u;
         part_envelope[i].decay_ms=120u; part_envelope[i].sustain_q15=26000u;
@@ -325,6 +328,7 @@ void orch_init(void)
     }
     orch_event_queue_init(&event_queue);
     orch_sequence_init();
+    orch_reverb_init(&shared_room, 0);
     orch_set_instrument(0u,ORCH_CONTRABASS);
     orch_set_instrument(1u,ORCH_CELLO);
     orch_set_instrument(2u,ORCH_VIOLA);
@@ -389,6 +393,30 @@ void orch_set_player_expression(uint8_t player,uint16_t q15)
 void orch_set_player_breath(uint8_t player,uint16_t q15)
 {
     if(player<PARTS) player_breath[player]=q15;
+}
+uint16_t orch_get_player_expression(uint8_t player)
+{
+    return player<PARTS?player_expr[player]:0u;
+}
+uint16_t orch_get_player_breath(uint8_t player)
+{
+    return player<PARTS?player_breath[player]:0u;
+}
+void orch_set_part_pan(uint8_t part,uint16_t pan_q15)
+{
+    if(part<PARTS) part_pan[part]=pan_q15>32767u?32767u:pan_q15;
+}
+uint16_t orch_get_part_pan(uint8_t part)
+{
+    return part<PARTS?part_pan[part]:0u;
+}
+void orch_reverb_set_control(orch_reverb_param_t parameter,uint8_t value)
+{
+    orch_reverb_set_parameter(&shared_room,parameter,value);
+}
+uint8_t orch_reverb_get_control(orch_reverb_param_t parameter)
+{
+    return orch_reverb_get_parameter(&shared_room,parameter);
 }
 static uint8_t orch_instrument_family(orch_instrument_t instrument)
 {
@@ -463,18 +491,29 @@ int orch_get_part_envelope(uint8_t part,orch_envelope_t *envelope)
     return 1;
 }
 void orch_set_master_gain(uint16_t q15) { master_gain=q15; }
+static int16_t orch_clip16(int32_t x)
+{
+    if(x>32767) return 32767;
+    if(x< -32768) return -32768;
+    return (int16_t)x;
+}
 void orch_render_q15(int32_t *out,uint32_t frames)
 {
     uint32_t n,i,active=0;
     for(n=0;n<frames;n++) {
         orch_event_t event;
         int32_t l=0,r=0;
+        int32_t section_l_acc[ORCH_REVERB_SECTIONS]={0,0,0,0};
+        int32_t section_r_acc[ORCH_REVERB_SECTIONS]={0,0,0,0};
+        int16_t section_l[ORCH_REVERB_SECTIONS],section_r[ORCH_REVERB_SECTIONS];
+        int16_t wet_l=0,wet_r=0;
         while(orch_event_queue_pop_due(&event_queue,render_frame,&event))
             apply_event(&event);
         for(i=0;i<ORCH_MAX_VOICES;i++) {
             orch_voice_t *v=&voices[i];
             uint32_t gain;
-            int32_t sample;
+            int32_t sample,vl,vr;
+            uint32_t p;
             if(!v->active) continue;
             envelope_advance(v);
             if(!v->active) continue;
@@ -482,24 +521,28 @@ void orch_render_q15(int32_t *out,uint32_t frames)
             v->phase+=v->increment;
             gain=((uint32_t)BASE_GAIN*v->velocity*258u)>>15;
             gain=(gain*(v->env_q16>>16))>>15;
-            /* CC2 is the player's excitation pressure (bow/breath/strike); CC11 is
-             * the independent musical expression layer applied after it. */
             gain=(gain*player_breath[v->part])>>15;
             gain=(gain*player_expr[v->part])>>15;
             gain=(gain*master_gain)>>15;
             sample=(int32_t)(((int64_t)sample*gain)>>15);
-            /* Four stable player positions create a coherent but non-identical section spread. */
-            {
-                static const uint16_t pan[4]={8192u,16384u,24576u,32767u};
-                uint32_t p=pan[v->player];
-                l+=(int32_t)(((int64_t)sample*(32767u-p))>>15);
-                r+=(int32_t)(((int64_t)sample*p)>>15);
+            p=part_pan[v->part];
+            vl=(int32_t)(((int64_t)sample*(32767u-p))>>15);
+            vr=(int32_t)(((int64_t)sample*p)>>15);
+            l+=vl; r+=vr;
+            if(v->part<ORCH_REVERB_SECTIONS) {
+                section_l_acc[v->part]+=vl;
+                section_r_acc[v->part]+=vr;
             }
             active++;
         }
-        if(l>32767) l=32767; else if(l< -32768) l=-32768;
-        if(r>32767) r=32767; else if(r< -32768) r=-32768;
-        out[2u*n]=l; out[2u*n+1u]=r;
+        for(i=0;i<ORCH_REVERB_SECTIONS;i++) {
+            section_l[i]=orch_clip16(section_l_acc[i]);
+            section_r[i]=orch_clip16(section_r_acc[i]);
+        }
+        orch_reverb_process_frame(&shared_room,section_l,section_r,&wet_l,&wet_r);
+        l+=wet_l; r+=wet_r;
+        out[2u*n]=orch_clip16(l);
+        out[2u*n+1u]=orch_clip16(r);
         render_frame++;
     }
     stats.rendered_frames+=frames;
