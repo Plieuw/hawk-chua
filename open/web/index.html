@@ -62,7 +62,7 @@ const $ = (id) => document.getElementById(id);
 const TEXT = {
   nl: {
     intro: "Sluit de FM-1 aan via USB. (Werkt in Chrome of Edge.)",
-    what: "ORCH op M-VAVE's officiële open firmware (FM1 Open): dezelfde chaotische synth (Chua-circuit, noise, resonatoren, waveguides, shimmer, ARP, KARMA, tape, 512 presets) met Bluetooth-MIDI, USB-MIDI en de officiële update-weg. De klanken van de originele firmware (DX7, 808, 303, sequencer) zijn er niet meer in. Reverb is de enige effectenlaag.",
+    what: "ORCH op M-VAVE's officiële open firmware (FM1 Open): een CPU-zuinige bespeelbare orkest-engine met strijkers, houtblazers, koper, continuo en percussie, Tonnetz, sequencer en ARP. Bluetooth LE-MIDI, USB-MIDI en TRS-MIDI blijven beschikbaar. Reverb is de enige effectenlaag.",
     warn: "Haal de USB-kabel er niet uit tijdens het schrijven.",
     beta: "Beta 2. Beta 1 liet een FM-1 niet meer opstarten; beta 2 heeft daarom een vangnet: start hij twee keer niet, dan start hij de derde keer in SAFE MODE, waarin de installatiepagina en M-VAVE's Workbench hem weer bereiken. Experimentele firmware, nog niet op een FM-1 getest. Gebruik op eigen risico: de makers zijn niet aansprakelijk als je FM-1 beschadigd raakt of niet goed werkt. Mislukt een installatie en start de FM-1 niet meer, dan is herstel mogelijk met FM-1-transporter.",
     step1: "1. Firmware", step1text: "Installeert ORCH (FM1 Open). Draait de FM-1 nu ORCH op Felucca (of een andere Felucca-firmware), dan zet de installer eerst de officiële V15 terug en installeert daarna deze firmware (twee keer schrijven, een paar minuten). Daarna is hij stil met op het scherm INSTALL STEP 2, tot stap 2 klaar is.",
@@ -75,7 +75,7 @@ const TEXT = {
     hop: "Stap 1 van 2: eerst de officiële V15 (een Felucca-firmware kan FM1 Open niet direct installeren) ",
     hop2: "Stap 2 van 2: ORCH (FM1 Open) ",
     factory: "De fabrieksklanken van V15 terugzetten",
-    classic: "ORCH op Felucca (eigen platform, zonder Bluetooth):",
+    classic: "Bluetooth LE-MIDI, USB-MIDI en TRS-MIDI worden door FM1 Open verzorgd.",
     nomidi: "Dit werkt niet in deze browser. Open de pagina in Chrome of Edge.", loadfail: "Kon niet laden: ",
     start: "Bezig met starten", verify: "Controleren", loader: "Overschakelen naar update-modus", replug: "Niet gezien: haal de USB-kabel eruit en steek hem er weer in (de installatie gaat dan vanzelf verder)", write: "Schrijven",
     reboot: "Herstarten", done: "Klaar", fwdone: "Firmware klaar. Ga door met stap 2.",
@@ -99,7 +99,7 @@ const TEXT = {
   },
   en: {
     intro: "Connect the FM-1 by USB. (Works in Chrome or Edge.)",
-    what: "ORCH on M-VAVE's official open firmware (FM1 Open): a CPU-efficient playable orchestra with strings, woodwinds, brass, continuo and percussion, with Tonnetz, sequencer and ARP with Bluetooth MIDI, USB MIDI and the official update path. The original firmware's sounds (DX7, 808, 303, sequencer) are not in it. The tape is not in this version.",
+    what: "ORCH on M-VAVE's official open firmware (FM1 Open): a CPU-efficient playable orchestra with strings, woodwinds, brass, continuo and percussion, Tonnetz, sequencer and ARP. Bluetooth LE MIDI, USB MIDI and TRS MIDI remain available. Reverb is the only effects layer.",
     warn: "Do not unplug the USB cable while writing.",
     beta: "Beta 2. Beta 1 left an FM-1 unable to start; beta 2 therefore has a safety net: if it fails to start twice, the third start is SAFE MODE, where the install page and M-VAVE's Workbench reach it again. Experimental firmware, not yet tested on an FM-1. Use at your own risk: the authors accept no responsibility if your FM-1 is damaged or misbehaves. If an install fails and the FM-1 no longer starts, FM-1-transporter can recover it.",
     step1: "1. Firmware", step1text: "Installs ORCH (FM1 Open). If the FM-1 runs ORCH on Felucca (or another Felucca firmware), the installer first puts back official V15, then installs this firmware (two writes, a few minutes). It is then silent, the screen showing INSTALL STEP 2, until step 2 is done.",
@@ -112,7 +112,7 @@ const TEXT = {
     hop: "Step 1 of 2: official V15 first (a Felucca firmware cannot install FM1 Open directly) ",
     hop2: "Step 2 of 2: ORCH (FM1 Open) ",
     factory: "Restoring V15's factory voices",
-    classic: "ORCH on Felucca (its own platform, no Bluetooth):",
+    classic: "Bluetooth LE MIDI, USB MIDI and TRS MIDI are provided by FM1 Open.",
     nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load: ",
     start: "Starting", verify: "Verifying", loader: "Switching to update mode", replug: "Not seen: unplug the USB cable and plug it back in (the install then goes on by itself)", write: "Writing",
     reboot: "Restarting", done: "Done", fwdone: "Firmware done. Continue with step 2.",
