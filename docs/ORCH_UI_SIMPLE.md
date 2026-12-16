@@ -115,3 +115,8 @@ The visual reference is an ornate orchestra console: near-black ground, warm gol
 - SPACE depicts one shared concert-hall stereo reverb only. Its controls remain visibly pending until the shared-room API is actually connected.
 - Every page must preserve encoder-value feedback, readable labels, safe plot bounds and the four-encoder footer. No touch-only controls.
 - Renderer work stays in the main loop, makes no allocations, does not enter the audio callback, and must not write engine structures directly.
+
+
+## Instrument-aware envelope display (2026-12-16)
+
+The ENVELOPE scene now identifies the selected instrument and shows whether its profile is one-shot or sustaining. Its contour includes the configured hold stage as well as attack, decay, sustain and release. The horizontal plot is fitted to the combined configured stage durations so the visual contour remains useful across short plucked profiles and long sustained profiles. The four encoder assignments and envelope API remain unchanged; this is a display-only refinement and does not add DSP cost.
