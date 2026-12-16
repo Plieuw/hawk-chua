@@ -42,6 +42,12 @@ The SPACE page is intentionally display-only until shared-room setters/getters a
 
 The renderer is main-loop display code only. It does not run in the audio callback and does not write engine structures. Build with `FELUCCA_ORCH=1` to compile the ORCH page path; build with `FELUCCA_ORCH=0` to retain the legacy renderer. A complete target build and LCD/hardware review are still required before installation.
 
+## Concert-console refinement (2026-12-16)
+
+The native renderer now adds a restrained nested frame with corner details using only existing line and rectangle primitives. The PERFORMANCE phrase curve responds to the selected part's live CC11 expression and CC2 excitation values; it is not a static decorative waveform. The two independent level bars remain visible below it. These changes are display-only and add no audio-callback work, heap allocation, bitmap assets or framebuffer.
+
+Keep the reference image's visual hierarchy rather than its desktop density: gold rails and section-colour accents, one clearly focused page, and legible labels at 240×124. Do not add photo textures, gradients, or dense ornament that competes with parameter readouts.
+
 ## Divisi and voice policy
 
 - Tonnetz keeps its four fixed musical lanes: bass, tenor, alto and soprano. Each lane retains its own part assignment, register, velocity and gate.
