@@ -3949,9 +3949,20 @@ static void ui_leds(void)
 {
 #if FELUCCA_ORCH
     uint8_t nl[FM1_NCOL], ml[FM1_NCOL];
-    uint32_t i;
+    uint8_t active_notes[ORCH_MAX_VOICES], active_sources[ORCH_MAX_VOICES];
+    uint8_t active_count;
+    uint32_t i, played=0u, active=0u;
     memset(nl,0,sizeof nl);
     memset(ml,0,sizeof ml);
+    active_count=orch_get_active_notes(active_notes,active_sources,ORCH_MAX_VOICES);
+    for(i=0;i<active_count;i++) {
+        int32_t key=(int32_t)active_notes[i]-KEY_BASE_NOTE-12*(int32_t)sys.octave;
+        while(key<0) key+=12;
+        while(key>=(int32_t)NKEYS) key-=12;
+        active|=1u<<(uint32_t)key;
+        if(active_sources[i]==ORCH_SOURCE_ARP || active_sources[i]==ORCH_SOURCE_SEQ)
+            played|=1u<<(uint32_t)key;
+    }
     if(sys.page==0u) led_on(nl,panel.btn[B_HOME]);
     else if(sys.page==1u) led_on(nl,panel.btn[B_ENV]);
     else if(sys.page==2u) led_on(nl,panel.btn[B_FX]);
@@ -3962,8 +3973,16 @@ static void ui_leds(void)
     if(sys.arp_on) led_on(nl,panel.btn[B_ARP]);
     if(sys.k_on) led_on(nl,panel.btn[B_SEQ]);
     if(sys.arp_on||sys.k_on) led_on(nl,panel.btn[B_PLAY]);
-    for(i=0;i<NKEYS;i++)
-        if((fm1_in.notes>>i)&1u) led_on(nl,14u+i);
+    if(sys.arp_on||sys.k_on) {
+        for(i=0;i<NKEYS;i++) {
+            if((played>>i)&1u) led_on(nl,14u+i);
+            else if((fm1_in.notes>>i)&1u) led_on(ml,14u+i);
+        }
+    } else {
+        uint32_t sounding=fm1_in.notes|active;
+        for(i=0;i<NKEYS;i++)
+            if((sounding>>i)&1u) led_on(nl,14u+i);
+    }
     for(i=0;i<FM1_NCOL;i++) {
         fm1_led[i]=nl[i];
         fm1_led_mid[i]=ml[i];
