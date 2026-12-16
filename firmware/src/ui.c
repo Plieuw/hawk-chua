@@ -3909,7 +3909,7 @@ static void draw_splash(void)
     pix_text("CHUA", 96, 4, 5);
     draw_text_box(0, 138, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
 #endif
-    pix_text("PLIEUWSKI", 166, 3, 3);
+    pix_text("FM1 OPEN", 178, 3, 2);
     draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
 }
 
