@@ -1,6 +1,6 @@
 # ORCH simple FM1 interface
 
-Status: ORCH-only native renderer and first live controls implemented on `orch/first-engine`; full page contract is not yet complete. Keep the existing interface unchanged when `FELUCCA_ORCH=0`.
+Status: ORCH-only native renderer and live controls implemented on `orch/first-engine`; the six-page model is active. The BLE-capable FM1 Open SDK build is the ORCH target. Keep the existing HAWK CHUA interface unchanged when `FELUCCA_ORCH=0`.
 
 ## Audit result
 
@@ -12,13 +12,13 @@ Reuse the existing page buttons, four encoders, SELECT, PRESETS, PLAY and SAVE. 
 
 | Page / ID | Encoder 1 | Encoder 2 | Encoder 3 | Encoder 4 | Visual scene |
 |---|---|---|---|---|---|
-| ORCH HOME / 0 | Select part | Select instrument | — | — | Four live section rows, voice meters, total voices and steals |
-| PART / 11 | Select part | Select instrument | — | — | Four-stage seating map, conductor and selected instrument range |
+| ORCH HOME / 0 | Select part | Select instrument | Expression | Excitation (CC2) | Four live section rows, voice meters, total voices and steals |
+| PART / 11 | Select part | Select instrument | Expression | Excitation (CC2) | Four-stage seating map, conductor and selected instrument range |
 | ENVELOPE / 1 | Attack | Decay | Sustain | Release | Live ADSR curve with numeric values |
 | PERFORMANCE / 8 | CC11 expression | CC2 excitation | Select part | — | Responsive phrase curve and two independent level meters |
 | TONNETZ / SEQ focus / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Harmonic path, selected node, step numbers and four persistent lane rows |
 | TONNETZ / ARP focus / 9 | Direction | Subdivisions | Gate | Octave span | Same Tonnetz page; the lower score region shows the chord-pattern traversal |
-| SPACE / 2 | Reserved | Reserved | Reserved | Reserved | Shared stereo reverb hall illustration; controls explicitly pending API support |
+| SPACE / 2 | ROOM (N/A) | DECAY (N/A) | DAMP (N/A) | WET (N/A) | Shared stereo reverb hall illustration; no controls are faked before DSP support exists |
 | GLO / 7 | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Existing MIDI configuration remains unchanged |
 
 The PRESETS encoder continues to load a complete scene. PLAY remains transport. SAVE remains explicit. The initial ORCH HOME screen should show voice pressure and voice-steal count without requiring a diagnostics page.
@@ -36,7 +36,7 @@ Current renderer routes the existing page IDs to the six visual scenes without c
 - FX / page 2 → SPACE
 - GLO / page 7 remains the existing MIDI page
 
-The native 240×124 renderer is now paired with live main-loop controls. HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ focus edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP focus edits chord-pattern direction, subdivisions, gate and octave span. The two focuses share the same page and keep the harmonic lattice and four lane identities visible. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
+The native 240×124 renderer is now paired with live main-loop controls. HOME and PART select a part and cycle its instrument; their third and fourth encoders adjust live expression and CC2 excitation. ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ focus edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP focus edits chord-pattern direction, subdivisions, gate and octave span. The two focuses share the same page and keep the harmonic lattice and four lane identities visible. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
 
 The TONNETZ page has two focuses, selected with the existing SEQ and ARP buttons. SEQ edits the harmonic path; ARP edits chord-pattern direction, subdivisions per Tonnetz step, gate and octave span. Keep the lower score region context-sensitive while the Tonnetz lattice and four lanes remain present. Do not label chord-pattern controls as ornament probability or staccato/spiccato.
 
@@ -120,3 +120,7 @@ The visual reference is an ornate orchestra console: near-black ground, warm gol
 ## Instrument-aware envelope display (2026-12-16)
 
 The ENVELOPE scene now identifies the selected instrument and shows whether its profile is one-shot or sustaining. Its contour includes the configured hold stage as well as attack, decay, sustain and release. The horizontal plot is fitted to the combined configured stage durations so the visual contour remains useful across short plucked profiles and long sustained profiles. The four encoder assignments and envelope API remain unchanged; this is a display-only refinement and does not add DSP cost.
+
+## Platform and transport boundary
+
+The release target is the FM1 Open SDK route, not the bare-metal HAWK CHUA/Felucca build. Keep `open/app/hc_midi.c` and the SDK MIDI ports: USB-MIDI, TRS/DIN-MIDI and Bluetooth LE MIDI. The ORCH build excludes the CHUA oscillator, built-in CHUA preset bank, trace plot and animated CHUA UI; the Open build checks the final symbol table for those legacy symbols. The old `firmware.yml` HAWK CHUA/VIBE FM pipeline is skipped on `orch/**` branches. See [the platform boundary](https://github.com/Plieuw/orch/blob/feature/full-instrument-catalogue/docs/ORCH_PLATFORM_BOUNDARY.md).
