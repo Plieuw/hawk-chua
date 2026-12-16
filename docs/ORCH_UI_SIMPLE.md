@@ -16,8 +16,8 @@ Reuse the existing page buttons, four encoders, SELECT, PRESETS, PLAY and SAVE. 
 | PART / 11 | Select part | Select instrument | — | — | Four-stage seating map, conductor and selected instrument range |
 | ENVELOPE / 1 | Attack | Decay | Sustain | Release | Live ADSR curve with numeric values |
 | PERFORMANCE / 8 | CC11 expression | CC2 excitation | Select part | — | Responsive phrase curve and two independent level meters |
-| TONNETZ / SEQ / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Connected harmonic path, selected node, step numbers and four lane rows |
-| CHORD ARP / 6 | Direction | Subdivisions | Gate | Octave span | Four-lane chord score with the selected direction and subdivisions |
+| TONNETZ / SEQ focus / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Harmonic path, selected node, step numbers and four persistent lane rows |
+| TONNETZ / ARP focus / 9 | Direction | Subdivisions | Gate | Octave span | Same Tonnetz page; the lower score region shows the chord-pattern traversal |
 | SPACE / 2 | Reserved | Reserved | Reserved | Reserved | Shared stereo reverb hall illustration; controls explicitly pending API support |
 | GLO / 7 | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Existing MIDI configuration remains unchanged |
 
@@ -32,13 +32,13 @@ Current renderer routes the existing page IDs to the six visual scenes without c
 - EDIT / page 11 → PART
 - ENV / page 1 → ENVELOPE
 - LFO / page 8 → PERFORMANCE
-- SEQ / page 9 and ARP / page 6 → TONNETZ
+- SEQ and ARP buttons select the two focuses of TONNETZ / page 9; there is no separate ARP page
 - FX / page 2 → SPACE
 - GLO / page 7 remains the existing MIDI page
 
-The native 240×124 renderer is now paired with live main-loop controls. HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ/TONNETZ edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP edits ornament probability/density and staccato/spiccato gate; opening ARP only enables articulation capabilities, while probability and density remain zero until the user raises them. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
+The native 240×124 renderer is now paired with live main-loop controls. HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ focus edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP focus edits chord-pattern direction, subdivisions, gate and octave span. The two focuses share the same page and keep the harmonic lattice and four lane identities visible. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
 
-The SEQ page edits the Tonnetz harmonic path. The separate CHORD ARP page edits the chord-pattern arpeggiator: direction, subdivisions per Tonnetz step, gate and octave span. Keep these scenes visually distinct. Do not label the chord-pattern controls as ornament probability or staccato/spiccato.
+The TONNETZ page has two focuses, selected with the existing SEQ and ARP buttons. SEQ edits the harmonic path; ARP edits chord-pattern direction, subdivisions per Tonnetz step, gate and octave span. Keep the lower score region context-sensitive while the Tonnetz lattice and four lanes remain present. Do not label chord-pattern controls as ornament probability or staccato/spiccato.
 
 The SPACE page is intentionally display-only until shared-room setters/getters are available. Its encoders are consumed by the ORCH page handler so they cannot fall through to legacy HAWK CHUA FX controls, and the footer no longer advertises nonfunctional ROOM/DECAY/DAMP/WET controls. This is a safety/correctness measure, not completion of the shared-room UI.
 
@@ -59,7 +59,7 @@ The SEQ Tonnetz view now gives each active step a small sequence index, emphasiz
 
 ## Unified concert-console page pass (2026-12-16)
 
-All ORCH scenes now share a small line-drawn lyre mark, consistent page title and page index in the header. The visual system uses the same dark ground, nested gold rails, corner ornaments and four-colour orchestral identity on HOME, PART, ENVELOPE, PERFORMANCE, TONNETZ, CHORD ARP and SPACE. The mark is made from existing LCD line primitives; no font, bitmap, sprite, framebuffer or audio resource was added.
+All ORCH scenes now share a small line-drawn lyre mark, consistent page title and page index in the header. The visual system uses the same dark ground, nested gold rails, corner ornaments and four-colour orchestral identity on HOME, PART, ENVELOPE, PERFORMANCE, TONNETZ and SPACE. The mark is made from existing LCD line primitives; no font, bitmap, sprite, framebuffer or audio resource was added.
 
 The page contract above reflects the controls actually wired in the current branch. A dash means that encoder is intentionally unused on that page; do not imply a control exists just because a footer slot is available. SPACE remains a visual representation of the single shared stereo reverb only. Its parameter controls are reserved until the engine exposes real shared-room setters/getters.
 
@@ -99,7 +99,7 @@ The HOME and PART instrument selector exposes only the 31-profile standard-orche
 
 The four footer encoder graphics must always reflect the live value supplied by the page. A previous regression called `ui_knob()` with a constant zero, so the controls looked visually empty while encoder input still changed the underlying parameter. The current footer takes four normalized 0–127 values and draws the corresponding ring position in the part colour. Do not change the encoder handlers to compensate for a drawing-only fault.
 
-The ARP page is a chord-pattern arpeggiator, separate from the instrument ornament transformer. It displays the actual lane order as a score and controls direction, subdivisions per Tonnetz step, gate and octave span. The pattern scheduler uses a fixed 16-event buffer (eight note-ons plus paired note-offs maximum), no heap allocation, and runs only at Tonnetz step boundaries. Pattern mode preserves each chord tone's part/section identity and parent event reference.
+The ARP focus on TONNETZ is a chord-pattern arpeggiator, separate from the instrument ornament transformer. It displays the actual lane order as a score and controls direction, subdivisions per Tonnetz step, gate and octave span. The pattern scheduler uses a fixed 16-event buffer (eight note-ons plus paired note-offs maximum), no heap allocation, and runs only at Tonnetz step boundaries. Pattern mode preserves each chord tone's part/section identity and parent event reference.
 
 
 ## Concert-hall visual direction (FM1 adaptation)
@@ -111,7 +111,7 @@ The visual reference is an ornate orchestra console: near-black ground, warm gol
 - HOME presents four compact orchestral section rows with a live per-part voice meter, selected-part emphasis, total voices and voice steals.
 - PART uses a compact top-down stage map and the selected instrument's playable range.
 - ENVELOPE keeps a readable A-D-S-R curve and numeric values; PERFORMANCE keeps CC11 expression and CC2 excitation distinct.
-- TONNETZ keeps the connected harmonic lattice and four lane identities; ARP keeps its chord-pattern score. The two must not be visually conflated.
+- TONNETZ keeps the connected harmonic lattice and four lane identities in both focuses; ARP changes the score/traversal region, not the page identity.
 - SPACE depicts one shared concert-hall stereo reverb only. Its controls remain visibly pending until the shared-room API is actually connected.
 - Every page must preserve encoder-value feedback, readable labels, safe plot bounds and the four-encoder footer. No touch-only controls.
 - Renderer work stays in the main loop, makes no allocations, does not enter the audio callback, and must not write engine structures directly.
