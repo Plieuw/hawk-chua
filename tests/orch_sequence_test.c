@@ -15,6 +15,10 @@ int main(void)
        With default probability/density zero, only the four Tonnetz source notes are emitted. */
     orch_init();
     orch_sequence_config_init(&c);
+    orch_sequence_set_lane_range(2u,52u,79u);
+    orch_sequence_set_lane_range(4u,1u,2u); /* invalid lane is ignored */
+    assert(orch_sequence_get_config(&c));
+    assert(c.tonnetz.low[2]==52u && c.tonnetz.high[2]==79u);
     c.tonnetz.step_count=1u;
     c.tonnetz.steps[0].transform=ORCH_TONNETZ_HOLD;
     c.tonnetz.steps[0].velocity=100u;
