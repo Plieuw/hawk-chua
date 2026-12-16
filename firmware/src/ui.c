@@ -1476,17 +1476,24 @@ static void settings_boot(void)    /* power-on, before the audio */
     irq_restore(f);
 #endif
     if (!flash_ok) {
+#if !FELUCCA_ORCH
         preset_load(BOOT_PRESET);
         part_b_load(BOOT_PRESET);
+#endif
         return;
     }
+#if !FELUCCA_ORCH
     upre_boot();
+#endif
     memset(&s, 0, sizeof s);                     /* (saved before the bank: its byte 0, bank 1) */
     if (st_load(OBJ_SETTINGS, &s, sizeof s) < (int)__builtin_offsetof(settings_t, bank) || s.magic != SET_MAGIC)
     {
-        preset_load(BOOT_PRESET);                /* (a fresh install, nothing saved: bank 3, SYNTH, FIFTH PAD) */
+#if !FELUCCA_ORCH
+        preset_load(BOOT_PRESET);
         part_b_load(BOOT_PRESET);
+#endif
     } else {
+#if !FELUCCA_ORCH
         if (!s.menv3) {                          /* (saved before HEIGHT went both ways: the saved presets' turned to
                                                   * the same sweep, once, and the settings marked) */
             uint32_t h, j;
@@ -1503,9 +1510,9 @@ static void settings_boot(void)    /* power-on, before the audio */
             }
             menv3_save = 1;
         }
+#endif
         sys.multi = (uint8_t)(s.multi != 0);
         sys.ch_b = (uint8_t)(s.ch_b <= 16u ? s.ch_b : 2u);   /* (0: OMNI, B layered on A) */
-        part_b_load(s.preset_b % NPRESETS);
         sys.octave = (int8_t)clamp(s.octave, OCT_MIN, OCT_MAX);
         sys.chaos = (uint8_t)(s.chaos & 127u);
         sys.shape = (uint8_t)(s.shape & 127u);
@@ -1622,10 +1629,12 @@ static void settings_boot(void)    /* power-on, before the audio */
         for (uint32_t i = 0; i < 4u; i++)
             sys.k_m[i] = (uint8_t)(s.k_m[i] & 127u);
     }
-    if (menv3_save) {                            /* (the mark: the turn above done once) */
+#if !FELUCCA_ORCH
+    if (menv3_save) {
         menv3_save = 0;
         settings_save();
     }
+#endif
 }
 
 static settings_t set_saved;                     /* the state in flash (as last written, or found at boot) */
