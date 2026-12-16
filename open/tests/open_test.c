@@ -345,6 +345,7 @@ int main(int argc, char **argv)
         if(peak<=20000 || peak>=8388608) break;
     }
     check("sound: all ORCH instrument profiles render in range", k == ORCH_INSTRUMENT_COUNT);
+    orch_set_instrument(0u, ORCH_CONTRABASS); /* restore the normal bass seat for the UI screenshots */
 
     /* ARP and sequence are two focuses of the same Tonnetz page. */
     press(B_ARP);
