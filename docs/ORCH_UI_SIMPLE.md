@@ -70,3 +70,18 @@ The renderer is main-loop display code only. It does not run in the audio callba
 The four footer encoder graphics must always reflect the live value supplied by the page. A previous regression called `ui_knob()` with a constant zero, so the controls looked visually empty while encoder input still changed the underlying parameter. The current footer takes four normalized 0–127 values and draws the corresponding ring position in the part colour. Do not change the encoder handlers to compensate for a drawing-only fault.
 
 The ARP page is a chord-pattern arpeggiator, separate from the instrument ornament transformer. It displays the actual lane order as a score and controls direction, subdivisions per Tonnetz step, gate and octave span. The pattern scheduler uses a fixed 16-event buffer (eight note-ons plus paired note-offs maximum), no heap allocation, and runs only at Tonnetz step boundaries. Pattern mode preserves each chord tone's part/section identity and parent event reference.
+
+
+## Concert-hall visual direction (FM1 adaptation)
+
+The visual reference is an ornate orchestra console: near-black ground, warm gold framing, restrained section colours, clear page titles, stage/score imagery and a coherent instrument-panel footer. The FM1 implementation must interpret this at native 240×124 resolution rather than reproduce a desktop multi-panel layout.
+
+- One focused page is shown at a time; the existing page buttons remain the navigation model.
+- Use the existing amber LCD palette and low-cost line/rectangle primitives. No photographic assets, large bitmaps, gradients, anti-aliased graphs or extra framebuffer allocation.
+- HOME presents four compact orchestral section rows with a live per-part voice meter, selected-part emphasis, total voices and voice steals.
+- PART uses a compact top-down stage map and the selected instrument's playable range.
+- ENVELOPE keeps a readable A-D-S-R curve and numeric values; PERFORMANCE keeps CC11 expression and CC2 excitation distinct.
+- TONNETZ keeps the connected harmonic lattice and four lane identities; ARP keeps its chord-pattern score. The two must not be visually conflated.
+- SPACE depicts one shared concert-hall stereo reverb only. Its controls remain visibly pending until the shared-room API is actually connected.
+- Every page must preserve encoder-value feedback, readable labels, safe plot bounds and the four-encoder footer. No touch-only controls.
+- Renderer work stays in the main loop, makes no allocations, does not enter the audio callback, and must not write engine structures directly.
