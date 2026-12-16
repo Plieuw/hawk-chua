@@ -3907,10 +3907,9 @@ static void ui_leds(void)
     if(sys.page==0u) led_on(nl,panel.btn[B_HOME]);
     else if(sys.page==1u) led_on(nl,panel.btn[B_ENV]);
     else if(sys.page==2u) led_on(nl,panel.btn[B_FX]);
-    else if(sys.page==6u) led_on(nl,panel.btn[B_ARP]);
     else if(sys.page==7u) led_on(nl,panel.btn[B_GLO]);
     else if(sys.page==8u) led_on(nl,panel.btn[B_LFO]);
-    else if(sys.page==9u) led_on(nl,panel.btn[B_SEQ]);
+    else if(sys.page==9u) led_on(nl,panel.btn[orch_ui_is_arp_focus()?B_ARP:B_SEQ]);
     else if(sys.page==11u) led_on(nl,panel.btn[B_EDIT]);
     if(sys.arp_on) led_on(nl,panel.btn[B_ARP]);
     if(sys.k_on) led_on(nl,panel.btn[B_SEQ]);
