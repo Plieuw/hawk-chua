@@ -57,25 +57,25 @@ typedef struct {
 /* Profile envelopes describe the instrument's natural response. These are compact
    synthesis starting points, not claims of complete physical/acoustic modelling. */
 static const orch_instrument_profile_t instrument_profile[ORCH_INSTRUMENT_COUNT] = {
-    PROF(7000,3600,1300,38,12,170,25000,320,450,0,14,55,103), /* violin */
-    PROF(6200,3000,900,42,12,190,24800,350,400,0,14,48,96), /* viola */
-    PROF(5600,2400,700,55,14,220,24500,410,350,0,14,36,84), /* cello */
-    PROF(4700,1700,400,70,16,250,24000,470,300,0,14,28,67), /* contrabass */
-    PROF(300,4200,1600,12,0,100,27500,130,700,0,14,74,108), /* piccolo */
-    PROF(900,650,180,24,0,130,27000,180,650,0,14,60,96), /* flute */
-    PROF(7200,4200,1600,14,0,110,26500,170,650,0,14,58,91), /* oboe */
-    PROF(6000,3600,1300,22,0,150,26000,220,700,0,14,48,84), /* English horn */
-    PROF(1800,900,350,18,0,120,26800,160,500,0,14,50,94), /* clarinet */
-    PROF(3900,2300,900,22,0,160,26500,220,600,0,14,34,82), /* bass clarinet */
-    PROF(6100,2700,900,28,0,170,26000,240,750,0,14,34,78), /* bassoon */
-    PROF(5000,1900,500,35,0,190,25500,280,700,0,14,22,64), /* contrabassoon */
-    PROF(9000,6000,3600,18,8,130,26000,190,400,0,14,54,94), /* trumpet */
-    PROF(5200,2300,1000,38,12,190,25500,280,300,0,14,41,82), /* French horn */
-    PROF(8000,5000,2500,24,8,150,26000,210,350,0,14,40,77), /* trombone */
-    PROF(6200,3400,1400,28,8,170,25800,240,400,0,14,34,72), /* bass trombone */
-    PROF(5000,2700,1000,34,8,190,25500,260,300,0,14,28,67), /* tuba */
-    PROF(10000,6500,3000,2,0,1900,0,700,1300,1,12,24,103), /* harp */
-    PROF(11000,8000,4500,3,0,1800,0,420,1500,1,12,36,96), /* harpsichord */
+    PROF(7000,3600,1300,38,12,170,25000,320,450,0,16,55,103), /* violin */
+    PROF(6200,3000,900,42,12,190,24800,350,400,0,16,48,96), /* viola */
+    PROF(5600,2400,700,55,14,220,24500,410,350,0,16,36,84), /* cello */
+    PROF(4700,1700,400,70,16,250,24000,470,300,0,16,28,67), /* contrabass */
+    PROF(300,4200,1600,12,0,100,27500,130,700,0,11,74,108), /* piccolo */
+    PROF(900,650,180,24,0,130,27000,180,650,0,11,60,96), /* flute */
+    PROF(7200,4200,1600,14,0,110,26500,170,650,0,11,58,91), /* oboe */
+    PROF(6000,3600,1300,22,0,150,26000,220,700,0,11,48,84), /* English horn */
+    PROF(1800,900,350,18,0,120,26800,160,500,0,11,50,94), /* clarinet */
+    PROF(3900,2300,900,22,0,160,26500,220,600,0,11,34,82), /* bass clarinet */
+    PROF(6100,2700,900,28,0,170,26000,240,750,0,11,34,78), /* bassoon */
+    PROF(5000,1900,500,35,0,190,25500,280,700,0,11,22,64), /* contrabassoon */
+    PROF(9000,6000,3600,18,8,130,26000,190,400,0,10,54,94), /* trumpet */
+    PROF(5200,2300,1000,38,12,190,25500,280,300,0,10,41,82), /* French horn */
+    PROF(8000,5000,2500,24,8,150,26000,210,350,0,10,40,77), /* trombone */
+    PROF(6200,3400,1400,28,8,170,25800,240,400,0,10,34,72), /* bass trombone */
+    PROF(5000,2700,1000,34,8,190,25500,260,300,0,10,28,67), /* tuba */
+    PROF(10000,6500,3000,2,0,1900,0,700,1300,1,8,24,103), /* harp */
+    PROF(11000,8000,4500,3,0,1800,0,420,1500,1,8,36,96), /* harpsichord */
     PROF(12500,2500,1000,3,0,1800,0,900,1800,1,12,36,84), /* timpani */
     PROF(15000,10000,7000,2,0,1500,0,800,700,1,12,79,108), /* glockenspiel */
     PROF(14000,8500,5000,2,0,850,0,650,1000,1,12,65,96), /* xylophone */
@@ -197,7 +197,10 @@ static int32_t voice_wave(orch_voice_t *v)
         int32_t noise;
         x^=x<<13; x^=x>>17; x^=x<<5; v->noise_state=x;
         noise=(int32_t)(x>>16)-32768;
+        /* The existing transient source follows the same velocity-dependent
+           spectral response as the partial bank, without another audio-rate control. */
         noise=(int32_t)(((int64_t)noise*p->noise)>>15);
+        noise=(int32_t)(((int64_t)noise*v->brightness_q15)>>15);
         sample+=(int32_t)(((int64_t)noise*v->transient_env)>>15);
         v->transient_env=(uint16_t)(v->transient_env>((v->transient_env>>p->noise_decay_shift)+1u)?
             v->transient_env-((v->transient_env>>p->noise_decay_shift)+1u):0u);
