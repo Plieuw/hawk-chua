@@ -14,7 +14,7 @@
 - PERFORMANCE: live CC11, CC2 excitation, ornament probability and density.
 - TONNETZ/SEQ: P/L/R/HOLD path, velocity and gate.
 - ARP: ornament probability/density and staccato/spiccato gates; ornament probability/density remain zero by default.
-- SPACE: one shared fixed-point stereo Schroeder room, with room/decay/damping/wet controls and visible section-send meters.
+- SPACE: one shared fixed-point stereo Schroeder room, with room/decay/damping/wet controls plus SELECT-switched bass/cello/viola/violin send controls.
 - Public getters/setters for expression, pressure, pan and shared-room parameters.
 - Host tests link the shared room into the ORCH engine test and assert its static state remains below the 64 KiB design reserve.
 
