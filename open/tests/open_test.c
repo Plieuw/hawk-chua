@@ -344,6 +344,13 @@ int main(int argc, char **argv)
     }
     check("sound: 40 presets, every block in range", k == 40u);
 
+    /* ARP and sequence are two focuses of the same Tonnetz page. */
+    press(B_ARP);
+    check("pages: ARP focus uses the Tonnetz page", sys.page == 9u && orch_ui_is_arp_focus());
+    press(B_SEQ);
+    check("pages: sequence focus shares the Tonnetz page", sys.page == 9u && !orch_ui_is_arp_focus());
+    press(B_HOME);
+
     /* ---- pages */
     {
         static const uint32_t B[] = {B_HOME, B_ENV, B_ENV, B_FX, B_FX, B_LFO, B_ARP, B_ARP, B_SEQ, B_SEQ, B_GLO, B_GLO,
