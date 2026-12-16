@@ -2152,7 +2152,6 @@ static void ui_status(const char *s)
 static int32_t sc_c[3], sc_r[3] = {2 << 8, 1 << 7, 3 << 8};   /* each axis: its centre and half range, Q8 (smoothed) */
 
 /* the axes' ranges over the points drawn: the centre follows, the range grows at once and shrinks slowly */
-#if !FELUCCA_ORCH
 static void plot_scale(const int16_t *const *a, uint32_t w, uint32_t n)
 {
     uint32_t k, i;
@@ -2279,7 +2278,6 @@ static void draw_plot(void)
         cv_rect(cx - 1, cy - 1, 3, 3, ux_mix(T_BG, T_THEME, 40 + op * 2));
     cv_blit(0, PLOT_Y);                                      /* (DMA: runs on while the next frame is prepared) */
 }
-#endif
 
 /* an ADSR time as text: 0.5 ms .. 10 s */
 static void env_time_f(char *b, uint32_t n, uint32_t fr);
