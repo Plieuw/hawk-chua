@@ -238,12 +238,23 @@ static void chua_params_part(uint32_t part, int snap)   /* the knobs smoothed (s
 }
 
 /* --------------------------------------------------------------- trace --- */
-#if !FELUCCA_ORCH
-#define TRACE_N 1024u                            /* a power of two */
+#if FELUCCA_ORCH
+/* No CHUA trace in ORCH. This one-sample stub only keeps shared, unreachable
+ * legacy drawing helpers type-correct; the ORCH UI never reads or writes it. */
+#define TRACE_N 1u
 static struct {
-    int16_t x[TRACE_N], y[TRACE_N], z[TRACE_N];  /* Q8 (the state >> 12) */
-    volatile uint32_t w;                         /* points written (the audio ISR only) */
-    volatile int8_t voice;                       /* whose: a voice, or -1 the ghost */
+    int16_t x[1], y[1], z[1];
+    volatile uint32_t w;
+    volatile int8_t voice;
+} orch_visual_stub;
+#define chua_trace orch_visual_stub
+static void trace_put(const chua_t *s) { (void)s; }
+#else
+#define TRACE_N 1024u
+static struct {
+    int16_t x[TRACE_N], y[TRACE_N], z[TRACE_N];
+    volatile uint32_t w;
+    volatile int8_t voice;
 } chua_trace;
 static void trace_put(const chua_t *s)
 {
