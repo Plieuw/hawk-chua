@@ -170,9 +170,18 @@ static void orch_ui_plot_begin(void)
 {
     uint32_t x;
     cv_begin(240u, PLOT_H, T_BG);
-    /* Fine score rules: restrained, low-contrast, and cheap to draw. */
+    /* Restrained instrument-panel frame: inexpensive line primitives only. */
+    cv_line(3,2,236,2,T_LINE);
+    cv_line(3,2,3,121,T_LINE);
+    cv_line(236,2,236,121,T_LINE);
+    cv_line(3,121,236,121,T_LINE);
+    cv_line(6,5,233,5,T_THEME);
+    cv_line(6,18,233,18,T_LINE);
+    /* Faint staff-like rules keep graphs and stage diagrams visually anchored. */
     for (x=0;x<5u;x++)
-        cv_rect(8, 24 + (int32_t)x * 12, 224, 1, T_LINE);
+        cv_line(8, 28 + (int32_t)x * 21, 232, 28 + (int32_t)x * 21, T_LINE);
+    cv_rect(8,7,3,3,T_THEME);
+    cv_rect(229,7,3,3,T_THEME);
 }
 static void orch_ui_home(void)
 {
@@ -181,27 +190,34 @@ static void orch_ui_home(void)
     char n[12], total[24];
     orch_get_stats(&st);
     orch_ui_plot_begin();
-    cv_text(8, 3, &AF_S, "CONDUCTOR / ENSEMBLE", T_TEXT);
-    cv_text_r(232, 3, &AF_S, "ORCH SCENE", T_THEME, T_BG);
-    for (i=0;i<4u;i++) {
-        int32_t y=39+(int32_t)i*22;
+    cv_text(10,3,&AF_S,"ORCHESTRA",T_THEME);
+    cv_text_r(230,3,&AF_S,"CONDUCTOR",T_MID,T_BG);
+    /* Four compact section panels, each with a live divisi meter. */
+    for(i=0;i<4u;i++) {
+        int32_t y=29+(int32_t)i*20;
         uint32_t voices=st.part_active_voices[i];
-        cv_rect(7,y-5,226,18,T_SURF);
-        cv_rect(7,y-5,2,18,orch_ui_section[i]);
-        cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
-        cv_text(75,y,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[i]],T_MID);
-        cv_rect(164,y-1,45,5,T_LINE);
-        if(voices) cv_rect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,orch_ui_section[i]);
+        uint8_t selected=(uint8_t)(i==orch_ui_selected_part);
+        cv_rect(8,y,224,17,selected?T_SURF:T_BG);
+        cv_rect(8,y,3,17,orch_ui_section[i]);
+        if(selected) {
+            cv_line(12,y,231,y,T_THEME);
+            cv_line(12,y+16,231,y+16,T_LINE);
+        }
+        cv_text(16,y+3,&AF_S,orch_ui_part_name[i],selected?T_THEME:T_TEXT);
+        cv_text(79,y+3,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[i]],T_MID);
+        cv_rect(173,y+6,39,5,T_LINE);
+        if(voices) cv_rect(173,y+6,(int32_t)(39u*voices/ORCH_VOICES_PER_PART),5,orch_ui_section[i]);
         fmt_int(n,(int32_t)voices);
-        cv_text_r(228,y,&AF_S,n,T_TEXT,T_BG);
+        cv_text_r(226,y+3,&AF_S,n,T_TEXT,T_BG);
     }
-    cv_rect(8,119,224,1,T_LINE);
+    /* The lower rail reads like a compact orchestra status strip. */
+    cv_line(8,111,232,111,T_THEME);
     fmt_int(n,(int32_t)st.active_voices);
     str_cpy(total,"VOICES ",sizeof total); ui_cat(total,sizeof total,n);
-    cv_text(8,103,&AF_S,total,T_THEME);
+    cv_text(10,114,&AF_S,total,T_THEME);
     fmt_int(n,(int32_t)st.voice_steals);
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
-    cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
+    cv_text_r(230,114,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
 }
@@ -209,27 +225,35 @@ static void orch_ui_part(void)
 {
     uint8_t low=0u, high=127u;
     int32_t x, w;
+    uint32_t i;
     orch_get_instrument_range(orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]],&low,&high);
     x=8+(int32_t)low*224/127;
     w=((int32_t)high-(int32_t)low)*224/127;
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PART / STAGE POSITION",T_TEXT);
-    cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
-    cv_rect(20,29,200,65,T_SURF);
-    cv_line(120,34,120,88,T_LINE);
-    cv_line(43,57,197,57,T_LINE);
-    cv_line(62,40,178,40,T_LINE);
-    cv_line(62,76,178,76,T_LINE);
-    cv_line(62,40,120,57,T_LINE);
-    cv_line(178,40,120,57,T_LINE);
-    cv_line(62,76,120,57,T_LINE);
-    cv_line(178,76,120,57,T_LINE);
-    cv_rect(112,49,16,16,orch_ui_section[orch_ui_selected_part]);
-    cv_text(8,101,&AF_S,"PLAYING RANGE",T_MID);
-    cv_rect(8,110,224,7,T_LINE);
-    cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
+    cv_text(10,3,&AF_S,"SECTION / STAGE",T_THEME);
+    cv_text_r(230,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_TEXT,T_BG);
+    /* Simplified top-down stage: four section bays around the conductor. */
+    cv_line(42,43,198,43,T_LINE);
+    cv_line(42,43,26,82,T_LINE);
+    cv_line(198,43,214,82,T_LINE);
+    cv_line(26,82,214,82,T_LINE);
+    cv_line(64,49,176,49,T_LINE);
+    cv_line(64,49,52,76,T_LINE);
+    cv_line(176,49,188,76,T_LINE);
+    cv_line(52,76,188,76,T_LINE);
+    for(i=0;i<4u;i++) {
+        int32_t bx=38+(int32_t)i*45;
+        uint8_t active=(uint8_t)(i==orch_ui_selected_part);
+        cv_rect(bx,55,34,17,active?orch_ui_section[i]:T_SURF);
+        cv_text(bx+4,59,&AF_S,orch_ui_part_name[i],active?T_BG:T_TEXT);
+    }
+    cv_rect(112,29,16,8,T_THEME);
+    cv_text(101,86,&AF_S,"CONDUCTOR",T_MID);
+    cv_text(8,101,&AF_S,"PLAYING RANGE",T_THEME);
+    cv_rect(8,111,224,6,T_LINE);
+    cv_rect(x,111,w>1?w:2,6,orch_ui_section[orch_ui_selected_part]);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","—","—","—", orch_ui_selected_part*42, 0, 0, 0);
+    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
 }
 static void orch_ui_envelope(void)
 {
@@ -373,17 +397,27 @@ static void orch_ui_tonnetz(void)
 }
 static void orch_ui_space(void)
 {
+    uint32_t i;
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"SPACE / SHARED CONCERT HALL",T_TEXT);
-    cv_line(18,88,222,88,T_THEME);
-    cv_line(18,88,32,55,T_LINE); cv_line(32,55,120,34,T_LINE);
-    cv_line(120,34,208,55,T_LINE); cv_line(208,55,222,88,T_LINE);
-    cv_line(45,88,55,63,T_LINE); cv_line(55,63,120,48,T_LINE);
-    cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
-    cv_line(120,42,120,88,T_MID);
-    cv_text(8,99,&AF_S,"ONE STEREO ROOM",T_TEXT);
-    cv_text_r(232,99,&AF_S,"CONTROLS PENDING",T_ACCENT,T_BG);
-    cv_line(8,115,232,115,T_LINE);
+    cv_text(10,3,&AF_S,"CONCERT HALL",T_THEME);
+    cv_text_r(230,3,&AF_S,"SHARED ROOM",T_MID,T_BG);
+    /* Architectural arch motif, drawn with straight segments for the FM1 LCD. */
+    cv_line(24,103,24,65,T_LINE); cv_line(24,65,43,42,T_THEME);
+    cv_line(43,42,76,29,T_THEME); cv_line(76,29,120,25,T_THEME);
+    cv_line(120,25,164,29,T_THEME); cv_line(164,29,197,42,T_THEME);
+    cv_line(197,42,216,65,T_THEME); cv_line(216,65,216,103,T_LINE);
+    cv_line(43,103,43,69,T_LINE); cv_line(43,69,60,51,T_LINE);
+    cv_line(60,51,88,41,T_LINE); cv_line(88,41,120,38,T_LINE);
+    cv_line(120,38,152,41,T_LINE); cv_line(152,41,180,51,T_LINE);
+    cv_line(180,51,197,69,T_LINE); cv_line(197,69,197,103,T_LINE);
+    cv_line(8,103,232,103,T_THEME);
+    for(i=0;i<7u;i++) {
+        int32_t x=18+(int32_t)i*34;
+        cv_line(x,103,x,91,T_LINE);
+        cv_rect(x-2,88,4,3,T_MID);
+    }
+    cv_text(10,109,&AF_S,"ONE STEREO REVERB",T_TEXT);
+    cv_text_r(230,109,&AF_S,"UI PENDING",T_ACCENT,T_BG);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("—","—","—","—",0,0,0,0);
 }
