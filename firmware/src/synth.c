@@ -817,6 +817,7 @@ static inline int32_t lpg_frame(voice_t *v, int32_t x)
     return (int32_t)(((int64_t)v2 * eg.comp) >> 20);                         /* Q23 x Q12 -> Q15 */
 }
 
+#if !FELUCCA_ORCH
 /* a second signal through the voice's gate as it is now (its coefficients and level; its own state c1, c2): MOD FX
  * SHIFT's side, so left and right close alike */
 static inline int32_t lpg_side(const voice_t *v, int32_t x, int32_t *c1, int32_t *c2)
@@ -1198,6 +1199,8 @@ static void spk_bass(int32_t *l, int32_t *r, uint32_t n)
     }
 }
 static volatile uint32_t synth_out_lvl;          /* (ui.c: the ENV light) */
+#endif /* !FELUCCA_ORCH: Chua voice renderer and its DSP dependencies */
+
 static void synth_render_(int32_t *out, uint32_t n);
 static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: B edited swapped out and back) */
 {
@@ -1443,5 +1446,7 @@ static struct {                                 /* keys.c's MOD ENV on a paramet
     uint8_t stage, target;
     int16_t moved;                               /* what it added to the parameter now (after the 0 .. 127 limits) */
 } menv_p;
-#include "feg.c"                                 /* FREE EG: a knob recorded, played onto a parameter */
-#include "tape.c"                                /* TAPE: the four-track reel-to-reel (LFO) */
+#if !FELUCCA_ORCH
+#include "feg.c"
+#include "tape.c"
+#endif
