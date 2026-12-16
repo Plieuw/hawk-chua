@@ -3875,7 +3875,9 @@ static void draw_splash(void)
     {
         uint32_t i;
         /* A quiet concert-hall proscenium: nested arches, string lines and a small four-family stage. */
-        cv_begin(240,240,T_BG);
+        cv_begin(240,PLOT_H,T_BG);
+        cv_rect(14,8,212,108,T_SURF);
+        cv_rect(18,12,204,100,T_LINE);
         for(i=0;i<6u;i++) {
             int32_t inset=22+(int32_t)i*9, apex=24+(int32_t)i*8;
             cv_line(inset,122,inset,75,T_LINE);
