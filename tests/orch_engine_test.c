@@ -253,6 +253,18 @@ int main(void)
     assert(orch_enqueue_note_on(60u,60u,110u,0u));
     render_discard(120000u);
     orch_get_stats(&s); assert(s.active_voices==0u);
+    /* Event NOTE_OFF and ALL_OFF do not truncate one-shot percussion tails. */
+    orch_init();
+    orch_set_instrument(0u,ORCH_TIMPANI);
+    assert(orch_enqueue_note_on(60u,60u,110u,0u));
+    orch_render_q15(audio,64u);
+    assert(orch_enqueue_note_off(60u,0u));
+    orch_render_q15(audio,64u);
+    orch_get_stats(&s); assert(s.active_voices==1u);
+    orch_enqueue_all_off();
+    orch_render_q15(audio,64u);
+    orch_get_stats(&s); assert(s.active_voices==1u);
+
     /* Normalized FM1 controls use a monotonic perceptual time curve; sustain is linear
        and the preset API can read back the resolved milliseconds. */
     {
