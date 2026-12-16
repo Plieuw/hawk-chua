@@ -154,6 +154,7 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
                              step_frames,step_ticks,intents,ORCH_TONNETZ_LANES);
     if(!n) return 0u;
     orch_tonnetz_get_metrics(&tonnetz_state,&distance,&tension,&movement);
+    sequence_stats.generated_intents+=n;
     orch_event_zero(lane_count,sizeof(lane_count));
     if(sequence_config.pattern_enabled) {
         uint8_t order[ORCH_TONNETZ_LANES],rate=sequence_config.pattern_rate;
@@ -229,7 +230,6 @@ uint8_t orch_sequence_step(uint32_t frame,uint32_t tick,uint32_t step_frames,uin
             produced=orch_arp_articulate(&arp_state,&sequence_config.arp,&context,
                                          &intents[i],lane_events[lane],ORCH_ARP_MAX_EVENTS);
             lane_count[lane]=produced;
-            sequence_stats.generated_intents++;
         }
         /* Merge the four sorted articulation streams by target frame. */
         {
