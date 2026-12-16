@@ -170,18 +170,23 @@ static void orch_ui_plot_begin(void)
 {
     uint32_t x;
     cv_begin(240u, PLOT_H, T_BG);
-    /* Restrained instrument-panel frame: inexpensive line primitives only. */
-    cv_line(3,2,236,2,T_LINE);
+    /* Concert-console frame: nested gold rails and restrained corner ornaments.
+     * All decoration uses the existing LCD line/rectangle primitives. */
+    cv_line(3,2,236,2,T_THEME);
     cv_line(3,2,3,121,T_LINE);
     cv_line(236,2,236,121,T_LINE);
     cv_line(3,121,236,121,T_LINE);
-    cv_line(6,5,233,5,T_THEME);
-    cv_line(6,18,233,18,T_LINE);
+    cv_line(6,5,233,5,T_LINE);
+    cv_line(6,18,233,18,T_THEME);
+    cv_line(7,7,15,7,T_THEME); cv_line(7,7,7,15,T_THEME);
+    cv_line(232,7,224,7,T_THEME); cv_line(232,7,232,15,T_THEME);
+    cv_line(7,116,15,116,T_LINE); cv_line(7,116,7,108,T_LINE);
+    cv_line(232,116,224,116,T_LINE); cv_line(232,116,232,108,T_LINE);
     /* Faint staff-like rules keep graphs and stage diagrams visually anchored. */
     for (x=0;x<5u;x++)
-        cv_line(8, 28 + (int32_t)x * 21, 232, 28 + (int32_t)x * 21, T_LINE);
-    cv_rect(8,7,3,3,T_THEME);
-    cv_rect(229,7,3,3,T_THEME);
+        cv_line(10, 29 + (int32_t)x * 20, 230, 29 + (int32_t)x * 20, T_LINE);
+    cv_rect(10,9,2,2,T_THEME);
+    cv_rect(228,9,2,2,T_THEME);
 }
 static void orch_ui_home(void)
 {
@@ -287,15 +292,26 @@ static void orch_ui_envelope(void)
 static void orch_ui_performance(void)
 {
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PERFORMANCE / PHRASE",T_TEXT);
-    cv_line(10,95,230,95,T_LINE);
-    cv_line(10,83,45,76,T_THEME); cv_line(45,76,83,53,T_THEME);
-    cv_line(83,53,128,39,T_THEME); cv_line(128,39,174,49,T_THEME);
-    cv_line(174,49,230,83,T_THEME);
-    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,(int32_t)(104u*orch_ui_expression[orch_ui_selected_part]/32767u),5,orch_ui_section[3]);
-    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,(int32_t)(104u*orch_ui_excitation[orch_ui_selected_part]/32767u),5,orch_ui_section[2]);
-    cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
-    cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
+    {
+        int32_t expression=(int32_t)orch_ui_expression[orch_ui_selected_part]*100/32767;
+        int32_t excitation=(int32_t)orch_ui_excitation[orch_ui_selected_part]*100/32767;
+        int32_t peak=30+(100-excitation)*35/100;
+        int32_t tail=34+(100-expression)*42/100;
+        cv_text(8,3,&AF_S,"PERFORMANCE / PHRASE",T_TEXT);
+        cv_line(10,95,230,95,T_LINE);
+        /* Expression shapes the phrase's carried level; excitation its attack. */
+        cv_line(10,88,45,peak+18,T_THEME);
+        cv_line(45,peak+18,83,peak,T_THEME);
+        cv_line(83,peak,128,peak-5,T_THEME);
+        cv_line(128,peak-5,174,peak+4,T_THEME);
+        cv_line(174,peak+4,230,tail,T_THEME);
+        cv_rect(10,105,104,5,T_LINE);
+        cv_rect(10,105,(int32_t)(104u*orch_ui_expression[orch_ui_selected_part]/32767u),5,orch_ui_section[3]);
+        cv_rect(126,105,104,5,T_LINE);
+        cv_rect(126,105,(int32_t)(104u*orch_ui_excitation[orch_ui_selected_part]/32767u),5,orch_ui_section[2]);
+        cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
+        cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
+    }
     cv_blit(0,PLOT_Y);
     orch_ui_footer("CC11","CC2","PART","—", orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767, orch_ui_selected_part*42, 0);
 }
