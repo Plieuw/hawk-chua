@@ -55,6 +55,31 @@ int main(void)
     orch_render_q15(audio,1u);
     orch_get_stats(&es);
     assert(es.note_ons==8u && es.note_offs==4u);
-    puts("ORCH sequence: Tonnetz lanes -> ARP ornaments -> sorted shared event queue: ok");
+    /* The chord-pattern ARP is a separate layer: four chord tones are
+       ordered into four subdivisions, with paired note-offs and no ornaments. */
+    orch_init();
+    orch_sequence_config_init(&c);
+    c.tonnetz.step_count=1u;
+    c.tonnetz.steps[0].transform=ORCH_TONNETZ_HOLD;
+    c.tonnetz.steps[0].velocity=100u;
+    c.tonnetz.steps[0].gate=80u;
+    orch_sequence_configure(&c);
+    orch_sequence_set_pattern(1u,ORCH_PATTERN_UP,4u,75u,1u);
+    queued=orch_sequence_step(0u,0u,1000u,24u);
+    assert(queued==8u); /* four arp note-ons plus their four note-offs */
+    orch_sequence_get_stats(&ss);
+    assert(ss.steps==1u && ss.queued_events==8u && ss.rejected_events==0u);
+    orch_get_stats(&es);
+    assert(es.event_overflows==0u);
+    orch_render_q15(audio,1u);
+    orch_get_stats(&es);
+    assert(es.note_ons==1u && es.active_voices==1u);
+    orch_render_q15(audio,249u);
+    orch_get_stats(&es);
+    assert(es.note_ons==1u);
+    orch_render_q15(audio,1u);
+    orch_get_stats(&es);
+    assert(es.note_ons==2u);
+    puts("ORCH sequence: Tonnetz lanes -> chord-pattern ARP / ornament layer separation: ok");
     return 0;
 }
