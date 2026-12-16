@@ -3853,9 +3853,14 @@ static void draw_splash(void)
         splash_psy(0);
         return;
     }
+#if FELUCCA_ORCH
+    pix_text("ORCH", 66, 6, 8);
+    draw_text_box(0, 138, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
+#else
     pix_text("HAWK", 30, 7, 8);
     pix_text("CHUA", 96, 4, 5);
     draw_text_box(0, 138, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
+#endif
     pix_text("PLIEUWSKI", 166, 3, 3);
     draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
 }
@@ -3894,114 +3899,64 @@ static uint32_t gen_keys(void)
 
 static void ui_leds(void)
 {
+#if FELUCCA_ORCH
+    uint8_t nl[FM1_NCOL], ml[FM1_NCOL];
+    uint32_t i;
+    memset(nl,0,sizeof nl);
+    memset(ml,0,sizeof ml);
+    if(sys.page==0u) led_on(nl,panel.btn[B_HOME]);
+    else if(sys.page==1u) led_on(nl,panel.btn[B_ENV]);
+    else if(sys.page==2u) led_on(nl,panel.btn[B_FX]);
+    else if(sys.page==6u) led_on(nl,panel.btn[B_ARP]);
+    else if(sys.page==7u) led_on(nl,panel.btn[B_GLO]);
+    else if(sys.page==8u) led_on(nl,panel.btn[B_LFO]);
+    else if(sys.page==9u) led_on(nl,panel.btn[B_SEQ]);
+    else if(sys.page==11u) led_on(nl,panel.btn[B_EDIT]);
+    if(sys.arp_on) led_on(nl,panel.btn[B_ARP]);
+    if(sys.k_on) led_on(nl,panel.btn[B_SEQ]);
+    if(sys.arp_on||sys.k_on) led_on(nl,panel.btn[B_PLAY]);
+    for(i=0;i<NKEYS;i++)
+        if((fm1_in.notes>>i)&1u) led_on(nl,14u+i);
+    for(i=0;i<FM1_NCOL;i++) {
+        fm1_led[i]=nl[i];
+        fm1_led_mid[i]=ml[i];
+    }
+#else
     uint8_t nl[FM1_NCOL], ml[FM1_NCOL];
     uint32_t i, notes = fm1_in.notes, btns = fm1_in.buttons, mid = 0, played = gen_keys();
-    if (fm1_led_anim_on())                               /* the power-on sweep still runs (hal/fm1_led_anim.h) */
+    if (fm1_led_anim_on())
         return;
     memset(nl, 0, sizeof nl);
     memset(ml, 0, sizeof ml);
     if ((sys.arp_on || sys.k_on) && (played || (sys.arp_on && arp.n) || (sys.k_on && kar.n))) {
-        mid = notes & ~played;                   /* the ARP or KARMA playing: the notes it plays lit, the keys held
-                                                  * dimmed (the mid level): which is which */
+        mid = notes & ~played;
         notes = played;
     }
-    {   /* the ARP or KARMA on (PLAY) with nothing to play: the keys flash on each beat, waiting for notes */
+    {
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm);
         int wait = (sys.arp_on || sys.k_on) && !((sys.arp_on && arp.n) || (sys.k_on && kar.n));
         if (wait && fm1_ms % beat < beat / 6u)
             notes = 0xFFFFFFFFu;
     }
-    if (fm1_in.buttons & btn_bit(B_HOME)) {     /* HOME held: OP1, OP2 (the part edited: lit; the other: blinking,
-                                                  * MULTI on), MONO, POLY (the part's: lit; the other: blinking) */
-        uint32_t bl = fm1_ms / 250u & 1u, mo = part_mono[sys.multi ? part_edit : 0u];
-        notes = mid = 0;
-        if (!part_edit || bl)
-            notes |= 1u << KEY_OP1;
-        if (sys.multi && (part_edit || bl))
-            notes |= 1u << KEY_OP2;
-        if (mo || bl)
-            notes |= 1u << KEY_MONO;
-        if (!mo || bl)
-            notes |= 1u << KEY_POLY;
-    } else if (sys.page == 0u && ui_hot < 4u && fm1_ms - ui_hot_ms < 800u) {   /* an oscillator knob turned: the keys a bar of
-                                                  * its value, low to high */
-        uint32_t nk = 1u + (uint32_t)us_kn(ui_hot) * (NKEYS - 1u) / 127u;
-        mid |= (nk >= 32u ? 0xFFFFFFFFu : (1u << nk) - 1u) & ~notes;   /* (dimmed: a value, not notes) */
-    }
     for (i = 0; i < NKEYS; i++)
-        if ((notes >> i) & 1u)
-            led_on(nl, 14u + i);
-        else if ((mid >> i) & 1u)
-            led_on(ml, 14u + i);
+        if ((notes >> i) & 1u) led_on(nl,14u+i);
+        else if ((mid >> i) & 1u) led_on(ml,14u+i);
     for (i = 0; i < 14u; i++)
-        if ((btns >> i) & 1u)
-            led_on(nl, i);
-    if (sys.octave < 0 && sys.page != 12u && sys.page != 13u)   /* (TAPE: they blink, BOUNCE) */
-        led_on(nl, panel.btn[B_OCTDN]);
-    if (sys.octave > 0 && sys.page != 12u && sys.page != 13u)
-        led_on(nl, panel.btn[B_OCTUP]);
-    if (sys.page == 0u || sys.page == 14u)
-        led_on(nl, panel.btn[B_HOME]);
-    if ((sys.env_stage != 0u && sys.env_view > 48u) || synth_out_lvl > 160u)   /* ENV: lit while the envelope is open,
-                                                  * as the ENV page's lamp glows, and on while the sound rings out (an
-                                                  * FX's or the reverb's tail: the output over ~-46 dB) */
-        led_on(nl, panel.btn[B_ENV]);
-    {   /* the next to start blinks in the tempo: at first SEQ; KARMA playing, the ARP (LOGIC: the two together); the ARP
-         * playing, SEQ; both playing: both lit */
-        uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm);
-        int on = fm1_ms % beat < beat / 2u;
-        int inv_seq = !sys.k_on && (!sys.arp_on || sys.k_logic), inv_arp = sys.k_on && !sys.arp_on && sys.k_logic;
-        if (inv_arp ? on : sys.arp_on || sys.page == 6u || sys.page == 18u)
-            led_on(nl, panel.btn[B_ARP]);
-        if (inv_seq ? on : sys.k_on || sys.page == 9u || sys.page == 17u)
-            led_on(nl, panel.btn[B_SEQ]);
-    }
-    if (sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u || sys.multi)   /* (lit: MULTI on too) */
-        led_on(nl, panel.btn[B_GLO]);
-    {   /* SCL (BASIS, ORBIT) while in use: a blink at each note (on its page: lit, dark a moment at each note); LFO
-         * follows FREE EG: lit while its curve is over the middle, as the ENV light follows the envelope */
-        static uint32_t ons_seen, on_ms;
-        uint8_t fp = feg.pos;
-        int scl = (sys.basis & 127u) || sys.orbit, blink;
-        int lfo = sys.feg_on && sys.feg_has && fp < FEG_N && feg.curve[fp] > 64u;
-        if (synth_ons != ons_seen) {
-            ons_seen = synth_ons;
-            on_ms = fm1_ms;
-        }
-        blink = fm1_ms - on_ms < 90u;
-        if (sys.page == 10u ? !(scl && blink) : scl && blink)
-            led_on(nl, panel.btn[B_SCL]);
-        if (lfo || (sys.page == 8u && !(sys.feg_on && sys.feg_has)))   /* (its page, FREE EG not playing: lit) */
-            led_on(nl, panel.btn[B_LFO]);
-    }
-    if (sys.page == 11u)
-        led_on(nl, panel.btn[B_EDIT]);
-    {   /* the blinking, all in the tempo (the BPM, or the MIDI clock's): on for the first half of each beat; REC
-         * recording: twice as fast */
-        uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm), ph = fm1_ms % beat;
-        int on = ph < beat / 2u, on2 = ph % (beat / 2u) < beat / 4u;
-        if ((sys.arp_on || sys.k_on) && on) {    /* PLAY (and its green): the ARP or KARMA on */
-            led_on(nl, panel.btn[B_PLAY]);
-            nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
-        } else if (!sys.arp_on && !sys.k_on && on &&   /* (stopped, on the ARP's or KARMA's pages: red, ready) */
-                   (sys.page == 6u || sys.page == 18u || sys.page == 9u || sys.page == 17u))
-            led_on(nl, panel.btn[B_PLAY]);
-        if (sys.page == 12u || sys.page == 13u || ((tape.rec || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
-            (tape.playing && !tape.rec && on))   /* REC: the TAPE's pages; blinking: recording, the tape running, FREE EG's page (REC records there) */
-            led_on(nl, panel.btn[B_REC]);
-        if (fm1_ms % (4u * beat) < beat / 2u)    /* SAVE: always, once a bar (4/4: on its first beat) */
-            led_on(nl, panel.btn[B_SAVE]);
-        if ((sys.page == 12u || sys.page == 13u) && on) {   /* TAPE: both OCTs (press both: BOUNCE) */
-            led_on(nl, panel.btn[B_OCTDN]);
-            led_on(nl, panel.btn[B_OCTUP]);
-        }
-    }
-    if ((sys.page >= 2u && sys.page <= 3u) || sys.page == 20u || sys.fx_mix || sys.sh_mix)   /* (FX lit: its pages, or FX on) */
-        led_on(nl, panel.btn[B_FX]);
+        if ((btns >> i) & 1u) led_on(nl,i);
+    if (sys.page == 0u || sys.page == 14u) led_on(nl,panel.btn[B_HOME]);
+    if (sys.page == 7u) led_on(nl,panel.btn[B_GLO]);
+    if (sys.page == 1u) led_on(nl,panel.btn[B_ENV]);
+    if (sys.page == 8u) led_on(nl,panel.btn[B_LFO]);
+    if (sys.page == 11u) led_on(nl,panel.btn[B_EDIT]);
+    if (sys.page == 6u || sys.arp_on) led_on(nl,panel.btn[B_ARP]);
+    if (sys.page == 9u || sys.k_on) led_on(nl,panel.btn[B_SEQ]);
+    if (sys.page == 2u || sys.page == 3u || sys.page == 20u) led_on(nl,panel.btn[B_FX]);
+    if (sys.arp_on || sys.k_on) led_on(nl,panel.btn[B_PLAY]);
     for (i = 0; i < FM1_NCOL; i++) {
         fm1_led[i] = nl[i];
         fm1_led_mid[i] = ml[i];
     }
+#endif
 }
 
 static void ui_leds_init(void)                         /* the idle glow under every LED */
