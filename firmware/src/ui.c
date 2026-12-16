@@ -61,7 +61,9 @@
  * to fit (each axis follows its own range). Drawing: the canvas (gfx.c cv_*) is 240 x 124 at most, blitted by DMA
  * while the next frame is prepared. */
 #define UI_VERSION FELUCCA_VERSION
+#if !FELUCCA_ORCH
 #define TRACE_DRAW 640u                  /* points drawn per frame (of chua_trace's TRACE_N) */
+#endif
 #define PLOT_Y 24u                       /* the plot: 240 x 124 from here */
 #define PLOT_H 124
 enum { US_INITIAL, US_PSYCHE, US_COUNT };   /* the UI STYLEs (ui_style.c) */
@@ -2204,6 +2206,7 @@ static int32_t wave_open(void)
     return c;
 }
 
+#if !FELUCCA_ORCH
 static void draw_plot(void)
 {
     static const int16_t *const AX[3] = {chua_trace.x, chua_trace.y, chua_trace.z};
@@ -2274,6 +2277,7 @@ static void draw_plot(void)
         cv_rect(cx - 1, cy - 1, 3, 3, ux_mix(T_BG, T_THEME, 40 + op * 2));
     cv_blit(0, PLOT_Y);                                      /* (DMA: runs on while the next frame is prepared) */
 }
+#endif
 
 /* an ADSR time as text: 0.5 ms .. 10 s */
 static void env_time_f(char *b, uint32_t n, uint32_t fr);
@@ -3151,7 +3155,10 @@ static int32_t ui_enc(uint32_t role);
 static void ui_draw(void)
 {
     char a[40], b[24], v[12];
-    uint32_t note = sys.last_note, reg = chua_regime(sys.chaos);
+    uint32_t note = sys.last_note;
+#if !FELUCCA_ORCH
+    uint32_t reg = chua_regime(sys.chaos);
+#endif
     style_frame();                               /* (the UI STYLE's moving colours) */
     {   /* the GLO pages (MIDI, MULTI, SOUND, UI STYLE) keep the plain ground; the others the style's, all over */
         uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u;
@@ -3162,6 +3169,9 @@ static void ui_draw(void)
     }
     if (ui_force)
         lcd_fill(0, 0, 240, 240, T_BG);
+#if FELUCCA_ORCH
+    str_cpy(a,"ORCH",sizeof a);
+#else
     if (sys.page == 0u || sys.page == 14u || sys.page > 20u) {   /* HOME (and its BANK): the preset; elsewhere the page */
         str_cpy(a, sys.multi ? (part_edit ? "2 " : "1 ") : "", sizeof a);   /* (MULTI: the part the knobs edit) */
         ui_cat(a, sizeof a, preset_name(sys.preset));
@@ -3175,6 +3185,7 @@ static void ui_draw(void)
                                               "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX"};
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
+#endif
 #if FELUCCA_ORCH
     if (sys.page == 0u) str_cpy(a, "ORCH HOME", sizeof a);
     else if (sys.page == 11u) str_cpy(a, "PART", sizeof a);
@@ -3194,8 +3205,7 @@ static void ui_draw(void)
     orch_ui_draw();
     ui_force = 0;
     return;
-#endif
-
+#else
     ui_val_c = sys.page == 5u ? T_FM : 0;   /* (the MOD ENV: its values green) */
     if (sys.page == 14u) {                       /* BANK: which, the program, how */
         fmt_int(v, (int32_t)(sys.preset >> 7) + 1);
@@ -3763,6 +3773,7 @@ static void ui_draw(void)
     } else
         draw_plot();
     ui_force = 0;
+#endif
 }
 
 /* the splash's 8-bit letters: 7 x 7 cells, strokes two cells wide (rows, bit 6 the left cell) */
@@ -4274,7 +4285,7 @@ static void ui_input(void)
 #if FELUCCA_ORCH
     orch_ui_input();
     return;
-#endif
+#else
     kb_home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;   /* (keys.c: HOME held, its black keys not notes) */
     if (!sys.multi && part_edit)                 /* (MULTI off: the knobs on A) */
         part_edit_set(0);
@@ -4952,4 +4963,5 @@ static void ui_input(void)
         ui_say(t);
     } else if (s)                                       /* (through the bank playing) */
         preset_load((sys.preset & ~127u) + (uint32_t)(((int32_t)(sys.preset & 127u) + 128 * 8 + s) % 128));
+#endif
 }
