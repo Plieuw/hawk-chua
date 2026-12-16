@@ -3875,22 +3875,22 @@ static void draw_splash(void)
     {
         uint32_t i;
         /* Native LCD primitives: a dark proscenium, fine strings and a stepped stage. */
-        lcd_fill(14,8,212,108,T_SURF);
-        lcd_fill(18,12,204,1,T_LINE);
-        lcd_fill(18,12,1,100,T_LINE);
-        lcd_fill(221,12,1,100,T_LINE);
-        lcd_fill(18,111,204,1,T_LINE);
-        lcd_fill(28,24,184,1,T_THEME);
-        lcd_fill(28,24,1,68,T_THEME);
-        lcd_fill(211,24,1,68,T_THEME);
+        lcd_fill(14,8,212,108,(uint16_t)(T_BG^0x2104u));
+        lcd_fill(18,12,204,1,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(18,12,1,100,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(221,12,1,100,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(18,111,204,1,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(28,24,184,1,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(28,24,1,68,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(211,24,1,68,(uint16_t)(T_BG^0xD5A5u));
         for(i=0;i<12u;i++)
-            lcd_fill(42u+i*14u,30,1,68,T_LINE);
+            lcd_fill(42u+i*14u,30,1,68,(uint16_t)(T_BG^0x7BEFu));
         for(i=0;i<6u;i++)
-            lcd_fill(34,94u+i*3u,172,1,T_LINE);
-        lcd_fill(76,112,8,6,T_ACCENT);
-        lcd_fill(104,112,8,6,T_THEME);
-        lcd_fill(132,112,8,6,T_MID);
-        lcd_fill(160,112,8,6,T_TEXT);
+            lcd_fill(34,94u+i*3u,172,1,(uint16_t)(T_BG^0x7BEFu));
+        lcd_fill(76,112,8,6,(uint16_t)(T_BG^0xB145u));
+        lcd_fill(104,112,8,6,(uint16_t)(T_BG^0xD5A5u));
+        lcd_fill(132,112,8,6,(uint16_t)(T_BG^0x4D4Du));
+        lcd_fill(160,112,8,6,(uint16_t)(T_BG^0xFFFFu));
     }
 #endif
 #if !FELUCCA_ORCH
