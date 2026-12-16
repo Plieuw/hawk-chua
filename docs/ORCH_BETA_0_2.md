@@ -36,3 +36,14 @@
 6. Listen for clipping, unstable feedback, room tail buildup and loss of transient clarity.
 
 A GitHub Actions `.fwsc` artifact is a **test image**, not proof of safe hardware operation. Do not install until the target build succeeds; test with recovery access available. This branch does not publish or replace the stable installer/release.
+
+## ORCH-only legacy modulation removal
+
+The ORCH build no longer runs the HAWK CHUA synth's unused parameter-modulation path:
+- MIDI CC1 mod-wheel routing is ignored in ORCH; CC11 Expression and CC2 instrument excitation remain active.
+- Legacy MOD ENV, FREE EG/LFO, mod-wheel automation and tape-FX block processing are not called from the ORCH audio-block path.
+- Legacy tape FX is not initialized in ORCH.
+- The ORCH button map exposes ENVELOPE, PERFORMANCE and the single shared SPACE page; MOD ENV, MOD FX, FREE EG/LFO and tape pages are not reachable. REC is intentionally disabled.
+- The legacy HAWK CHUA build with FELUCCA_ORCH=0 retains its original modulation and tape behavior.
+
+This removes unused modulation behavior from the ORCH runtime path without deleting the independent HAWK CHUA implementation or changing the orchestra's instrument excitation, ADSR, Tonnetz, articulation or section controls.
