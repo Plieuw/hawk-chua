@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA's data in the user flash (step 2 of the install; control task).
+/* ORCH runtime payload in the user flash (step 2 of the install; control task).
  *
- * The firmware holds the platform layer, the store and a plain screen; the sound and the UI (synth.c and all it
- * includes, keys.c, ui.c, ui_style.c, fx_art.c: their code, the presets, their tables) are linked to run from the user
- * flash (tools/ovl_split.py, build_open.py: .hc_ovl), where this data puts them. The image (tools/build_open.py: hawk-chua-data.bin): a header sector, then .hc_ovl as linked.
+ * The firmware holds the platform layer, the store and a plain screen; the ORCH engine, MIDI adapter and ORCH UI are linked to run from the user
+ * flash (tools/ovl_split.py, build_open.py: .hc_ovl), where this data puts them. The image (tools/build_open.py: orch-engine-data.bin): a header sector, then .hc_ovl as linked.
  * It is used only when its header is whole, its commit word written, its CRC matches, it was built with this firmware
  * (the build id) and the SDK maps it where it was linked to run. Until then the firmware is silent, with a plain
  * screen that asks for step 2. The store (hc_store.c) keeps the end of the partition; an upload never reaches it.
