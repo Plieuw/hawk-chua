@@ -335,14 +335,32 @@ static void orch_ui_tonnetz(void)
                 uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
                 cv_text(8,y,&AF_S,lane[i],enabled?orch_ui_section[i]:T_DIM);
                 cv_line(25,y+5,230,y+5,T_LINE);
-                if(enabled) {
-                    uint32_t k;
-                    for(k=0;k<slots;k++) {
-                        int32_t x=30+(int32_t)k*24;
-                        uint8_t on=(uint8_t)(k<slots);
-                        cv_rect(x,y-2,11,7,on?orch_ui_section[i]:T_DIM);
-                        cv_rect(x,y+6,11,2,T_LINE);
+            }
+            {
+                uint8_t active=0u, total=(uint8_t)(count*cfg.pattern_octaves);
+                for(i=0;i<slots;i++) {
+                    uint8_t pos,idx;
+                    int32_t x=30+(int32_t)i*24;
+                    if(cfg.pattern_direction==ORCH_PATTERN_UP) pos=(uint8_t)(i%total);
+                    else if(cfg.pattern_direction==ORCH_PATTERN_DOWN) pos=(uint8_t)(total-1u-(i%total));
+                    else if(cfg.pattern_direction==ORCH_PATTERN_UP_DOWN) {
+                        uint8_t cycle=(uint8_t)(total>1u?2u*total-2u:1u),p=(uint8_t)(i%cycle);
+                        pos=p<total?p:(uint8_t)(cycle-p);
+                    } else if(cfg.pattern_direction==ORCH_PATTERN_DOWN_UP) {
+                        uint8_t cycle=(uint8_t)(total>1u?2u*total-2u:1u),p=(uint8_t)(i%cycle);
+                        pos=p<total?(uint8_t)(total-1u-p):(uint8_t)(p-total+1u);
+                    } else pos=(uint8_t)(i%total);
+                    idx=(uint8_t)(pos%count);
+                    /* Show the actual lane selected at each subdivision. */
+                    {
+                        uint8_t lane_id=0u,k=0u;
+                        for(k=0u;k<4u;k++) if(cfg.tonnetz.lane_mask&(1u<<k)) {
+                            if(lane_id==idx) { active=k; break; }
+                            lane_id++;
+                        }
                     }
+                    cv_rect(x,36+(int32_t)active*17-2,11,8,orch_ui_section[active]);
+                    cv_rect(x,36+(int32_t)active*17+6,11,2,T_LINE);
                 }
             }
             cv_text(8,108,"UP  DOWN  UP/DOWN  DOWN/UP  ROTATE",T_MID);
