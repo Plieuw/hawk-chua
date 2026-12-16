@@ -28,6 +28,7 @@ int main(void)
     orch_init();
     /* The UI's public controls read back live expression, pressure, seating and
        the one shared room without reaching into renderer state. */
+    assert(sizeof(orch_reverb_t)<=ORCH_REVERB_BUDGET_BYTES);
     assert(orch_get_player_expression(0u)==32767u);
     assert(orch_get_player_breath(0u)==32767u);
     orch_set_player_expression(0u,12000u);
