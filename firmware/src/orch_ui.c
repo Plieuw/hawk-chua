@@ -152,9 +152,14 @@ static void orch_ui_footer(const char *a, const char *b, const char *c, const ch
     uint32_t i;
     for (i=0;i<4u;i++) {
         cv_begin(60u, KN_W + 2u * AF_S.h, T_BG);
-        ui_knob(10, 0, 0, 0, 127, -1, T_THEME, 0);
-        cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
-        cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
+        if (V[i] && V[i][0] != '-') {
+            ui_knob(10, 0, 0, 0, 127, -1, T_THEME, 0);
+            cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
+            cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
+        } else {
+            cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
+            cv_text(30 - text_w(&AF_S,"—")/2, KN_W + AF_S.h, &AF_S, "—", T_DIM);
+        }
         cv_blit(i * 60u, 150u);
     }
     lcd_sync();
