@@ -387,7 +387,7 @@ def main():
             syms[m.group(4)] = int(m.group(1), 16)
     # ORCH is the only instrument in this target. Fail the build if CHUA's oscillator
     # or the built-in CHUA preset bank survives section garbage collection.
-    legacy = ["chua_step", "chua_g", "chua_params_part", "chua_trace", "PRESETS", "preset_load"]
+    legacy = ["chua_step", "chua_g", "chua_params_part", "chua_trace", "PRESETS", "preset_load", "draw_plot", "plot_scale", "wave_open", "splash_psy", "style_apply", "style_frame", "us_signal", "us_mash"]
     present = [name for name in legacy if name in syms]
     if present:
         raise SystemExit(f"legacy CHUA instrument symbols remain in the ORCH image: {present}")
