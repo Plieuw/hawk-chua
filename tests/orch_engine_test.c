@@ -26,6 +26,24 @@ int main(void)
     orch_stats_t s;
     unsigned i;
     orch_init();
+    /* The UI's public controls read back live expression, pressure, seating and
+       the one shared room without reaching into renderer state. */
+    assert(orch_get_player_expression(0u)==32767u);
+    assert(orch_get_player_breath(0u)==32767u);
+    orch_set_player_expression(0u,12000u);
+    orch_set_player_breath(0u,9000u);
+    assert(orch_get_player_expression(0u)==12000u);
+    assert(orch_get_player_breath(0u)==9000u);
+    orch_set_part_pan(0u,24000u);
+    assert(orch_get_part_pan(0u)==24000u);
+    orch_set_part_pan(0u,65535u);
+    assert(orch_get_part_pan(0u)==32767u);
+    orch_reverb_set_control(ORCH_REVERB_PARAM_ROOM,91u);
+    orch_reverb_set_control(ORCH_REVERB_PARAM_WET,42u);
+    orch_reverb_set_control(ORCH_REVERB_PARAM_SEND_CELLO,77u);
+    assert(orch_reverb_get_control(ORCH_REVERB_PARAM_ROOM)==91u);
+    assert(orch_reverb_get_control(ORCH_REVERB_PARAM_WET)==42u);
+    assert(orch_reverb_get_control(ORCH_REVERB_PARAM_SEND_CELLO)==77u);
     assert(orch_enqueue_note_on(60,60,110,0));
     orch_render_q15(audio,256);
     assert(nonzero(audio,512));
