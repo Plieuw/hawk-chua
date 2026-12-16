@@ -4415,7 +4415,11 @@ static void ui_input(void)
             sys.page=sys.page==20u?2u:sys.page==2u?3u:sys.page==3u?0u:20u;
 #endif
             ui_force=1; break;
-        case B_REC:                                     /* the TAPE page; there (and on FREE EG's): record */
+        case B_REC:
+#if FELUCCA_ORCH
+            ui_say("RECORDER NOT IN ORCH");
+            break;
+#else
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: record the armed track (PLAY held: erase it) */
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
                 tape.req = er ? 3u : 2u;
@@ -4431,6 +4435,7 @@ static void ui_input(void)
                 ui_force = 1;
             }
             break;
+#endif
         case B_ARP:
 #if FELUCCA_ORCH
             sys.page=sys.page==6u?0u:6u;
