@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "orch_reverb.h"
 #include <stddef.h>
-#include <string.h>
 
 static const uint16_t s_comb_base[ORCH_REVERB_COMBS] = {
     1116u, 1188u, 1277u, 1356u
@@ -9,6 +8,12 @@ static const uint16_t s_comb_base[ORCH_REVERB_COMBS] = {
 static const uint16_t s_allpass_base[ORCH_REVERB_ALLPASSES] = {
     556u, 441u
 };
+
+static void zero_bytes(void *memory, size_t count)
+{
+    unsigned char *p = (unsigned char *)memory;
+    while (count--) *p++ = 0u;
+}
 
 static int32_t clamp32(int32_t x, int32_t lo, int32_t hi)
 {
@@ -41,9 +46,9 @@ void orch_reverb_clear(orch_reverb_t *r)
 {
     uint8_t ch, i;
     if (!r) return;
-    memset(r->comb, 0, sizeof(r->comb));
-    memset(r->allpass, 0, sizeof(r->allpass));
-    memset(r->comb_damp, 0, sizeof(r->comb_damp));
+    zero_bytes(r->comb, sizeof(r->comb));
+    zero_bytes(r->allpass, sizeof(r->allpass));
+    zero_bytes(r->comb_damp, sizeof(r->comb_damp));
     for (ch = 0u; ch < 2u; ++ch) {
         for (i = 0u; i < ORCH_REVERB_COMBS; ++i)
             r->comb_pos[ch][i] = 0u;
@@ -140,7 +145,7 @@ void orch_reverb_init(orch_reverb_t *r, const orch_reverb_config_t *c)
 {
     orch_reverb_config_t defaults;
     if (!r) return;
-    memset(r, 0, sizeof(*r));
+    zero_bytes(r, sizeof(*r));
     if (!c) {
         orch_reverb_config_init(&defaults);
         c = &defaults;
