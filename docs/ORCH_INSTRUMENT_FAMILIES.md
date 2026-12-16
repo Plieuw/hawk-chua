@@ -30,6 +30,10 @@ The renderer now applies a per-note brightness contour from MIDI velocity in add
 
 This is an expressive first step, not a substitute for dedicated bow, reed, lip, pluck or resonator models. It is intentionally bounded to the existing partial bank and must be evaluated on the FM1 target before increasing voice count or adding more oscillators.
 
+## Family-specific attack transients
+
+The existing deterministic noise transient now follows the same per-note velocity brightness multiplier as the harmonic partials. Its decay constant is also profiled by family: bowed strings retain a longer low-level excitation trace, woodwinds and brass clear the initial breath/reed/lip transient more quickly, and harp/harpsichord use a short pluck transient. This is a lightweight envelope distinction over the existing noise source, not a separate physical excitation model.
+
 ## Acoustic boundary
 
 These are timbral sketches, not sampled performances or complete physical models. The first-pass engine does not yet model bow pressure and position, reed/lip excitation, breath, hammer/pluck contact, membrane modes or plate resonances. Harpsichord uses a dedicated plucked/struck one-shot profile; it is not a piano substitute. Those models should be refined selectively after CPU and audio measurements.
