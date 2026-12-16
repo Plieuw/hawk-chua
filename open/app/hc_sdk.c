@@ -185,13 +185,14 @@ static void hc_safe_screen(void)
 static void hc_start(void)                       /* HAWK CHUA's start (not in SAFE MODE) */
 {
     keys_init();
-    tape_init();
     hc_panel_read();
     master_acc = -1;
     master_poll();
     hc_data_boot();
-    if (hc_data_ok())
+    if (hc_data_ok()) {
+        orch_init();
         hc_ui_start();
+    }
 }
 
 void groove_screen_init(void)
