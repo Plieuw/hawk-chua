@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA on FM1 Open without the hardware: open/app/hc_open.c (the sound, the UI and the layer on the SDK) against
+/* ORCH on FM1 Open without the hardware: open/app/hc_open.c (the sound, the UI and the layer on the SDK) against
  * a stand-in for the FM1 SDK: a 240 x 240 framebuffer for the screen, RAM for the user flash, a scripted panel.
  *
  *   boot guard    after two failed starts of a build, SAFE MODE (only the SDK; silent); PLAY tries again; 20 s up: good
- *   data          step 2: without HAWK CHUA's data a plain screen and silence; an upload for another build or damaged
+ *   data          step 2: without ORCH's data a plain screen and silence; an upload for another build or damaged
  *                 refused; a good one starts the UI and the sound
  *   boot          the splash, then the home page; the keys silent under the splash
  *   sound         keys and MIDI in (USB, TRS, Bluetooth) play; every block in range; MIDI out reaches USB and BLE
@@ -163,7 +163,7 @@ static void midi(unsigned src, uint8_t a, uint8_t b, uint8_t c)
     fm1_app_midi_received(src, m, midi_len(a));
 }
 /* step 2: an image as tools/build_open.py makes it, uploaded as the install page does (hc_data.c's protocol) */
-static const unsigned char test_build_id[32] = "HAWK CHUA HOST TEST BUILD ID 123";
+static const unsigned char test_build_id[32] = "ORCH HOST TEST BUILD ID 123";
 static uint8_t image[4096 + 9000];
 static uint32_t make_image(int other_build)
 {
@@ -244,7 +244,7 @@ int main(int argc, char **argv)
     if (wav)
         fseek(wav, 44, SEEK_SET);
 
-    /* ---- step 2: without HAWK CHUA's data a plain screen, the keys play; uploaded, the UI starts */
+    /* ---- step 2: without ORCH's data a plain screen, the keys play; uploaded, the UI starts */
     hc_test_build_id = test_build_id;
     hc_ovl_test_vma = 0x2079000u;
     hc_ovl_test_size = sizeof image - 4096u;
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
     check("boot guard: after two failed starts, SAFE MODE, silent, its screen", hc_safe && peak == 0 && lit() > 1000u);
     shot(dir, "00-safe-mode");
     press(B_PLAY);
-    check("boot guard: PLAY starts HAWK CHUA (the try counts as a start)", !hc_safe && hc_boot_rec.fails == 1u);
+    check("boot guard: PLAY starts ORCH (the try counts as a start)", !hc_safe && hc_boot_rec.fails == 1u);
     audio(20u * 1000u / 3u + 10u);               /* (20 s) */
     {
         struct hc_boot b;
