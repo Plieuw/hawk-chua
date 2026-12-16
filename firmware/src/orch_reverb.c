@@ -61,6 +61,9 @@ void orch_reverb_set_config(orch_reverb_t *r, const orch_reverb_config_t *c)
     r->decay = c->decay > 127u ? 127u : c->decay;
     r->damping = c->damping > 127u ? 127u : c->damping;
     r->wet = c->wet > 127u ? 127u : c->wet;
+    /* Coefficients are control-rate values: never divide in the audio loop. */
+    r->feedback_q15 = (uint16_t)(18022u + ((uint32_t)r->decay * 13400u) / 127u);
+    r->damp_keep_q15 = (uint16_t)(32767u - ((uint32_t)r->damping * 24576u) / 127u);
     for (i = 0u; i < ORCH_REVERB_SECTIONS; ++i)
         r->send[i] = c->send[i] > 127u ? 127u : c->send[i];
 
@@ -149,8 +152,8 @@ static int32_t process_channel(orch_reverb_t *r, uint8_t ch, int32_t input)
 {
     int32_t sum = 0;
     uint8_t i;
-    int32_t feedback = 18022 + ((int32_t)r->decay * 13400) / 127;
-    int32_t damp_keep = 32767 - ((int32_t)r->damping * 24576) / 127;
+    int32_t feedback = r->feedback_q15;
+    int32_t damp_keep = r->damp_keep_q15;
     for (i = 0u; i < ORCH_REVERB_COMBS; ++i) {
         uint16_t pos = r->comb_pos[ch][i];
         uint16_t len = r->comb_len[ch][i];
