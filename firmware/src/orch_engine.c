@@ -18,7 +18,7 @@ typedef struct {
     uint32_t phase, increment, age, source_event_id, noise_state;
     uint32_t env_q16, env_step_q16, env_target_q16, env_remaining;
     uint32_t attack_frames, hold_frames, decay_frames, release_frames;
-    uint16_t velocity, note_id, transient_env, sustain_q15;
+    uint16_t velocity, note_id, transient_env, sustain_q15, brightness_q15;
     uint8_t active, releasing, env_stage, one_shot;
     uint8_t source_note, pitch, part, player, instrument, source;
     uint8_t section, articulation;
@@ -182,13 +182,16 @@ static int32_t voice_wave(orch_voice_t *v)
 {
     const orch_instrument_profile_t *p=&instrument_profile[v->instrument];
     uint32_t inc=v->increment;
+    uint32_t h2=((uint32_t)p->h2*v->brightness_q15)>>15;
+    uint32_t h3=((uint32_t)p->h3*v->brightness_q15)>>15;
+    uint32_t h4=((uint32_t)p->h4*v->brightness_q15)>>15;
     int32_t sample=sine_interp(v->phase);
-    if(p->h2 && inc<0x40000000u)
-        sample+=(int32_t)(((int64_t)sine_interp(v->phase*2u)*p->h2)>>15);
-    if(p->h3 && inc<0x2AAAAAAAu)
-        sample+=(int32_t)(((int64_t)sine_interp(v->phase*3u)*p->h3)>>15);
-    if(p->h4 && inc<0x20000000u)
-        sample+=(int32_t)(((int64_t)sine_interp(v->phase*4u)*p->h4)>>15);
+    if(h2 && inc<0x40000000u)
+        sample+=(int32_t)(((int64_t)sine_interp(v->phase*2u)*h2)>>15);
+    if(h3 && inc<0x2AAAAAAAu)
+        sample+=(int32_t)(((int64_t)sine_interp(v->phase*3u)*h3)>>15);
+    if(h4 && inc<0x20000000u)
+        sample+=(int32_t)(((int64_t)sine_interp(v->phase*4u)*h4)>>15);
     if(p->noise && v->transient_env) {
         uint32_t x=v->noise_state;
         int32_t noise;
@@ -257,6 +260,19 @@ static void start_voice(const orch_event_t *e)
         v->velocity=e->velocity;
         v->part=e->part;
         v->instrument=part_instrument[v->part];
+        /* Velocity also changes spectral energy, not just loudness. Bowed strings
+           and winds respond moderately; brass and struck/plucked parts brighten
+           more strongly. This is a single control-rate calculation per note. */
+        {
+            uint32_t vel=e->velocity;
+            uint32_t depth;
+            if(v->instrument<=ORCH_CONTRABASS) depth=15000u;
+            else if(v->instrument<=ORCH_CONTRABASSOON) depth=17500u;
+            else if(v->instrument<=ORCH_TUBA) depth=23500u;
+            else if(v->instrument<=ORCH_HARPSICHORD) depth=24500u;
+            else depth=20500u;
+            v->brightness_q15=(uint16_t)(16384u+(depth*vel+63u)/127u);
+        }
         v->source=e->source;
         {
             const orch_envelope_t *pe=&part_envelope[v->part];
