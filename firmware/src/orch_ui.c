@@ -9,6 +9,8 @@ static const uint16_t orch_ui_section[4] = {
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
 static uint8_t orch_ui_tonnetz_step;
+static uint8_t orch_ui_tonnetz_lane_focus;
+static uint8_t orch_ui_selected_lane;
 static uint8_t orch_ui_space_send_focus;
 static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
@@ -135,7 +137,26 @@ static int orch_ui_control_page(void)
     }
     if(sys.page==9u) {
         uint8_t count,step,transform,velocity,gate;
+        d=ui_enc(EN_SELECT);
+        if(d) { orch_ui_tonnetz_lane_focus=(uint8_t)!orch_ui_tonnetz_lane_focus; orch_ui_hot(4u); }
         if(!orch_sequence_get_config(&cfg)) return 1;
+        if(orch_ui_tonnetz_lane_focus) {
+            uint8_t lane=orch_ui_selected_lane,mask=cfg.tonnetz.lane_mask;
+            if(lane>=ORCH_TONNETZ_LANES) lane=0u;
+            d=ui_enc(EN_K1); if(d) { lane=(uint8_t)((lane+ORCH_TONNETZ_LANES+(d>0?1u:ORCH_TONNETZ_LANES-1u))%ORCH_TONNETZ_LANES); orch_ui_selected_lane=lane; orch_ui_hot(0u); }
+            d=ui_enc(EN_K2);
+            if(d) {
+                uint8_t bit=(uint8_t)(1u<<lane);
+                if(mask&bit) { if(mask!=(uint8_t)bit) mask=(uint8_t)(mask&~bit); }
+                else mask=(uint8_t)(mask|bit);
+                orch_sequence_set_lane_mask(mask); orch_ui_hot(1u);
+            }
+            low=cfg.tonnetz.low[lane]; high=cfg.tonnetz.high[lane];
+            d=ui_enc(EN_K3); if(d) { low=(uint8_t)clamp((int32_t)low+d,0,(int32_t)high); orch_ui_hot(2u); }
+            d=ui_enc(EN_K4); if(d) { high=(uint8_t)clamp((int32_t)high+d,(int32_t)low,127); orch_ui_hot(3u); }
+            orch_sequence_set_lane_range(lane,low,high);
+            return 1;
+        }
         count=cfg.tonnetz.step_count?cfg.tonnetz.step_count:1u;
         if(orch_ui_tonnetz_step>=count) orch_ui_tonnetz_step=0u;
         step=orch_ui_tonnetz_step;
