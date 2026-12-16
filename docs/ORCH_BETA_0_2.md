@@ -22,6 +22,7 @@
 
 - The shared room is the only ORCH FX stage. No chorus, harmonizer, delay rack, per-part inserts or per-voice FX were added.
 - The room is one static instance shared by all four parts. Section sends feed the same stereo return.
+- Feedback and damping coefficients are calculated when room parameters change; the per-sample room loop contains no coefficient divisions.
 - UI drawing and parameter changes remain in the main loop; the audio callback performs only bounded fixed-point rendering.
 - The renderer still uses the HAWK CHUA ORCH prototype engine on this integration branch. It is not yet a full source-level replacement with every module from canonical `Plieuw/orch:fm1-integration`.
 
