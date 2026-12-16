@@ -363,7 +363,7 @@ static void orch_ui_tonnetz(void)
             if(active) {
                 char step_no[4];
                 fmt_int(step_no,(int32_t)i+1);
-                cv_text(x-2,y-17,&AF_S,step_no,T_MID);
+                cv_text(x-2,y-13,&AF_S,step_no,T_MID);
             }
         }
         cv_text(8,82,&AF_S,"H HOLD   P PARALLEL   L LEADING   R RELATIVE",T_MID);
