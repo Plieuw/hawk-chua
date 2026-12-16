@@ -71,6 +71,18 @@ static int orch_ui_control_page(void)
             orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
             orch_ui_hot(1u);
         }
+        d=ui_enc(EN_K3);
+        if(d) {
+            orch_ui_expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_expression[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_expression(orch_ui_selected_part,orch_ui_expression[orch_ui_selected_part]);
+            orch_ui_hot(2u);
+        }
+        d=ui_enc(EN_K4);
+        if(d) {
+            orch_ui_excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_excitation[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_breath(orch_ui_selected_part,orch_ui_excitation[orch_ui_selected_part]);
+            orch_ui_hot(3u);
+        }
         return 1;
     }
     if(sys.page==11u) {
@@ -86,6 +98,18 @@ static int orch_ui_control_page(void)
             orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
             orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
             orch_ui_hot(1u);
+        }
+        d=ui_enc(EN_K3);
+        if(d) {
+            orch_ui_expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_expression[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_expression(orch_ui_selected_part,orch_ui_expression[orch_ui_selected_part]);
+            orch_ui_hot(2u);
+        }
+        d=ui_enc(EN_K4);
+        if(d) {
+            orch_ui_excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_excitation[orch_ui_selected_part]+d*258,0,32767);
+            orch_set_player_breath(orch_ui_selected_part,orch_ui_excitation[orch_ui_selected_part]);
+            orch_ui_hot(3u);
         }
         return 1;
     }
@@ -251,15 +275,18 @@ static void orch_ui_footer(const char *a, const char *b, const char *c, const ch
     for (i=0;i<4u;i++) {
         cv_begin(60u, KN_W + 2u * AF_S.h, T_BG);
         if (V[i] && V[i][0] != '-') {
-            /* The previous renderer always drew value=0, so the knob ring
-             * appeared empty even while the encoder changed the parameter. */
-            ui_knob(10, 0, clamp(value[i],0,127), 0, 127, -1,
-                    orch_ui_section[i], 0);
             cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
             cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
+            if(value[i]>=0) {
+                /* Live values drive the encoder ring; negative means the control is not wired. */
+                ui_knob(10, 0, clamp(value[i],0,127), 0, 127, -1,
+                        orch_ui_section[i], 0);
+            } else {
+                cv_text(30 - text_w(&AF_S,"N/A")/2, KN_W + 2*AF_S.h, &AF_S, "N/A", T_DIM);
+            }
         } else {
             cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
-            cv_text(30 - text_w(&AF_S,"—")/2, KN_W + AF_S.h, &AF_S, "—", T_DIM);
+            cv_text(30 - text_w(&AF_S,"-")/2, KN_W + AF_S.h, &AF_S, "-", T_DIM);
         }
         cv_blit(i * 60u, 150u);
     }
@@ -335,7 +362,7 @@ static void orch_ui_home(void)
     str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
     cv_text_r(230,114,&AF_S,total,T_MID,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
+    orch_ui_footer("PART","INSTRUMENT","EXPR","CC2", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767);
 }
 static const char *orch_ui_family_name(orch_instrument_t instrument)
 {
@@ -398,8 +425,9 @@ static void orch_ui_part(void)
     ui_cat(range,sizeof range,hi);
     cv_text_r(230,101,&AF_S,range,T_TEXT,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42,
-                   (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)(ORCH_UI_INSTRUMENTS-1u), 0, 0);
+    orch_ui_footer("PART","INSTRUMENT","EXPR","CC2", orch_ui_selected_part*42,
+                   (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)(ORCH_UI_INSTRUMENTS-1u),
+                   orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767);
 }
 static void orch_ui_envelope(void)
 {
@@ -484,7 +512,7 @@ static void orch_ui_performance(void)
         cv_text_r(230,115,&AF_S,"CC2 EXCITATION",T_MID,T_BG);
     }
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("CC11","CC2","PART","—", orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767, orch_ui_selected_part*42, 0);
+    orch_ui_footer("CC11","CC2","PART","-", orch_ui_expression[orch_ui_selected_part]*127/32767, orch_ui_excitation[orch_ui_selected_part]*127/32767, orch_ui_selected_part*42, -1);
 }
 static void orch_ui_tonnetz(void)
 {
@@ -617,9 +645,9 @@ static void orch_ui_space(void)
         cv_rect(x-2,88,4,3,T_MID);
     }
     cv_text(10,109,&AF_S,"SHARED STEREO REVERB",T_TEXT);
-    cv_text_r(230,109,&AF_S,"API PENDING",T_ACCENT,T_BG);
+    cv_text_r(230,109,&AF_S,"REVERB N/A",T_ACCENT,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("—","—","—","—",0,0,0,0);
+    orch_ui_footer("ROOM","DECAY","DAMP","WET",-1,-1,-1,-1);
 }
 static void orch_ui_draw(void)
 {
@@ -631,11 +659,11 @@ static void orch_ui_draw(void)
     else if(sys.page==2u) orch_ui_space();
     else if(sys.page==7u) draw_midi();
     else { orch_ui_home(); }
-    ui_status(sys.page==0u?"ORCH  •  CONDUCTOR":
-              sys.page==11u?"PART  •  STAGE":
-              sys.page==1u?"ENVELOPE  •  PLAYER":
-              sys.page==8u?"PERFORMANCE  •  EXPRESSION":
-              sys.page==9u?"TONNETZ  •  SEQUENCE / ARP":
-              sys.page==7u?"MIDI  •  TRANSPORT":"SPACE  •  SHARED ROOM");
+    ui_status(sys.page==0u?"ORCH / CONDUCTOR":
+              sys.page==11u?"PART / STAGE":
+              sys.page==1u?"ENVELOPE / PLAYER":
+              sys.page==8u?"PERFORMANCE / EXPRESSION":
+              sys.page==9u?"TONNETZ / SEQUENCE / ARP":
+              sys.page==7u?"MIDI / TRANSPORT":"SPACE / SHARED ROOM");
 }
 #endif
