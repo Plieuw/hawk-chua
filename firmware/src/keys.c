@@ -239,9 +239,11 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
     switch (cc) {
     case 0: bank_msb = (uint8_t)v; break;        /* BANK SELECT MSB, LSB: the bank for the next program change */
     case 32: bank_lsb = (uint8_t)v; break;
-    case 1:                                      /* MODULATION: the mod wheel (feg.c mw_block, the EDIT page) */
+    case 1:                                      /* ORCH does not use legacy mod-wheel parameter routing. */
+#if !FELUCCA_ORCH
         sys.mw = (uint8_t)v;
         sys.mw_seen = 1;
+#endif
         break;
     case 7: mcc.vol = (uint8_t)v; break;         /* MAIN VOLUME (100: as it was; synth_render) */
     case 10: mcc.pan = (uint8_t)v; break;        /* PAN: the balance */
@@ -434,6 +436,8 @@ static void keys_init(void)
         kb_note[k] = KB_SILENT;
 }
 
+#if !FELUCCA_ORCH
+/* Legacy synth-only parameter modulation. ORCH uses instrument excitation and expression instead. */
 /* the MOD ENV on a parameter (sys.menv_target, not the pitch): one envelope for the instrument, from 0 again at each
  * note (as noise.c's per voice: LENGTH, SKEW, BEND), HEIGHT the most it moves the parameter (up, or down: bit 7), on
  * top of where its knob is; given back as it falls (only what it moved: the knob may be turned meanwhile) */
@@ -483,6 +487,7 @@ static void menv_param(void)
         menv_p.moved = (int16_t)(now - base);
     }
 }
+#endif
 
 static void keys_block_(void);
 static void keys_block(void)                     /* (A's sound in sys while the keys play: B edited swapped out, back) */
@@ -540,8 +545,10 @@ static void keys_block_(void)
             c = kar.steplen / 4u;
         env_cap = c;
     }
+#if !FELUCCA_ORCH
     menv_param();
     feg_block(CTL, voice_clock);
     mw_block();
-    tape_block();                 /* (voice_clock: the note ons, the arpeggiator's too) */
+    tape_block();                 /* legacy synth modulation / tape FX only */
+#endif
 }
