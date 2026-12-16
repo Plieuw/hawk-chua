@@ -68,7 +68,7 @@ int main(void)
     queued=orch_sequence_step(0u,0u,1000u,24u);
     assert(queued==8u); /* four arp note-ons plus their four note-offs */
     orch_sequence_get_stats(&ss);
-    assert(ss.steps==1u && ss.queued_events==8u && ss.rejected_events==0u);
+    assert(ss.steps==1u && ss.generated_intents==4u && ss.queued_events==8u && ss.rejected_events==0u);
     orch_get_stats(&es);
     assert(es.event_overflows==0u);
     orch_render_q15(audio,1u);
@@ -91,7 +91,7 @@ int main(void)
     queued=orch_sequence_step(0u,0u,1000u,24u);
     assert(queued==16u); /* bounded eight-note/two-octave pass, paired note-offs */
     orch_sequence_get_stats(&ss);
-    assert(ss.queued_events==16u && ss.rejected_events==0u);
+    assert(ss.generated_intents==4u && ss.queued_events==16u && ss.rejected_events==0u);
     orch_get_stats(&es);
     assert(es.event_overflows==0u);
     puts("ORCH sequence: Tonnetz lanes -> chord-pattern ARP / ornament layer separation: ok");
