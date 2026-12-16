@@ -237,26 +237,33 @@ static void orch_ui_part(void)
     orch_ui_plot_begin();
     cv_text(10,3,&AF_S,"SECTION / STAGE",T_THEME);
     cv_text_r(230,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_TEXT,T_BG);
-    /* Simplified top-down stage: four section bays around the conductor. */
-    cv_line(42,43,198,43,T_LINE);
-    cv_line(42,43,26,82,T_LINE);
-    cv_line(198,43,214,82,T_LINE);
-    cv_line(26,82,214,82,T_LINE);
-    cv_line(64,49,176,49,T_LINE);
-    cv_line(64,49,52,76,T_LINE);
-    cv_line(176,49,188,76,T_LINE);
-    cv_line(52,76,188,76,T_LINE);
+    /* Stage map: four compact section stands around the conductor.
+     * Full instrument identity is shown separately to avoid clipped labels. */
+    cv_text(10,25,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME);
+    cv_text_r(230,25,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[orch_ui_selected_part]],T_TEXT,T_BG);
+    cv_line(32,43,208,43,T_LINE);
+    cv_line(32,43,18,80,T_LINE);
+    cv_line(208,43,222,80,T_LINE);
+    cv_line(18,80,222,80,T_LINE);
+    cv_line(55,49,185,49,T_LINE);
+    cv_line(55,49,43,74,T_LINE);
+    cv_line(185,49,197,74,T_LINE);
+    cv_line(43,74,197,74,T_LINE);
     for(i=0;i<4u;i++) {
-        int32_t bx=38+(int32_t)i*45;
+        int32_t bx=31+(int32_t)i*45;
         uint8_t active=(uint8_t)(i==orch_ui_selected_part);
-        cv_rect(bx,55,34,17,active?orch_ui_section[i]:T_SURF);
-        cv_text(bx+4,59,&AF_S,orch_ui_part_name[i],active?T_BG:T_TEXT);
+        cv_rect(bx,54,38,18,active?orch_ui_section[i]:T_SURF);
+        cv_rect(bx+3,57,4,12,orch_ui_section[i]);
+        cv_text(bx+10,59,&AF_S,i==0u?"BASS":i==1u?"CELLO":i==2u?"VIOLA":"VNL",
+                active?T_BG:T_TEXT);
     }
-    cv_rect(112,29,16,8,T_THEME);
-    cv_text(101,86,&AF_S,"CONDUCTOR",T_MID);
-    cv_text(8,101,&AF_S,"PLAYING RANGE",T_THEME);
-    cv_rect(8,111,224,6,T_LINE);
-    cv_rect(x,111,w>1?w:2,6,orch_ui_section[orch_ui_selected_part]);
+    cv_rect(112,31,16,8,T_THEME);
+    cv_line(120,39,120,44,T_THEME);
+    cv_text(99,84,&AF_S,"CONDUCTOR",T_MID);
+    cv_text(8,99,&AF_S,"PLAYING RANGE",T_THEME);
+    cv_rect(8,110,224,7,T_LINE);
+    cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
+    cv_line(8,119,232,119,T_LINE);
     cv_blit(0,PLOT_Y);
     orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
 }
@@ -328,36 +335,50 @@ static void orch_ui_tonnetz(void)
     orch_ui_plot_begin();
     if(sys.page==9u) {
         cv_text(8,3,&AF_S,"TONNETZ / HARMONIC PATH",T_TEXT);
-        /* Compact triangular lattice: the path operations remain visible as
-         * a connected musical route, not a row of unrelated step boxes. */
+        /* Tonnetz as a connected harmonic map. Each selected step is
+         * numbered in sequence order; colour marks the active path. */
         for(i=0;i<4u;i++) {
-            cv_line(24+(int32_t)i*28,48,52+(int32_t)i*28,32,T_LINE);
-            cv_line(24+(int32_t)i*28,48,52+(int32_t)i*28,64,T_LINE);
-            cv_line(52+(int32_t)i*28,32,80+(int32_t)i*28,48,T_LINE);
-            cv_line(52+(int32_t)i*28,64,80+(int32_t)i*28,48,T_LINE);
+            int32_t lx=24+(int32_t)i*28;
+            cv_line(lx,48,lx+28,32,T_LINE);
+            cv_line(lx,48,lx+28,64,T_LINE);
+            cv_line(lx+28,32,lx+56,48,T_LINE);
+            cv_line(lx+28,64,lx+56,48,T_LINE);
         }
+        cv_line(52,32,52,64,T_LINE);
+        cv_line(108,32,108,64,T_LINE);
+        cv_line(164,32,164,64,T_LINE);
         for(i=0;i<8u;i++) {
             uint8_t active=(uint8_t)(i<cfg.tonnetz.step_count);
             uint8_t t=cfg.tonnetz.steps[i].transform;
             int32_t x=nx[i], y=ny[i];
-            if(i && active && i<=cfg.tonnetz.step_count)
+            if(i && active && i<cfg.tonnetz.step_count)
                 cv_line(nx[i-1u],ny[i-1u],x,y,
-                        i==orch_ui_tonnetz_step?T_ACCENT:T_THEME);
-            if(i==orch_ui_tonnetz_step) cv_rect(x-10,y-9,20,18,T_SURF);
-            cv_rect(x-3,y-3,6,6,active?T_THEME:T_DIM);
-            cv_text(x-3,y+7,&AF_S,tr[t<4u?t:0u],
-                    i==orch_ui_tonnetz_step?T_ACCENT:active?T_TEXT:T_DIM);
+                        (i==orch_ui_tonnetz_step || i-1u==orch_ui_tonnetz_step)?T_ACCENT:T_THEME);
+            if(i==orch_ui_tonnetz_step) {
+                cv_rect(x-9,y-9,18,18,T_SURF);
+                cv_rect(x-7,y-7,14,14,T_ACCENT);
+            } else cv_rect(x-4,y-4,8,8,active?T_THEME:T_DIM);
+            cv_text(x-2,y+7,&AF_S,tr[t<4u?t:0u],
+                    i==orch_ui_tonnetz_step?T_BG:active?T_TEXT:T_DIM);
+            if(active) {
+                char step_no[4];
+                fmt_int(step_no,(int32_t)i+1);
+                cv_text(x-2,y-17,&AF_S,step_no,T_MID);
+            }
         }
-        cv_text(8,83,&AF_S,"P PARALLEL   L LEADING   R RELATIVE",T_MID);
+        cv_text(8,82,&AF_S,"H HOLD   P PARALLEL   L LEADING   R RELATIVE",T_MID);
+        /* Four persistent orchestral lanes; muted lanes remain visible. */
         for(i=0;i<4u;i++) {
-            int32_t y=94+(int32_t)i*7;
-            cv_text(8,y,&AF_S,lane[i],orch_ui_section[i]);
-            cv_line(22,y+3,230,y+3,T_LINE);
-            if(cfg.tonnetz.lane_mask&(1u<<i)) {
+            int32_t y=94+(int32_t)i*6;
+            uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
+            cv_rect(9,y,5,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_text(18,y-1,&AF_S,lane[i],enabled?T_TEXT:T_DIM);
+            cv_line(34,y+2,230,y+2,T_LINE);
+            if(enabled) {
                 uint32_t step;
                 for(step=0;step<8u;step++)
                     if(step<cfg.tonnetz.step_count)
-                        cv_rect(27+(int32_t)step*25,y+1,7,5,orch_ui_section[i]);
+                        cv_rect(39+(int32_t)step*23,y,7,4,orch_ui_section[i]);
             }
         }
         cv_blit(0,PLOT_Y);
