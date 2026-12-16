@@ -100,6 +100,11 @@ static int orch_ui_control_page(void)
         if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(2u); }
         return 1;
     }
+    if(sys.page==2u) {
+        /* Shared-room controls are not wired yet. Consume the encoders here so
+         * the legacy CHUA FX controls cannot change behind the ORCH SPACE page. */
+        return 1;
+    }
     if(sys.page==9u) {
         orch_sequence_config_t cfg;
         uint8_t count, step, transform, velocity, gate;
@@ -266,37 +271,80 @@ static void orch_ui_performance(void)
 static void orch_ui_tonnetz(void)
 {
     orch_sequence_config_t cfg;
+    static const int16_t nx[9] = {24,52,80,108,136,164,192,216,120};
+    static const int16_t ny[9] = {48,32,48,32,48,32,48,32,72};
+    static const char *const tr[] = {"H","P","L","R"};
+    static const char *const lane[] = {"B","T","A","S"};
     uint32_t i;
     char v[8];
-    static const char *const tr[] = {"H","P","L","R"};
-    orch_sequence_get_config(&cfg);
+    (void)orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,sys.page==6u?"TONNETZ / ARTICULATION":"TONNETZ / HARMONIC PATH",T_TEXT);
-    for(i=0;i<8u;i++) {
-        uint32_t step=i;
-        int32_t x=9+(int32_t)i*28;
-        uint8_t active=(uint8_t)(step<cfg.tonnetz.step_count);
-        uint8_t t=cfg.tonnetz.steps[step].transform;
-        if(step==orch_ui_tonnetz_step) cv_rect(x-2,28,24,76,T_SURF);
-        cv_rect(x,35,18,5,T_LINE);
-        if(active) cv_rect(x,35,(int32_t)cfg.tonnetz.steps[step].velocity*18/127,5,T_THEME);
-        cv_text(x+5,45,&AF_S,tr[t<4u?t:0u],step==orch_ui_tonnetz_step?T_ACCENT:T_TEXT);
-        fmt_int(v,(int32_t)cfg.tonnetz.steps[step].gate);
-        cv_text(x+2,59,&AF_S,v,T_MID);
-        cv_line(x+9,75,x+9,91,T_LINE);
-        cv_rect(x+5,88,8,4,(cfg.tonnetz.lane_mask&(1u<<(i%4u)))?orch_ui_section[i%4u]:T_DIM);
-    }
-    if(sys.page==6u) {
-        fmt_int(v,(int32_t)cfg.arp.probability); cv_text(8,105,&AF_S,"PROB",T_MID); cv_text(34,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.ornament_density); cv_text(78,105,&AF_S,"DENS",T_MID); cv_text(106,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.staccato_gate); cv_text(148,105,&AF_S,"STA",T_MID); cv_text(174,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.spiccato_gate); cv_text(198,105,&AF_S,"SPI",T_MID); cv_text(222,105,&AF_S,v,T_TEXT);
-        cv_blit(0,PLOT_Y);
-        orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
-    } else {
-        cv_text(8,105,&AF_S,"STEP / TRANSFORM / VELOCITY / GATE",T_MID);
+    if(sys.page==9u) {
+        cv_text(8,3,&AF_S,"TONNETZ / HARMONIC PATH",T_TEXT);
+        /* Compact triangular lattice: the path operations remain visible as
+         * a connected musical route, not a row of unrelated step boxes. */
+        for(i=0;i<4u;i++) {
+            cv_line(24+(int32_t)i*28,48,52+(int32_t)i*28,32,T_LINE);
+            cv_line(24+(int32_t)i*28,48,52+(int32_t)i*28,64,T_LINE);
+            cv_line(52+(int32_t)i*28,32,80+(int32_t)i*28,48,T_LINE);
+            cv_line(52+(int32_t)i*28,64,80+(int32_t)i*28,48,T_LINE);
+        }
+        for(i=0;i<8u;i++) {
+            uint8_t active=(uint8_t)(i<cfg.tonnetz.step_count);
+            uint8_t t=cfg.tonnetz.steps[i].transform;
+            int32_t x=nx[i], y=ny[i];
+            if(i && active && i<=cfg.tonnetz.step_count)
+                cv_line(nx[i-1u],ny[i-1u],x,y,
+                        i==orch_ui_tonnetz_step?T_ACCENT:T_THEME);
+            if(i==orch_ui_tonnetz_step) cv_rect(x-10,y-9,20,18,T_SURF);
+            cv_rect(x-3,y-3,6,6,active?T_THEME:T_DIM);
+            cv_text(x-3,y+7,&AF_S,tr[t<4u?t:0u],
+                    i==orch_ui_tonnetz_step?T_ACCENT:active?T_TEXT:T_DIM);
+        }
+        cv_text(8,83,&AF_S,"P PARALLEL   L LEADING   R RELATIVE",T_MID);
+        for(i=0;i<4u;i++) {
+            int32_t y=94+(int32_t)i*7;
+            cv_text(8,y,&AF_S,lane[i],orch_ui_section[i]);
+            cv_line(22,y+3,230,y+3,T_LINE);
+            if(cfg.tonnetz.lane_mask&(1u<<i)) {
+                uint32_t step;
+                for(step=0;step<8u;step++)
+                    if(step<cfg.tonnetz.step_count)
+                        cv_rect(27+(int32_t)step*25,y+1,7,5,orch_ui_section[i]);
+            }
+        }
         cv_blit(0,PLOT_Y);
         orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE");
+    } else {
+        /* This firmware branch currently implements articulation/ornament
+         * controls here, not the separate chord-pattern ARP engine. Make that
+         * distinction explicit while giving the four source lanes a score view. */
+        cv_text(8,3,&AF_S,"ARP / ORNAMENT PERFORMANCE",T_TEXT);
+        for(i=0;i<4u;i++) {
+            int32_t y=39+(int32_t)i*15;
+            uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
+            cv_text(8,y,&AF_S,lane[i],enabled?orch_ui_section[i]:T_DIM);
+            cv_line(24,y+4,230,y+4,T_LINE);
+            cv_rect(30,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(48,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(66,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(84,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(102,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(120,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(138,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+            cv_rect(156,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+        }
+        cv_text(8,103,&AF_S,"PROB / DENSITY / STACCATO / SPICCATO",T_MID);
+        fmt_int(v,(int32_t)cfg.arp.probability);
+        cv_rect(8,114,52,4,T_LINE); cv_rect(8,114,(int32_t)cfg.arp.probability*52/127,4,T_THEME);
+        fmt_int(v,(int32_t)cfg.arp.ornament_density);
+        cv_rect(66,114,52,4,T_LINE); cv_rect(66,114,(int32_t)cfg.arp.ornament_density*52/127,4,T_THEME);
+        fmt_int(v,(int32_t)cfg.arp.staccato_gate);
+        cv_rect(124,114,48,4,T_LINE); cv_rect(124,114,(int32_t)cfg.arp.staccato_gate*48/100,4,T_THEME);
+        fmt_int(v,(int32_t)cfg.arp.spiccato_gate);
+        cv_rect(180,114,48,4,T_LINE); cv_rect(180,114,(int32_t)cfg.arp.spiccato_gate*48/100,4,T_THEME);
+        cv_blit(0,PLOT_Y);
+        orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
     }
 }
 static void orch_ui_space(void)
@@ -310,10 +358,10 @@ static void orch_ui_space(void)
     cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
     cv_line(120,42,120,88,T_MID);
     cv_text(8,99,&AF_S,"ONE STEREO ROOM",T_TEXT);
-    cv_text_r(232,99,&AF_S,"4 SECTION SENDS",T_THEME,T_BG);
+    cv_text_r(232,99,&AF_S,"CONTROLS PENDING",T_ACCENT,T_BG);
     cv_line(8,115,232,115,T_LINE);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("ROOM","DECAY","DAMP","WET");
+    orch_ui_footer("—","—","—","—");
 }
 static void orch_ui_draw(void)
 {
