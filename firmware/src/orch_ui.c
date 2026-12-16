@@ -38,16 +38,40 @@ static void orch_ui_hot(uint32_t cell)
     ui_hot_ms=fm1_ms;
 }
 /* Called from the existing main-loop encoder dispatcher only. */
+static void orch_ui_get_range(uint8_t part,uint8_t *low,uint8_t *high)
+{
+    orch_sequence_config_t cfg;
+    uint8_t lane;
+    *low=0u; *high=127u;
+    if(!orch_sequence_get_config(&cfg)) return;
+    for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
+        if(cfg.tonnetz.part[lane]==part) {
+            *low=cfg.tonnetz.low[lane];
+            *high=cfg.tonnetz.high[lane];
+            return;
+        }
+    }
+}
+static uint8_t orch_ui_family(uint8_t part)
+{
+    orch_sequence_config_t cfg;
+    uint8_t lane;
+    if(!orch_sequence_get_config(&cfg)) return ORCH_ARP_FAMILY_STRINGS;
+    for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
+        if(cfg.tonnetz.part[lane]==part) return cfg.family[lane];
+    }
+    return ORCH_ARP_FAMILY_STRINGS;
+}
+/* Main-loop only: every page edits a bounded public control API. */
 static int orch_ui_control_page(void)
 {
     int32_t d;
     orch_envelope_t e;
+    orch_sequence_config_t cfg;
+    uint8_t low,high;
     if(sys.page==0u) {
         d=ui_enc(EN_K1);
-        if(d) {
-            orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u);
-            orch_ui_hot(0u);
-        }
+        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(0u); }
         d=ui_enc(EN_K2);
         if(d) {
             uint32_t i=(uint32_t)orch_ui_instrument_index[orch_ui_selected_part];
@@ -55,23 +79,40 @@ static int orch_ui_control_page(void)
             orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
             orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
             orch_ui_hot(1u);
+        }
+        d=ui_enc(EN_K3);
+        if(d) {
+            orch_ui_get_range(orch_ui_selected_part,&low,&high);
+            if(d>0) { low=(uint8_t)(low>115u?127u:low+12u); high=(uint8_t)(high>115u?127u:high+12u); }
+            else { low=(uint8_t)(low<12u?0u:low-12u); high=(uint8_t)(high<12u?0u:high-12u); }
+            if(low>high) low=high;
+            orch_sequence_set_part_range(orch_ui_selected_part,low,high);
+            orch_ui_hot(2u);
+        }
+        d=ui_enc(EN_K4);
+        if(d) {
+            int32_t value=(int32_t)orch_get_player_expression(orch_ui_selected_part)+d*258;
+            orch_set_player_expression(orch_ui_selected_part,(uint16_t)clamp(value,0,32767));
+            orch_ui_hot(3u);
         }
         return 1;
     }
     if(sys.page==11u) {
+        if(!orch_sequence_get_config(&cfg)) return 1;
         d=ui_enc(EN_K1);
-        if(d) {
-            orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u);
-            orch_ui_hot(0u);
-        }
+        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(0u); }
         d=ui_enc(EN_K2);
         if(d) {
-            uint32_t i=(uint32_t)orch_ui_instrument_index[orch_ui_selected_part];
-            i=(i+ORCH_UI_INSTRUMENTS+(d>0?1u:ORCH_UI_INSTRUMENTS-1u))%ORCH_UI_INSTRUMENTS;
-            orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
-            orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
+            int32_t pan=(int32_t)orch_get_part_pan(orch_ui_selected_part)+d*512;
+            orch_set_part_pan(orch_ui_selected_part,(uint16_t)clamp(pan,0,32767));
             orch_ui_hot(1u);
         }
+        orch_ui_get_range(orch_ui_selected_part,&low,&high);
+        d=ui_enc(EN_K3);
+        if(d) { low=(uint8_t)clamp((int32_t)low+d,0,(int32_t)high); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4);
+        if(d) { high=(uint8_t)clamp((int32_t)high+d,(int32_t)low,127); orch_ui_hot(3u); }
+        orch_sequence_set_part_range(orch_ui_selected_part,low,high);
         return 1;
     }
     if(sys.page==1u) {
@@ -85,24 +126,16 @@ static int orch_ui_control_page(void)
     }
     if(sys.page==8u) {
         d=ui_enc(EN_K1);
-        if(d) {
-            orch_ui_expression[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_expression[orch_ui_selected_part]+d*258,0,32767);
-            orch_set_player_expression(orch_ui_selected_part,orch_ui_expression[orch_ui_selected_part]);
-            orch_ui_hot(0u);
-        }
+        if(d) { int32_t v=(int32_t)orch_get_player_expression(orch_ui_selected_part)+d*258; orch_set_player_expression(orch_ui_selected_part,(uint16_t)clamp(v,0,32767)); orch_ui_hot(0u); }
         d=ui_enc(EN_K2);
-        if(d) {
-            orch_ui_excitation[orch_ui_selected_part]=(uint16_t)clamp((int32_t)orch_ui_excitation[orch_ui_selected_part]+d*258,0,32767);
-            orch_set_player_breath(orch_ui_selected_part,orch_ui_excitation[orch_ui_selected_part]);
-            orch_ui_hot(1u);
-        }
-        d=ui_enc(EN_K3);
-        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(2u); }
+        if(d) { int32_t v=(int32_t)orch_get_player_breath(orch_ui_selected_part)+d*258; orch_set_player_breath(orch_ui_selected_part,(uint16_t)clamp(v,0,32767)); orch_ui_hot(1u); }
+        if(!orch_sequence_get_config(&cfg)) return 1;
+        d=ui_enc(EN_K3); if(d) { uint8_t p=(uint8_t)clamp((int32_t)cfg.arp.probability+d*3,0,127); orch_sequence_set_arp_performance(p,cfg.arp.ornament_density,cfg.arp.staccato_gate,cfg.arp.spiccato_gate); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4); if(d) { uint8_t den=(uint8_t)clamp((int32_t)cfg.arp.ornament_density+d*3,0,127); orch_sequence_set_arp_performance(cfg.arp.probability,den,cfg.arp.staccato_gate,cfg.arp.spiccato_gate); orch_ui_hot(3u); }
         return 1;
     }
     if(sys.page==9u) {
-        orch_sequence_config_t cfg;
-        uint8_t count, step, transform, velocity, gate;
+        uint8_t count,step,transform,velocity,gate;
         if(!orch_sequence_get_config(&cfg)) return 1;
         count=cfg.tonnetz.step_count?cfg.tonnetz.step_count:1u;
         if(orch_ui_tonnetz_step>=count) orch_ui_tonnetz_step=0u;
@@ -110,26 +143,20 @@ static int orch_ui_control_page(void)
         transform=cfg.tonnetz.steps[step].transform;
         velocity=cfg.tonnetz.steps[step].velocity;
         gate=cfg.tonnetz.steps[step].gate;
-        d=ui_enc(EN_K1);
-        if(d) { orch_ui_tonnetz_step=(uint8_t)((step+count+(d>0?1u:count-1u))%count); step=orch_ui_tonnetz_step; transform=cfg.tonnetz.steps[step].transform; velocity=cfg.tonnetz.steps[step].velocity; gate=cfg.tonnetz.steps[step].gate; orch_ui_hot(0u); }
-        d=ui_enc(EN_K2);
-        if(d) { transform=(uint8_t)((transform+4u+(d>0?1u:3u))%4u); orch_ui_hot(1u); }
-        d=ui_enc(EN_K3);
-        if(d) { velocity=(uint8_t)clamp((int32_t)velocity+d*3,1,127); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4);
-        if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(3u); }
+        d=ui_enc(EN_K1); if(d) { orch_ui_tonnetz_step=(uint8_t)((step+count+(d>0?1u:count-1u))%count); step=orch_ui_tonnetz_step; transform=cfg.tonnetz.steps[step].transform; velocity=cfg.tonnetz.steps[step].velocity; gate=cfg.tonnetz.steps[step].gate; orch_ui_hot(0u); }
+        d=ui_enc(EN_K2); if(d) { transform=(uint8_t)((transform+4u+(d>0?1u:3u))%4u); orch_ui_hot(1u); }
+        d=ui_enc(EN_K3); if(d) { velocity=(uint8_t)clamp((int32_t)velocity+d*3,1,127); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4); if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(3u); }
         (void)orch_sequence_set_step(step,transform,velocity,gate);
         return 1;
     }
     if(sys.page==6u) {
-        orch_sequence_config_t cfg;
         uint8_t probability,density,staccato,spiccato;
         if(!orch_sequence_get_config(&cfg)) return 1;
         orch_sequence_set_arp_enabled(1u);
         probability=cfg.arp.probability; density=cfg.arp.ornament_density;
-        staccato=cfg.arp.staccato_gate; spiccato=cfg.arp.spiccato_gate;
-        if(staccato<5u) staccato=55u;
-        if(spiccato<5u) spiccato=35u;
+        staccato=cfg.arp.staccato_gate<5u?55u:cfg.arp.staccato_gate;
+        spiccato=cfg.arp.spiccato_gate<5u?35u:cfg.arp.spiccato_gate;
         d=ui_enc(EN_K1); if(d) { probability=(uint8_t)clamp((int32_t)probability+d*3,0,127); orch_ui_hot(0u); }
         d=ui_enc(EN_K2); if(d) { density=(uint8_t)clamp((int32_t)density+d*3,0,127); orch_ui_hot(1u); }
         d=ui_enc(EN_K3); if(d) { staccato=(uint8_t)clamp((int32_t)staccato+d*5,5,100); orch_ui_hot(2u); }
@@ -137,9 +164,17 @@ static int orch_ui_control_page(void)
         orch_sequence_set_arp_performance(probability,density,staccato,spiccato);
         return 1;
     }
+    if(sys.page==2u) {
+        static const orch_reverb_param_t p[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
+        uint8_t i;
+        for(i=0u;i<4u;i++) {
+            d=ui_enc((uint8_t)(EN_K1+i));
+            if(d) { int32_t value=(int32_t)orch_reverb_get_control(p[i])+d; orch_reverb_set_control(p[i],(uint8_t)clamp(value,0,127)); orch_ui_hot(i); }
+        }
+        return 1;
+    }
     return 0;
 }
-
 static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
 {
     static const char *const L[4] = {"1", "2", "3", "4"};
