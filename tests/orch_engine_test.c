@@ -22,7 +22,7 @@ static void render_discard(uint32_t frames)
 }
 int main(void)
 {
-    int32_t audio[256*2], violin_audio[128], trumpet_audio[128];
+    int32_t audio[256*2], violin_audio[128], trumpet_audio[128], soft_audio[64];
     orch_stats_t s;
     unsigned i;
     orch_init();
@@ -99,6 +99,27 @@ int main(void)
     orch_render_q15(audio,64);
     memcpy(trumpet_audio,audio,sizeof trumpet_audio);
     assert(memcmp(violin_audio,trumpet_audio,sizeof violin_audio)!=0);
+    /* Velocity changes the spectrum as well as loudness: after compensating
+       for the nominal velocity gain, the soft and hard attacks still differ. */
+    orch_init();
+    orch_set_instrument(0u,ORCH_VIOLIN);
+    assert(orch_enqueue_note_on(60u,60u,32u,0u));
+    orch_render_q15(audio,32u);
+    for(i=0u;i<32u;i++) soft_audio[i]=audio[i*2u];
+    orch_init();
+    orch_set_instrument(0u,ORCH_VIOLIN);
+    assert(orch_enqueue_note_on(60u,60u,120u,0u));
+    orch_render_q15(audio,32u);
+    {
+        uint8_t spectral_change=0u;
+        for(i=0u;i<32u;i++) {
+            int64_t soft_scaled=(int64_t)soft_audio[i]*120;
+            int64_t hard_scaled=(int64_t)audio[i*2u]*32;
+            int64_t delta=soft_scaled-hard_scaled;
+            if(delta>200 || delta< -200) spectral_change=1u;
+        }
+        assert(spectral_change);
+    }
     /* Canonical events are applied at their absolute frame inside a render block.
        Unique note IDs distinguish overlapping same-pitch notes. */
     orch_init();
