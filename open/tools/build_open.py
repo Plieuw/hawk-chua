@@ -426,7 +426,7 @@ def main():
     if syms.get("hc_ovl_start") != OVL_VMA or len(ovl) != want or not ovl:
         raise SystemExit(f"the overlay: {len(ovl)} B at {syms.get('hc_ovl_start', 0):#x}, the link says {want} B at {OVL_VMA:#x}")
     total = DATA_HEAD + len(ovl)
-    head = struct.pack("<IHHIIIII32s4s", 0x41444348, 1, 64, total, zlib.crc32(ovl) & 0xFFFFFFFF, 0xFFFFFFFF, OVL_VMA,
+    head = struct.pack("<IHHIIIII32s4s", 0x4144524F, 1, 64, total, zlib.crc32(ovl) & 0xFFFFFFFF, 0xFFFFFFFF, OVL_VMA,
                        len(ovl), bytes.fromhex(bid), b"ORCH")
     data = head + b"\xff" * (DATA_HEAD - len(head)) + ovl
     data_out = (a.out.parent if a.out else build / "generated") / "orch-engine-data.bin"
