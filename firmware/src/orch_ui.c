@@ -237,45 +237,69 @@ static void orch_ui_home(void)
     cv_blit(0,PLOT_Y);
     orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
 }
+static const char *orch_ui_family_name(orch_instrument_t instrument)
+{
+    if(instrument<=ORCH_CONTRABASS) return "BOWED STRINGS";
+    if(instrument<=ORCH_CONTRABASSOON) return "WOODWINDS";
+    if(instrument<=ORCH_TUBA) return "BRASS";
+    if(instrument<=ORCH_HARPSICHORD) return "CONTINUO";
+    return "ORCHESTRAL PERCUSSION";
+}
 static void orch_ui_part(void)
 {
     uint8_t low=0u, high=127u;
     int32_t x, w;
     uint32_t i;
-    orch_get_instrument_range(orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]],&low,&high);
+    char range[20], index[20], total[8], hi[8];
+    orch_instrument_t instrument=orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]];
+    orch_get_instrument_range(instrument,&low,&high);
     x=8+(int32_t)low*224/127;
     w=((int32_t)high-(int32_t)low)*224/127;
     orch_ui_plot_begin();
-    orch_ui_header("PART / STAGE","02");
-    /* Stage map: four compact section stands around the conductor.
-     * Full instrument identity is shown separately to avoid clipped labels. */
-    cv_text(10,25,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME);
-    cv_text_r(230,25,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[orch_ui_selected_part]],T_TEXT,T_BG);
-    cv_line(32,43,208,43,T_LINE);
-    cv_line(32,43,18,80,T_LINE);
-    cv_line(208,43,222,80,T_LINE);
-    cv_line(18,80,222,80,T_LINE);
-    cv_line(55,49,185,49,T_LINE);
-    cv_line(55,49,43,74,T_LINE);
-    cv_line(185,49,197,74,T_LINE);
-    cv_line(43,74,197,74,T_LINE);
+    orch_ui_header("PART / INSTRUMENT","02");
+    /* Score card: current part, orchestral family and instrument catalogue slot. */
+    cv_rect(9,23,222,25,T_SURF);
+    cv_rect(9,23,3,25,orch_ui_section[orch_ui_selected_part]);
+    cv_text(17,25,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME);
+    cv_text_r(226,25,&AF_S,orch_ui_family_name(instrument),T_MID,T_BG);
+    cv_text(17,36,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[orch_ui_selected_part]],T_TEXT);
+    fmt_int(index,(int32_t)orch_ui_instrument_index[orch_ui_selected_part]+1);
+    ui_cat(index,sizeof index," / ");
+    fmt_int(total,(int32_t)ORCH_UI_INSTRUMENTS);
+    ui_cat(index,sizeof index,total);
+    cv_text_r(226,36,&AF_S,index,T_THEME,T_BG);
+
+    /* Stable stage geometry keeps the four divisi parts easy to compare. */
+    cv_line(28,64,212,64,T_LINE);
+    cv_line(28,64,18,88,T_LINE);
+    cv_line(212,64,222,88,T_LINE);
+    cv_line(18,88,222,88,T_LINE);
+    cv_line(54,69,186,69,T_LINE);
+    cv_line(54,69,43,84,T_LINE);
+    cv_line(186,69,197,84,T_LINE);
+    cv_line(43,84,197,84,T_LINE);
     for(i=0;i<4u;i++) {
         int32_t bx=31+(int32_t)i*45;
         uint8_t active=(uint8_t)(i==orch_ui_selected_part);
-        cv_rect(bx,54,38,18,active?orch_ui_section[i]:T_SURF);
-        cv_rect(bx+3,57,4,12,orch_ui_section[i]);
-        cv_text(bx+10,59,&AF_S,i==0u?"BASS":i==1u?"CELLO":i==2u?"VIOLA":"VNL",
+        cv_rect(bx,72,38,14,active?orch_ui_section[i]:T_SURF);
+        cv_rect(bx+3,75,3,8,orch_ui_section[i]);
+        cv_text(bx+9,76,&AF_S,i==0u?"BASS":i==1u?"CELLO":i==2u?"VIOLA":"VNL",
                 active?T_BG:T_TEXT);
     }
-    cv_rect(112,31,16,8,T_THEME);
-    cv_line(120,39,120,44,T_THEME);
-    cv_text(99,84,&AF_S,"CONDUCTOR",T_MID);
-    cv_text(8,99,&AF_S,"PLAYING RANGE",T_THEME);
-    cv_rect(8,110,224,7,T_LINE);
-    cv_rect(x,110,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
-    cv_line(8,119,232,119,T_LINE);
+    cv_rect(112,56,16,7,T_THEME);
+    cv_line(120,63,120,68,T_THEME);
+    cv_text(99,91,&AF_S,"CONDUCTOR",T_MID);
+    cv_text(8,101,&AF_S,"PLAYABLE REGISTER",T_THEME);
+    cv_rect(8,111,224,6,T_LINE);
+    cv_rect(x,111,w>1?w:2,6,orch_ui_section[orch_ui_selected_part]);
+    fmt_int(range,(int32_t)low);
+    ui_cat(range,sizeof range," - ");
+    fmt_int(hi,(int32_t)high);
+    ui_cat(range,sizeof range,hi);
+    cv_text_r(230,101,&AF_S,range,T_TEXT,T_BG);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42, (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)ORCH_UI_INSTRUMENTS, 0, 0);
+    orch_ui_footer("PART","INSTRUMENT","—","—", orch_ui_selected_part*42,
+                   (int32_t)orch_ui_instrument_index[orch_ui_selected_part]*127/(int32_t)(ORCH_UI_INSTRUMENTS-1u), 0, 0);
 }
 static void orch_ui_envelope(void)
 {
