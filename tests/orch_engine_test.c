@@ -140,13 +140,15 @@ int main(void)
     /* The complete first-pass catalogue exposes practical registers for every family. */
     {
         uint8_t low=0u,high=0u;
-        assert(ORCH_INSTRUMENT_COUNT==38);
+        assert(ORCH_INSTRUMENT_COUNT==31);
         orch_get_instrument_range(ORCH_GLOCKENSPIEL,&low,&high);
         assert(low==79u && high==108u);
         orch_get_instrument_range(ORCH_TUBA,&low,&high);
         assert(low==28u && high==67u);
         orch_get_instrument_range(ORCH_TRIANGLE,&low,&high);
         assert(low==72u && high==108u);
+        orch_get_instrument_range(ORCH_HARPSICHORD,&low,&high);
+        assert(low==36u && high==96u);
     }
     orch_init();
     orch_set_instrument(0,ORCH_GLOCKENSPIEL);
@@ -199,10 +201,10 @@ int main(void)
         orch_reset_part_envelope(0u);
         assert(!orch_set_part_envelope(4u,&env));
     }
-    /* Plucked/struck profiles use a one-shot AD contour: they decay naturally even
+    /* Harpsichord and struck-percussion profiles use a one-shot AD contour: they decay naturally even
        while the key remains held, rather than sustaining like a bowed or blown part. */
     orch_init();
-    orch_set_instrument(0u,ORCH_PIANO);
+    orch_set_instrument(0u,ORCH_HARPSICHORD);
     assert(orch_enqueue_note_on(60u,60u,110u,0u));
     render_discard(120000u);
     orch_get_stats(&s); assert(s.active_voices==0u);
