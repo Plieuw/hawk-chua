@@ -320,7 +320,7 @@ void orch_init(void)
     for(i=0;i<ORCH_MAX_VOICES;i++) { voices[i].active=0; voices[i].env_q16=0u; }
     for(i=0;i<PARTS;i++) {
         player_expr[i]=32767u; player_breath[i]=32767u; part_instrument[i]=0u;
-        part_pan[i]=(uint16_t)(8192u+(uint32_t)i*8192u);
+        part_pan[i]=(uint16_t)(4096u+(uint32_t)i*8192u);
         part_envelope_override[i]=0u;
         part_envelope[i].attack_ms=25u; part_envelope[i].hold_ms=0u;
         part_envelope[i].decay_ms=120u; part_envelope[i].sustain_q15=26000u;
