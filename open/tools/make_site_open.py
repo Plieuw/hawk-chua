@@ -39,7 +39,7 @@ def main(fw, data, version, out):
     product = product_of(raw)
     if not re.fullmatch(r"FM-1_8\d{6}", product):
         raise SystemExit(f"{fw}: identity {product!r} is not an FM1 Open package (FM-1_8xxxxxx)")
-    if dat[:4] != b"HCDA":
+    if dat[:4] != b"ORDA":
         raise SystemExit(f"{data}: not ORCH's data")
     ident = json.loads((OPEN / "build" / "dx7" / "build-identity.json").read_text())   # tools/build_open.py
     if ident["product"] != product or not re.fullmatch(r"[0-9a-f]{64}", ident["build_id"]) or \
