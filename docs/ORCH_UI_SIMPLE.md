@@ -62,3 +62,7 @@ The renderer is main-loop display code only. It does not run in the audio callba
 3. Add PART instrument/register selection and preserve the Tonnetz lane assignments.
 4. Add PERFORMANCE and TONNETZ controls, keeping ornaments disabled by default.
 5. Add shared SPACE and complete scene persistence after the reverb implementation is selected.
+
+## Legacy modulation controls in ORCH mode
+
+The ORCH page map no longer exposes legacy MOD ENV, MOD FX, FREE EG/LFO, mod-wheel parameter routing or tape-FX controls. CC1 is ignored; CC11 Expression and CC2 instrument excitation remain live. B_ENV opens only ENVELOPE, B_FX opens only SPACE, B_LFO opens PERFORMANCE, and REC is disabled. The legacy HAWK CHUA build retains its original controls.
