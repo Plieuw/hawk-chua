@@ -66,3 +66,7 @@ The renderer is main-loop display code only. It does not run in the audio callba
 3. Add PART instrument/register selection and preserve the Tonnetz lane assignments.
 4. Add PERFORMANCE and TONNETZ controls, keeping ornaments disabled by default.
 5. Add shared SPACE and complete scene persistence after the reverb implementation is selected.
+
+The four footer encoder graphics must always reflect the live value supplied by the page. A previous regression called `ui_knob()` with a constant zero, so the controls looked visually empty while encoder input still changed the underlying parameter. The current footer takes four normalized 0–127 values and draws the corresponding ring position in the part colour. Do not change the encoder handlers to compensate for a drawing-only fault.
+
+The ARP page is a chord-pattern arpeggiator, separate from the instrument ornament transformer. It displays the actual lane order as a score and controls direction, subdivisions per Tonnetz step, gate and octave span. The pattern scheduler uses a fixed 16-event buffer (eight note-ons plus paired note-offs maximum), no heap allocation, and runs only at Tonnetz step boundaries. Pattern mode preserves each chord tone's part/section identity and parent event reference.
