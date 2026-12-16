@@ -42,7 +42,8 @@ static const int8_t FM1_KEYMAP[5][FM1_NCOL] = {
 #define LED_PLAY_GREEN_COL 8u    /* PLAY's green LED: not a key of the matrix */
 #define LED_PLAY_GREEN_ROW 1u
 #define fm1_led fm1_panel_leds
-static uint8_t fm1_led_dim[FM1_NCOL];   /* (the idle glow: the SDK's scan has none; kept for the UI, unused) */
+static uint8_t fm1_led_dim[FM1_NCOL];
+static uint8_t fm1_led_mid[FM1_NCOL]; /* compatibility buffer; the Open SDK exposes on/off LEDs only. */   /* (the idle glow: the SDK's scan has none; kept for the UI, unused) */
 static int fm1_led_anim_on(void) { return 0; }
 
 /* the control task's reading, once a frame (hc_sdk.c): the encoders' detents gathered, buttons' presses */
