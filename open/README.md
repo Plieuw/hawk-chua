@@ -10,7 +10,7 @@ ORCH is the FM-1's CPU-efficient playable orchestra. This target uses M-VAVE's o
 - MIDI clock, transport and SysEx support
 - FM1 Open audio output, panel, display, flash and official recovery/update path
 
-The Open SDK owns the transports. ORCH owns sound generation, orchestral parts, articulation, Tonnetz, sequence/ARP and the six-page UI. The former Chua oscillator, noise instruments, resonator/shimmer synth effects, legacy synth preset banks and tape recorder are not part of the ORCH sound path. Reverb remains the only effects layer in the orchestra design.
+The Open SDK owns the transports. ORCH owns sound generation, orchestral parts, articulation, Tonnetz, sequence/ARP and the six-page UI. The former Chua page navigation is bypassed: the panel exposes the six ORCH pages plus the dedicated MIDI/transport page. The former Chua oscillator, noise instruments, resonator/shimmer synth effects, legacy synth preset banks and tape recorder are not part of the ORCH sound path. Reverb remains the only effects layer in the orchestra design.
 
 ## Build and installation
 
