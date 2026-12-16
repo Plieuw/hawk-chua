@@ -304,31 +304,61 @@ static void orch_ui_part(void)
 static void orch_ui_envelope(void)
 {
     orch_envelope_t e;
-    char v[16];
-    orch_get_part_envelope(orch_ui_selected_part,&e);
+    orch_instrument_t instrument=orch_ui_instruments[orch_ui_instrument_index[orch_ui_selected_part]];
+    uint32_t total, a, h, d, rel;
+    int32_t x0=14, x1, x2, x3, x4=226;
+    int32_t y0=91, ypeak=39, ys;
+    char v[16], label[28];
+    (void)orch_get_part_envelope(orch_ui_selected_part,&e);
+    /* Fit all five temporal stages into the plot while preserving their
+       relative durations. The display is descriptive; it does not alter ADSR. */
+    a=e.attack_ms; h=e.hold_ms; d=e.decay_ms; rel=e.release_ms;
+    total=a+h+d+rel;
+    if(!total) total=1u;
+    x1=x0+(int32_t)(208u*a/total);
+    x2=x1+(int32_t)(208u*h/total);
+    x3=x2+(int32_t)(208u*d/total);
+    if(a && x1==x0) x1++;
+    if(h && x2==x1) x2++;
+    if(d && x3==x2) x3++;
+    if(x1>x4-6) x1=x4-6;
+    if(x2>x4-4) x2=x4-4;
+    if(x3>x4-2) x3=x4-2;
+    ys=y0-(int32_t)e.sustain_q15*52/32767;
     orch_ui_plot_begin();
-    orch_ui_header("ENVELOPE","03");
-    cv_line(12,104,228,104,T_LINE);
-    cv_line(12,28,12,104,T_LINE);
-    {
-        int32_t x0=12,y0=104;
-        int32_t x1=12+(int32_t)(e.attack_ms>4000u?4000u:e.attack_ms)*48/4000;
-        int32_t x2=x1+(int32_t)(e.decay_ms>4000u?4000u:e.decay_ms)*48/4000;
-        int32_t sy=104-(int32_t)e.sustain_q15*62/32767;
-        int32_t x3=210;
-        cv_line(x0,y0,x1,30,T_THEME);
-        cv_line(x1,30,x2,sy,T_THEME);
-        cv_line(x2,sy,x3,sy,T_THEME);
-        cv_line(x3,sy,228,104,T_THEME);
-        cv_rect(x1-2,28,4,4,T_ACCENT);
-        cv_rect(x2-2,sy-2,4,4,T_ACCENT);
-    }
-    fmt_int(v,(int32_t)e.attack_ms); cv_text(10,111,&AF_S,"A",T_MID); cv_text(20,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.decay_ms); cv_text(67,111,&AF_S,"D",T_MID); cv_text(77,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.sustain_q15*100/32767); cv_text(124,111,&AF_S,"S",T_MID); cv_text(134,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.release_ms); cv_text(178,111,&AF_S,"R",T_MID); cv_text(188,111,&AF_S,v,T_TEXT);
+    orch_ui_header("ENVELOPE / PLAYER","03");
+    cv_rect(9,22,222,12,T_SURF);
+    cv_rect(9,22,3,12,orch_ui_section[orch_ui_selected_part]);
+    cv_text(16,24,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[orch_ui_selected_part]],T_TEXT);
+    cv_text_r(226,24,&AF_S,e.one_shot?"ONE SHOT":"SUSTAIN",T_THEME,T_BG);
+
+    /* A-H-D-S-R contour: hold is now visible instead of being omitted. */
+    cv_line(x0,y0,x4,y0,T_LINE);
+    cv_line(x0,ypeak,x4,ypeak,T_LINE);
+    cv_line(x0,y0,x1,ypeak,T_THEME);
+    cv_line(x1,ypeak,x2,ypeak,T_THEME);
+    cv_line(x2,ypeak,x3,ys,T_THEME);
+    cv_line(x3,ys,x4-12,ys,T_THEME);
+    cv_line(x4-12,ys,x4,y0,T_THEME);
+    cv_line(x1,ypeak,x1,y0,T_LINE);
+    cv_line(x2,ypeak,x2,y0,T_LINE);
+    cv_line(x3,ys,x3,y0,T_LINE);
+    cv_rect(x1-2,ypeak-2,4,4,T_ACCENT);
+    cv_rect(x2-2,ypeak-2,4,4,T_ACCENT);
+    cv_rect(x3-2,ys-2,4,4,T_ACCENT);
+    cv_text(14,96,&AF_S,"0",T_MID);
+    cv_text_r(226,96,&AF_S,"TIME",T_MID,T_BG);
+
+    fmt_int(v,(int32_t)e.attack_ms); cv_text(8,111,&AF_S,"A",T_MID); cv_text(18,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.decay_ms); cv_text(63,111,&AF_S,"D",T_MID); cv_text(73,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.sustain_q15*100/32767); cv_text(119,111,&AF_S,"S",T_MID); cv_text(129,111,&AF_S,v,T_TEXT);
+    fmt_int(v,(int32_t)e.release_ms); cv_text(174,111,&AF_S,"R",T_MID); cv_text(184,111,&AF_S,v,T_TEXT);
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE", e.attack_ms*127/ORCH_ENVELOPE_MAX_MS, e.decay_ms*127/ORCH_ENVELOPE_MAX_MS, e.sustain_q15*127/32767, e.release_ms*127/ORCH_ENVELOPE_MAX_MS);
+    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE",
+        e.attack_ms*127/ORCH_ENVELOPE_MAX_MS,
+        e.decay_ms*127/ORCH_ENVELOPE_MAX_MS,
+        e.sustain_q15*127/32767,
+        e.release_ms*127/ORCH_ENVELOPE_MAX_MS);
 }
 static void orch_ui_performance(void)
 {
