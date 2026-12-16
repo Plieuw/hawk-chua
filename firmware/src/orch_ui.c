@@ -290,7 +290,7 @@ static void orch_ui_envelope(void)
 }
 static void orch_ui_performance(void)
 {
-    static const char *const pressure_name[]={"BOW ENERGY","BREATH","BRASS PRESSURE","STRIKE ENERGY","EXCITATION"};
+    static const char *const pressure_name[]={"BOW ENERGY","BREATH","BRASS PRESSURE","PLUCK ENERGY","STRIKE ENERGY"};
     uint8_t family=orch_ui_family(orch_ui_selected_part);
     uint8_t pressure=(uint8_t)(family<5u?family:4u);
     uint16_t expr=orch_get_player_expression(orch_ui_selected_part);
@@ -350,7 +350,6 @@ static void orch_ui_space(void)
     static const orch_reverb_param_t sends[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
     static const char *const names[4]={"BASS","CELLO","VIOLA","VIOLIN"};
     uint8_t i;
-    char v[8];
     orch_ui_plot_begin();
     cv_text(8,3,&AF_S,"SPACE / ONE SHARED STEREO ROOM",T_TEXT);
     cv_line(18,88,222,88,T_THEME);
@@ -366,7 +365,6 @@ static void orch_ui_space(void)
         cv_text(x,106,&AF_S,names[i],T_MID);
         cv_rect(x,117,48,4,T_LINE);
         cv_rect(x,117,(int32_t)(48u*value/127u),4,orch_ui_section[i]);
-        fmt_int(v,(int32_t)orch_reverb_get_control(p[i]));
     }
     cv_blit(0,PLOT_Y);
     orch_ui_footer("ROOM","DECAY","DAMP","WET");
