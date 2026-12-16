@@ -23,6 +23,8 @@ typedef struct {
     uint16_t allpass_len[2][ORCH_REVERB_ALLPASSES];
     uint16_t allpass_pos[2][ORCH_REVERB_ALLPASSES];
     int32_t comb_damp[2][ORCH_REVERB_COMBS];
+    uint16_t feedback_q15;
+    uint16_t damp_keep_q15;
     uint8_t room;
     uint8_t decay;
     uint8_t damping;
