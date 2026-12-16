@@ -489,8 +489,8 @@ static void orch_ui_tonnetz(void)
                     cv_rect(x,36+(int32_t)active*17+6,11,2,T_LINE);
                 }
             }
-            cv_text(8,108,"UP  DOWN  UP/DOWN  DOWN/UP  ROTATE",T_MID);
-            cv_text_r(232,120,cfg.pattern_octaves==2u?"2 OCT":"1 OCT",T_THEME,T_BG);
+            cv_text(8,108,&AF_S,"UP  DOWN  UP/DOWN  DOWN/UP  ROTATE",T_MID);
+            cv_text_r(232,120,&AF_S,cfg.pattern_octaves==2u?"2 OCT":"1 OCT",T_THEME,T_BG);
             cv_blit(0,PLOT_Y);
         }
         orch_ui_footer("DIRECTION","RATE","GATE","OCTAVES", cfg.pattern_direction*32, cfg.pattern_rate*16, cfg.pattern_gate*127/100, (cfg.pattern_octaves-1u)*127);
