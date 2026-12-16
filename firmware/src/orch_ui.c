@@ -164,9 +164,10 @@ static int orch_ui_control_page(void)
     }
     if(sys.page==2u) {
         static const orch_reverb_param_t p[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
+        static const uint8_t enc[4]={EN_K1,EN_K2,EN_K3,EN_K4};
         uint8_t i;
         for(i=0u;i<4u;i++) {
-            d=ui_enc((uint8_t)(EN_K1+i));
+            d=ui_enc(enc[i]);
             if(d) { int32_t value=(int32_t)orch_reverb_get_control(p[i])+d; orch_reverb_set_control(p[i],(uint8_t)clamp(value,0,127)); orch_ui_hot(i); }
         }
         return 1;
@@ -346,7 +347,6 @@ static void orch_ui_tonnetz(void)
 }
 static void orch_ui_space(void)
 {
-    static const orch_reverb_param_t p[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
     static const orch_reverb_param_t sends[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
     static const char *const names[4]={"BASS","CELLO","VIOLA","VIOLIN"};
     uint8_t i;
