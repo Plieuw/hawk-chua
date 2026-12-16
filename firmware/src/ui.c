@@ -3994,7 +3994,10 @@ static void ui_leds(void)
     {   /* the blinking, all in the tempo (the BPM, or the MIDI clock's): on for the first half of each beat; REC
          * recording: twice as fast */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm), ph = fm1_ms % beat;
-        int on = ph < beat / 2u, on2 = ph % (beat / 2u) < beat / 4u;
+        int on = ph < beat / 2u;
+#if !FELUCCA_ORCH
+        int on2 = ph % (beat / 2u) < beat / 4u;
+#endif
         if ((sys.arp_on || sys.k_on) && on) {    /* PLAY (and its green): the ARP or KARMA on */
             led_on(nl, panel.btn[B_PLAY]);
             nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
