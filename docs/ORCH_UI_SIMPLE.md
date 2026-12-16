@@ -48,6 +48,12 @@ The native renderer now adds a restrained nested frame with corner details using
 
 Keep the reference image's visual hierarchy rather than its desktop density: gold rails and section-colour accents, one clearly focused page, and legible labels at 240×124. Do not add photo textures, gradients, or dense ornament that competes with parameter readouts.
 
+## Stage and Tonnetz visual pass (2026-12-16)
+
+The PART stage map now uses four compact colour-coded stands with short section labels; the selected part's full instrument identity is displayed separately above the map so long names such as CONTRABASS are not forced into narrow boxes. The playable-range bar remains tied to the selected instrument profile.
+
+The SEQ Tonnetz view now gives each active step a small sequence index, emphasizes the selected node, highlights the path segment entering or leaving that node, and keeps all four lane identities visible as persistent coloured score rows. This remains a visualization of the existing Tonnetz step configuration and lane mask; it does not invent stage positions, pan controls, or extra note events.
+
 ## Divisi and voice policy
 
 - Tonnetz keeps its four fixed musical lanes: bass, tenor, alto and soprano. Each lane retains its own part assignment, register, velocity and gate.
