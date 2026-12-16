@@ -10,14 +10,16 @@ The legacy `ui.c` remains the HAWK CHUA interface when ORCH is disabled. ORCH us
 
 Reuse the existing page buttons, four encoders, SELECT, PRESETS, PLAY and SAVE. Do not add a new menu system or nested modal navigation.
 
-| Page | Four encoder jobs | Screen content |
-|---|---|---|
-| ORCH HOME | 1 select part; 2 instrument; 3 register; 4 part level | Four compact part rows: Bass, Cello, Viola, Violin; instrument name, register and live voice meter (0–4) |
-| PART | 1 part; 2 section position/pan; 3 range low; 4 range high | Selected part, playable range and section placement |
-| ENVELOPE | 1 attack; 2 decay; 3 sustain; 4 release | Profile-aware envelope curve and readable time/level values; Hold is a secondary SELECT action |
-| PERFORMANCE | 1 expression; 2 excitation; 3 articulation; 4 realism | CC11 and CC2 remain independent; articulation probability/density default to zero |
-| TONNETZ | 1 lane; 2 P/L/R/HOLD step; 3 velocity; 4 gate | Four fixed bass/tenor/alto/soprano lanes with their assigned part and register |
-| SPACE | 1 room; 2 decay; 3 damping; 4 wet | One shared stereo space bus and a dry/wet meter |
+| Page / ID | Encoder 1 | Encoder 2 | Encoder 3 | Encoder 4 | Visual scene |
+|---|---|---|---|---|---|
+| ORCH HOME / 0 | Select part | Select instrument | — | — | Four live section rows, voice meters, total voices and steals |
+| PART / 11 | Select part | Select instrument | — | — | Four-stage seating map, conductor and selected instrument range |
+| ENVELOPE / 1 | Attack | Decay | Sustain | Release | Live ADSR curve with numeric values |
+| PERFORMANCE / 8 | CC11 expression | CC2 excitation | Select part | — | Responsive phrase curve and two independent level meters |
+| TONNETZ / SEQ / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Connected harmonic path, selected node, step numbers and four lane rows |
+| CHORD ARP / 6 | Direction | Subdivisions | Gate | Octave span | Four-lane chord score with the selected direction and subdivisions |
+| SPACE / 2 | Reserved | Reserved | Reserved | Reserved | Shared stereo reverb hall illustration; controls explicitly pending API support |
+| GLO / 7 | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Existing MIDI configuration remains unchanged |
 
 The PRESETS encoder continues to load a complete scene. PLAY remains transport. SAVE remains explicit. The initial ORCH HOME screen should show voice pressure and voice-steal count without requiring a diagnostics page.
 
@@ -36,7 +38,7 @@ Current renderer routes the existing page IDs to the six visual scenes without c
 
 The native 240×124 renderer is now paired with live main-loop controls. HOME selects a part and cycles its instrument; PART selects a part and cycles its instrument; ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ/TONNETZ edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP edits ornament probability/density and staccato/spiccato gate; opening ARP only enables articulation capabilities, while probability and density remain zero until the user raises them. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
 
-The latest UI pass makes the SEQ focus a connected Tonnetz lattice with the selected P/L/R/HOLD path and four persistent score lanes. The ARP focus is explicitly labelled as ornament performance: the current engine's ARP module is an articulation transformer, not yet the separate chord-pattern arpeggiator described in the ORCH musical specification. Its probability, ornament density, staccato and spiccato controls are real articulation parameters; they must not be presented as arp direction/rate/octave controls.
+The SEQ page edits the Tonnetz harmonic path. The separate CHORD ARP page edits the chord-pattern arpeggiator: direction, subdivisions per Tonnetz step, gate and octave span. Keep these scenes visually distinct. Do not label the chord-pattern controls as ornament probability or staccato/spiccato.
 
 The SPACE page is intentionally display-only until shared-room setters/getters are available. Its encoders are consumed by the ORCH page handler so they cannot fall through to legacy HAWK CHUA FX controls, and the footer no longer advertises nonfunctional ROOM/DECAY/DAMP/WET controls. This is a safety/correctness measure, not completion of the shared-room UI.
 
@@ -53,6 +55,13 @@ Keep the reference image's visual hierarchy rather than its desktop density: gol
 The PART stage map now uses four compact colour-coded stands with short section labels; the selected part's full instrument identity is displayed separately above the map so long names such as CONTRABASS are not forced into narrow boxes. The playable-range bar remains tied to the selected instrument profile.
 
 The SEQ Tonnetz view now gives each active step a small sequence index, emphasizes the selected node, highlights the path segment entering or leaving that node, and keeps all four lane identities visible as persistent coloured score rows. This remains a visualization of the existing Tonnetz step configuration and lane mask; it does not invent stage positions, pan controls, or extra note events.
+
+
+## Unified concert-console page pass (2026-12-16)
+
+All ORCH scenes now share a small line-drawn lyre mark, consistent page title and page index in the header. The visual system uses the same dark ground, nested gold rails, corner ornaments and four-colour orchestral identity on HOME, PART, ENVELOPE, PERFORMANCE, TONNETZ, CHORD ARP and SPACE. The mark is made from existing LCD line primitives; no font, bitmap, sprite, framebuffer or audio resource was added.
+
+The page contract above reflects the controls actually wired in the current branch. A dash means that encoder is intentionally unused on that page; do not imply a control exists just because a footer slot is available. SPACE remains a visual representation of the single shared stereo reverb only. Its parameter controls are reserved until the engine exposes real shared-room setters/getters.
 
 ## Divisi and voice policy
 
