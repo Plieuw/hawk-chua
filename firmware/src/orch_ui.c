@@ -9,6 +9,7 @@ static const uint16_t orch_ui_section[4] = {
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
 static uint8_t orch_ui_tonnetz_step;
+static uint8_t orch_ui_space_send_focus;
 static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
     ORCH_PICCOLO, ORCH_FLUTE, ORCH_ALTO_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
@@ -163,12 +164,16 @@ static int orch_ui_control_page(void)
         return 1;
     }
     if(sys.page==2u) {
-        static const orch_reverb_param_t p[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
+        static const orch_reverb_param_t room[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
+        static const orch_reverb_param_t send[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
         static const uint8_t enc[4]={EN_K1,EN_K2,EN_K3,EN_K4};
         uint8_t i;
+        d=ui_enc(EN_SELECT);
+        if(d) { orch_ui_space_send_focus=(uint8_t)!orch_ui_space_send_focus; orch_ui_hot(4u); }
         for(i=0u;i<4u;i++) {
+            orch_reverb_param_t parameter=orch_ui_space_send_focus?send[i]:room[i];
             d=ui_enc(enc[i]);
-            if(d) { int32_t value=(int32_t)orch_reverb_get_control(p[i])+d; orch_reverb_set_control(p[i],(uint8_t)clamp(value,0,127)); orch_ui_hot(i); }
+            if(d) { int32_t value=(int32_t)orch_reverb_get_control(parameter)+d; orch_reverb_set_control(parameter,(uint8_t)clamp(value,0,127)); orch_ui_hot(i); }
         }
         return 1;
     }
@@ -351,23 +356,24 @@ static void orch_ui_space(void)
     static const char *const names[4]={"BASS","CELLO","VIOLA","VIOLIN"};
     uint8_t i;
     orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"SPACE / ONE SHARED STEREO ROOM",T_TEXT);
+    cv_text(8,3,&AF_S,orch_ui_space_send_focus?"SPACE / SECTION SENDS":"SPACE / ONE SHARED STEREO ROOM",T_TEXT);
     cv_line(18,88,222,88,T_THEME);
     cv_line(18,88,32,55,T_LINE); cv_line(32,55,120,34,T_LINE);
     cv_line(120,34,208,55,T_LINE); cv_line(208,55,222,88,T_LINE);
     cv_line(45,88,55,63,T_LINE); cv_line(55,63,120,48,T_LINE);
     cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
     cv_line(120,42,120,88,T_MID);
-    cv_text(8,96,&AF_S,"SHARED ROOM",T_TEXT);
+    cv_text(8,96,&AF_S,orch_ui_space_send_focus?"SECTION SEND LEVELS":"SHARED ROOM",T_TEXT);
     for(i=0u;i<4u;i++) {
         uint8_t value=orch_reverb_get_control(sends[i]);
         int32_t x=8+(int32_t)i*57;
-        cv_text(x,106,&AF_S,names[i],T_MID);
+        cv_text(x,106,&AF_S,names[i],i==0u&&orch_ui_space_send_focus?T_ACCENT:T_MID);
         cv_rect(x,117,48,4,T_LINE);
         cv_rect(x,117,(int32_t)(48u*value/127u),4,orch_ui_section[i]);
     }
     cv_blit(0,PLOT_Y);
-    orch_ui_footer("ROOM","DECAY","DAMP","WET");
+    if(orch_ui_space_send_focus) orch_ui_footer("BASS","CELLO","VIOLA","VIOLIN");
+    else orch_ui_footer("ROOM","DECAY","DAMP","WET");
 }
 static void orch_ui_draw(void)
 {
