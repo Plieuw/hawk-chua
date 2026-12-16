@@ -3133,6 +3133,7 @@ static void osc_code(char *d, uint32_t n, uint32_t osc)
 }
 
 #if FELUCCA_ORCH
+static int32_t ui_enc(uint32_t role);
 #include "orch_ui.c"
 #endif
 
