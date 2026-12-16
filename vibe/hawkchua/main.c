@@ -59,6 +59,20 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #define FELUCCA_VERSION "v2.1.7"
 #endif
 #include "../../firmware/src/core.h"
+
+/* The VIBE FM build has no FM-1 radio. Keep the shared UI linkable and show
+   BLE as Off; the physical Felucca build supplies the real adapter. */
+void ble_app_init(void) {}
+int ble_app_set_mode(uint8_t mode) { (void)mode; return -1; }
+uint8_t ble_app_mode(void) { return 0u; }
+uint8_t ble_app_status(void) { return 0u; }
+int ble_app_scan_start(void) { return -1; }
+uint8_t ble_app_scan_count(void) { return 0u; }
+int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
+{ (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
+int ble_app_connect(uint8_t index) { (void)index; return -1; }
+void ble_app_disconnect(void) {}
+void ble_app_task(void) {}
 #define FM1_NCOL 11u
 static const int8_t FM1_KEYMAP[6][FM1_NCOL] = {      /* as hal/fm1_input.h */
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},

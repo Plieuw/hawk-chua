@@ -27,6 +27,18 @@
 #ifndef FELUCCA_UART
 #define FELUCCA_UART 1           /* TRS MIDI IN on UART1 / PH8 */
 #endif
+#ifndef FELUCCA_BLE_STUB
+#define FELUCCA_BLE_STUB 0       /* compile-only BLE stack with no-radio stub */
+#endif
+#ifndef FELUCCA_BLE_HW_CHECK
+#define FELUCCA_BLE_HW_CHECK 0   /* compile-only WL82 backend check; never starts the radio */
+#endif
+#ifndef FELUCCA_BLE_RUNTIME
+#define FELUCCA_BLE_RUNTIME 0    /* user-controlled Off / Device / Host; defaults Off at every boot */
+#endif
+#if (FELUCCA_BLE_STUB + FELUCCA_BLE_HW_CHECK + FELUCCA_BLE_RUNTIME) > 1
+#error "Choose only one BLE build mode"
+#endif
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_007"    /* package identity (build.py: the .fwsc marker string) */
 #endif
@@ -72,6 +84,11 @@
 #include "usb.c"                 /* USB-MIDI (+ USB audio input), the update SysEx; shared with the loader */
 #if FELUCCA_UART
 #include "midi_uart.c"
+#endif
+#if FELUCCA_BLE_STUB || FELUCCA_BLE_HW_CHECK || FELUCCA_BLE_RUNTIME
+#define FELUCCA_BLE_DIAG 0       /* omit diagnostics/console glue */
+#include "ble/ble_stack.c"       /* no-radio stub, or the real WL82 backend */
+#include "ble_app.c"             /* bounded MIDI rings and optional Off / Device / Host lifecycle */
 #endif
 #include "panel.c"
 

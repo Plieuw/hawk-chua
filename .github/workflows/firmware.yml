@@ -8,7 +8,7 @@ name: firmware
 
 on:
   push:
-    branches: [main, "beta/**"]
+    branches: [main, "beta/**", "feature/**"]
     tags: ["v[0-9].[0-9]*"]
   pull_request:
   workflow_dispatch:
@@ -92,6 +92,29 @@ jobs:
             echo "label=v0.1-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: BLE protocol stack compile-only check (no radio)
+        shell: bash
+        run: |
+          set -o pipefail
+          FELUCCA_BLE_STUB=1 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-stub" ./build.sh 2>&1 | tee ble-stub-build-log.txt
+          grep -E "^  (ok|FAIL) " ble-stub-build-log.txt | sed 's/^/::notice title=BLE stub build check::/' || true
+
+      - name: WL82 BLE hardware and Host compile-only check (no radio init)
+        shell: bash
+        run: |
+          set -o pipefail
+          FELUCCA_BLE_HW_CHECK=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-hw-check" ./build.sh 2>&1 | tee ble-hw-check-build-log.txt
+          grep -E "^  (ok|FAIL) " ble-hw-check-build-log.txt | sed 's/^/::notice title=BLE WL82 compile check::/' || true
+
+      - name: BLE runtime build (Off by default; Device and Host enabled by the UI)
+        shell: bash
+        run: |
+          set -o pipefail
+          FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble-runtime" ./build.sh 2>&1 | tee ble-runtime-build-log.txt
+          grep -E "^  (ok|FAIL) " ble-runtime-build-log.txt | sed 's/^/::notice title=BLE runtime build check::/' || true
+          # Preserve the separate runtime image before the ordinary build below overwrites it.
+          cp build/hawk-chua.fwsc build/hawk-chua-ble-runtime.fwsc
+
       - name: Build
         shell: bash
         run: |
@@ -163,6 +186,12 @@ jobs:
         with:
           name: hawk-chua-${{ steps.ver.outputs.label }}
           path: build/hawk-chua.fwsc
+
+      - name: Experimental BLE runtime firmware (radio Off by default; hardware validation required)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hawk-chua-ble-runtime-${{ steps.ver.outputs.label }}
+          path: build/hawk-chua-ble-runtime.fwsc
 
       - name: VIBE FM file
         uses: actions/upload-artifact@v4
