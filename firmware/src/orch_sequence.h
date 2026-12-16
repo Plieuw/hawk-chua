@@ -8,11 +8,20 @@
 extern "C" {
 #endif
 #define ORCH_SEQUENCE_MAX_BATCH (ORCH_TONNETZ_LANES * ORCH_ARP_MAX_EVENTS)
+typedef enum {
+    ORCH_PATTERN_UP=0, ORCH_PATTERN_DOWN, ORCH_PATTERN_UP_DOWN,
+    ORCH_PATTERN_DOWN_UP, ORCH_PATTERN_ROTATE
+} orch_pattern_direction_t;
 typedef struct {
     orch_tonnetz_config_t tonnetz;
     orch_arp_config_t arp;
     uint8_t family[ORCH_TONNETZ_LANES];
     uint8_t step_ticks;
+    uint8_t pattern_enabled;
+    uint8_t pattern_direction;
+    uint8_t pattern_rate;   /* notes per Tonnetz step: 1..4 */
+    uint8_t pattern_gate;   /* percent of each subdivision: 5..100 */
+    uint8_t pattern_octaves;/* 1..2 */
 } orch_sequence_config_t;
 typedef struct {
     uint32_t steps;
@@ -35,6 +44,8 @@ void orch_sequence_set_step_count(uint8_t count);
 void orch_sequence_set_lane_mask(uint8_t mask);
 void orch_sequence_set_arp_performance(uint8_t probability, uint8_t density,
                                        uint8_t staccato_gate, uint8_t spiccato_gate);
+void orch_sequence_set_pattern(uint8_t enabled, uint8_t direction,
+                               uint8_t rate, uint8_t gate, uint8_t octaves);
 uint8_t orch_sequence_get_step_ticks(void);
 uint8_t orch_sequence_get_step_count(void);
 /* Call at Tonnetz step boundaries from the serialized control/event scheduler, never per sample. */
