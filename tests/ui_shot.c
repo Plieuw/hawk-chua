@@ -966,6 +966,7 @@ int main(int argc, char **argv)
         sys.arp_on=0u; fm1_in.notes=0u; ui_leds();
         ok &= !KLIT(fm1_led,7) && !KLIT(fm1_led,11);
         orch_kill();
+        orch_set_event_source(ORCH_SOURCE_MANUAL);
 #undef KLIT
         if(!ok) { printf("key LEDs (ORCH generated notes, held keys dimmed) FAIL\n"); bad=1; }
     }
