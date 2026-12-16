@@ -20,6 +20,13 @@ static inline void irq_restore(uint32_t f) { fm1_device_irq_restore(f); }
 #include "hc_gfx.c"
 #include "hc_midi.c"
 
+/* ------------------------------------------------------- ORCH engine --- */
+#include "../../firmware/src/orch_event.c"
+#include "../../firmware/src/orch_tonnetz.c"
+#include "../../firmware/src/orch_arp.c"
+#include "../../firmware/src/orch_sequence.c"
+#include "../../firmware/src/orch_engine.c"
+
 /* ----------------------------------------------------------- sound --- */
 #include "synth.c"
 #include "keys.c"
