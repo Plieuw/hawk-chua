@@ -12,7 +12,7 @@
 - PART: per-part stage pan and playable low/high note range.
 - ENVELOPE: per-part ADSR.
 - PERFORMANCE: live CC11, CC2 excitation, ornament probability and density.
-- TONNETZ/SEQ: P/L/R/HOLD path, velocity and gate.
+- TONNETZ/SEQ: P/L/R/HOLD path, velocity and gate, plus SELECT-switched lane mask and per-lane register editing.
 - ARP: ornament probability/density and staccato/spiccato gates; ornament probability/density remain zero by default.
 - SPACE: one shared fixed-point stereo Schroeder room, with room/decay/damping/wet controls plus SELECT-switched bass/cello/viola/violin send controls.
 - Public getters/setters for expression, pressure, pan and shared-room parameters.
