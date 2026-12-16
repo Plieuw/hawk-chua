@@ -151,7 +151,7 @@ static int orch_ui_control_page(void)
         orch_sequence_set_pattern(1u,direction,rate,gate,octaves);
         return 1;
     }
-    return 0;
+    return sys.page==7u?0:1;
 }
 
 static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d,
