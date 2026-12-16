@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+#if FELUCCA_ORCH
+#include "orch_engine.h"
+#endif
 /* The arpeggiator (ARP), in the audio ISR with the keys (keys.c): the notes held (keys and MIDI in) are not played
  * but collected; at each step the pattern picks which of them sounds, in which octave, how loud and how long.
  *
@@ -313,13 +316,23 @@ static uint32_t arp_sorted(uint8_t *s, uint8_t *v)
 
 static void arp_sound(uint32_t note, uint32_t vel)
 {
+#if FELUCCA_ORCH
+    /* In ORCH mode ARP is the downstream articulation planner, never a competing note-order generator. */
+    if(sys.k_on) return;
+#endif
     if (note > 127u || arp.non >= ARP_MAXN)
         return;
     if (arp.vmul != 100) {                       /* (GROOVE's VELOCITY) */
         int32_t v = (int32_t)vel * arp.vmul / 100;
         vel = (uint32_t)(v < 1 ? 1 : v > 127 ? 127 : v);
     }
+#if FELUCCA_ORCH
+    orch_set_event_source(ORCH_SOURCE_ARP);
+#endif
     gen_on(note, vel);
+#if FELUCCA_ORCH
+    orch_set_event_source(ORCH_SOURCE_MANUAL);
+#endif
     arp.on[arp.non++] = (uint8_t)note;
 }
 
