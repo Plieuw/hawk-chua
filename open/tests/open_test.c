@@ -185,7 +185,7 @@ static uint32_t make_image(int other_build)
 static int upload_msg(const uint8_t *body, uint32_t n)   /* a message, the control task's round: 1 if acknowledged */
 {
     uint8_t m[1100];
-    m[0] = 0xF0; m[1] = 0x7D; m[2] = 0x48; m[3] = 0x43;
+    m[0] = 0xF0; m[1] = 0x7D; m[2] = 0x4F; m[3] = 0x52;
     memcpy(m + 4, body, n);
     m[4 + n] = 0xF7;
     last_reply_n = 0;
