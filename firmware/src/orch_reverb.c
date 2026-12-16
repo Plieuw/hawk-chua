@@ -3,10 +3,10 @@
 #include <stddef.h>
 
 static const uint16_t s_comb_base[ORCH_REVERB_COMBS] = {
-    1116u, 1188u, 1277u, 1356u
+    541u, 587u, 631u, 673u
 };
 static const uint16_t s_allpass_base[ORCH_REVERB_ALLPASSES] = {
-    556u, 441u
+    271u, 211u
 };
 
 static void zero_bytes(void *memory, size_t count)
@@ -72,7 +72,7 @@ void orch_reverb_set_config(orch_reverb_t *r, const orch_reverb_config_t *c)
     for (i = 0u; i < ORCH_REVERB_SECTIONS; ++i)
         r->send[i] = c->send[i] > 127u ? 127u : c->send[i];
 
-    /* 0.75..1.0 of each fixed line: bounded room-size control. */
+    /* 0.75..1.0 of compact fixed lines: bounded room-size control. */
     scale = (uint16_t)(24576u + ((uint32_t)r->room * 8192u) / 127u);
     for (ch = 0u; ch < 2u; ++ch) {
         for (i = 0u; i < ORCH_REVERB_COMBS; ++i) {
