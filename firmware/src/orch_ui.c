@@ -128,18 +128,15 @@ static int orch_ui_control_page(void)
     }
     if(sys.page==6u) {
         orch_sequence_config_t cfg;
-        uint8_t probability,density,staccato,spiccato;
+        uint8_t direction,rate,gate,octaves;
         if(!orch_sequence_get_config(&cfg)) return 1;
-        orch_sequence_set_arp_enabled(1u);
-        probability=cfg.arp.probability; density=cfg.arp.ornament_density;
-        staccato=cfg.arp.staccato_gate; spiccato=cfg.arp.spiccato_gate;
-        if(staccato<5u) staccato=55u;
-        if(spiccato<5u) spiccato=35u;
-        d=ui_enc(EN_K1); if(d) { probability=(uint8_t)clamp((int32_t)probability+d*3,0,127); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2); if(d) { density=(uint8_t)clamp((int32_t)density+d*3,0,127); orch_ui_hot(1u); }
-        d=ui_enc(EN_K3); if(d) { staccato=(uint8_t)clamp((int32_t)staccato+d*5,5,100); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4); if(d) { spiccato=(uint8_t)clamp((int32_t)spiccato+d*5,5,100); orch_ui_hot(3u); }
-        orch_sequence_set_arp_performance(probability,density,staccato,spiccato);
+        direction=cfg.pattern_direction; rate=cfg.pattern_rate;
+        gate=cfg.pattern_gate; octaves=cfg.pattern_octaves;
+        d=ui_enc(EN_K1); if(d) { direction=(uint8_t)((direction+5u+(d>0?1u:4u))%5u); orch_ui_hot(0u); }
+        d=ui_enc(EN_K2); if(d) { rate=(uint8_t)clamp((int32_t)rate+d,1,8); orch_ui_hot(1u); }
+        d=ui_enc(EN_K3); if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(2u); }
+        d=ui_enc(EN_K4); if(d) { octaves=(uint8_t)clamp((int32_t)octaves+(d>0?1:-1),1,2); orch_ui_hot(3u); }
+        orch_sequence_set_pattern(1u,direction,rate,gate,octaves);
         return 1;
     }
     return 0;
@@ -326,35 +323,33 @@ static void orch_ui_tonnetz(void)
         cv_blit(0,PLOT_Y);
         orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE", orch_ui_tonnetz_step*127/((cfg.tonnetz.step_count>1u)?cfg.tonnetz.step_count-1u:1u), cfg.tonnetz.steps[orch_ui_tonnetz_step].transform*42, cfg.tonnetz.steps[orch_ui_tonnetz_step].velocity, cfg.tonnetz.steps[orch_ui_tonnetz_step].gate*127/100);
     } else {
-        /* This firmware branch currently implements articulation/ornament
-         * controls here, not the separate chord-pattern ARP engine. Make that
-         * distinction explicit while giving the four source lanes a score view. */
-        cv_text(8,3,&AF_S,"ARP / ORNAMENT PERFORMANCE",T_TEXT);
-        for(i=0;i<4u;i++) {
-            int32_t y=39+(int32_t)i*15;
-            uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
-            cv_text(8,y,&AF_S,lane[i],enabled?orch_ui_section[i]:T_DIM);
-            cv_line(24,y+4,230,y+4,T_LINE);
-            cv_rect(30,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(48,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(66,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(84,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(102,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(120,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(138,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
-            cv_rect(156,y-2,10,5,enabled?orch_ui_section[i]:T_DIM);
+        /* Eight-note score strip: note order and gate length are explicit. */
+        {
+            static const char *const dn[]={"UP","DOWN","UP/DN","DN/UP","ROTATE"};
+            uint8_t count=cfg.tonnetz.lane_mask?4u:0u;
+            uint8_t slots=cfg.pattern_rate>8u?8u:cfg.pattern_rate;
+            cv_text(8,3,&AF_S,"TONNETZ ARPEGGIO / CHORD VOICING",T_TEXT);
+            cv_text_r(232,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
+            for(i=0;i<4u;i++) {
+                int32_t y=36+(int32_t)i*17;
+                uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
+                cv_text(8,y,&AF_S,lane[i],enabled?orch_ui_section[i]:T_DIM);
+                cv_line(25,y+5,230,y+5,T_LINE);
+                if(enabled) {
+                    uint32_t k;
+                    for(k=0;k<slots;k++) {
+                        int32_t x=30+(int32_t)k*24;
+                        uint8_t on=(uint8_t)(k<slots);
+                        cv_rect(x,y-2,11,7,on?orch_ui_section[i]:T_DIM);
+                        cv_rect(x,y+6,11,2,T_LINE);
+                    }
+                }
+            }
+            cv_text(8,108,"UP  DOWN  UP/DOWN  DOWN/UP  ROTATE",T_MID);
+            cv_text_r(232,120,cfg.pattern_octaves==2u?"2 OCT":"1 OCT",T_THEME,T_BG);
+            cv_blit(0,PLOT_Y);
         }
-        cv_text(8,103,&AF_S,"PROB / DENSITY / STACCATO / SPICCATO",T_MID);
-        fmt_int(v,(int32_t)cfg.arp.probability);
-        cv_rect(8,114,52,4,T_LINE); cv_rect(8,114,(int32_t)cfg.arp.probability*52/127,4,T_THEME);
-        fmt_int(v,(int32_t)cfg.arp.ornament_density);
-        cv_rect(66,114,52,4,T_LINE); cv_rect(66,114,(int32_t)cfg.arp.ornament_density*52/127,4,T_THEME);
-        fmt_int(v,(int32_t)cfg.arp.staccato_gate);
-        cv_rect(124,114,48,4,T_LINE); cv_rect(124,114,(int32_t)cfg.arp.staccato_gate*48/100,4,T_THEME);
-        fmt_int(v,(int32_t)cfg.arp.spiccato_gate);
-        cv_rect(180,114,48,4,T_LINE); cv_rect(180,114,(int32_t)cfg.arp.spiccato_gate*48/100,4,T_THEME);
-        cv_blit(0,PLOT_Y);
-        orch_ui_footer("DIRECTION","RATE","GATE","OCTAVES", cfg.pattern_direction*32, cfg.pattern_rate*127/8, cfg.pattern_gate*127/100, (cfg.pattern_octaves-1u)*127);
+        orch_ui_footer("DIRECTION","RATE","GATE","OCTAVES", cfg.pattern_direction*32, cfg.pattern_rate*16, cfg.pattern_gate*127/100, (cfg.pattern_octaves-1u)*127);
     }
 }
 static void orch_ui_space(void)
