@@ -45,6 +45,34 @@ int main(void)
     assert(orch_reverb_get_control(ORCH_REVERB_PARAM_ROOM)==91u);
     assert(orch_reverb_get_control(ORCH_REVERB_PARAM_WET)==42u);
     assert(orch_reverb_get_control(ORCH_REVERB_PARAM_SEND_CELLO)==77u);
+    /* Stage pan reaches the dry stereo mix; wet is disabled to isolate the test. */
+    orch_init();
+    orch_reverb_set_control(ORCH_REVERB_PARAM_WET,0u);
+    orch_set_part_pan(0u,0u);
+    assert(orch_enqueue_note_on(61u,60u,110u,0u));
+    orch_render_q15(audio,128u);
+    {
+        uint8_t left=0u,right=0u;
+        for(i=0u;i<128u;i++) {
+            if(audio[2u*i]!=0) left=1u;
+            if(audio[2u*i+1u]!=0) right=1u;
+        }
+        assert(left && !right);
+    }
+    orch_init();
+    orch_reverb_set_control(ORCH_REVERB_PARAM_WET,0u);
+    orch_set_part_pan(0u,32767u);
+    assert(orch_enqueue_note_on(62u,60u,110u,0u));
+    orch_render_q15(audio,128u);
+    {
+        uint8_t left=0u,right=0u;
+        for(i=0u;i<128u;i++) {
+            if(audio[2u*i]!=0) left=1u;
+            if(audio[2u*i+1u]!=0) right=1u;
+        }
+        assert(!left && right);
+    }
+    orch_init();
     assert(orch_enqueue_note_on(60,60,110,0));
     orch_render_q15(audio,256);
     assert(nonzero(audio,512));
