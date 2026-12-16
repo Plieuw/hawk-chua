@@ -817,6 +817,10 @@ static inline int32_t lpg_frame(voice_t *v, int32_t x)
     return (int32_t)(((int64_t)v2 * eg.comp) >> 20);                         /* Q23 x Q12 -> Q15 */
 }
 
+#include "resonator.c"                          /* legacy declarations; linker drops the unused render path */
+#include "shimmer.c"
+#include "noise.c"
+
 #if !FELUCCA_ORCH
 /* a second signal through the voice's gate as it is now (its coefficients and level; its own state c1, c2): MOD FX
  * SHIFT's side, so left and right close alike */
@@ -865,10 +869,7 @@ static uint32_t voice_h(const voice_t *v, int32_t *hs)
 /* FREE EG at audio rate (feg.c, LENGTH AM / FM): its loop read at x 1/2 .. 4 the note, every sample, on the voice's
  * level (AM) or its pitch (FM) */
 static struct { uint8_t on, depth, fm, mid; uint32_t r16; const uint8_t *curve; } feg_am;   /* mid: the loop's mean */
-#include "resonator.c"                          /* the FX resonators (Rings' models), after the voices */
-#include "shimmer.c"                            /* the shimmer reverb, after the resonator: the stereo output */
-static voice_t *render_tv;                       /* the voice the trace follows (set before the voices render) */
-#include "noise.c"                              /* the noise oscillators (after Befaco's Noise Plethora) */
+static voice_t *render_tv;                       /* legacy renderer trace */
 
 /* one voice's block into sum[0..n-1] (mono); restarts: the counter of the core it runs on */
 static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restarts)
@@ -1446,7 +1447,5 @@ static struct {                                 /* keys.c's MOD ENV on a paramet
     uint8_t stage, target;
     int16_t moved;                               /* what it added to the parameter now (after the 0 .. 127 limits) */
 } menv_p;
-#if !FELUCCA_ORCH
-#include "feg.c"
-#include "tape.c"
-#endif
+#include "feg.c"                                 /* legacy declarations; inactive in ORCH audio */
+#include "tape.c"                                /* legacy declarations; inactive in ORCH audio */
