@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// HAWK CHUA on FM1 Open: put HAWK CHUA's data (the sound's and the UI's code, the presets) into the FM1's user flash
+// ORCH on FM1 Open: put ORCH's data (the sound's and the UI's code, the presets) into the FM1's user flash
 // over Web MIDI (SysEx). The protocol is the firmware's (open/app/hc_data.c, after Orkest's bank): INFO, BEGIN, DATA
 // (512 bytes a message, each answered with the next offset), END (the FM1 checks it all, then commits). A NAK carries
 // the offset the FM1 expects: the upload resumes from there. Nothing is used until END succeeds.
 
-const HC_HDR = [0xF0, 0x7D, 0x48, 0x43];
+const HC_HDR = [0xF0, 0x7D, 0x4F, 0x52];
 const HC_CHUNK = 512;
 const HC_PORTS = /fm.?1|hawk|usb.?midi/i;
 export const HC_STATES = ["OK", "NOT INSTALLED", "DAMAGED", "DAMAGED (CRC)", "FOR ANOTHER BUILD", "ADDRESS", "LOADING"];
@@ -37,7 +37,7 @@ export class DataLink {
     this.input = input; this.output = output; this.waiter = null;
     this.onmsg = (e) => {
       const d = e.data;
-      if (d.length >= 6 && d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x48 && d[3] === 0x43 && this.waiter) {
+      if (d.length >= 6 && d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x4F && d[3] === 0x52 && this.waiter) {
         const w = this.waiter; this.waiter = null; w(d.subarray(4, d.length - 1));
       }
     };
@@ -58,7 +58,7 @@ export class DataLink {
   }
 }
 
-// an FM1 running HAWK CHUA on FM1 Open: the first port pair that answers INFO
+// an FM1 running ORCH on FM1 Open: the first port pair that answers INFO
 export async function findHawk(midi) {
   for (const input of midi.inputs.values()) {
     if (input.state !== "connected" || !HC_PORTS.test(input.name || "")) continue;
@@ -75,7 +75,7 @@ export async function findHawk(midi) {
 // write the data: progress(bytesDone, total). Throws with .code: notfound, toobig, lost, rejected, check (.detail)
 export async function uploadData(midi, data, progress = () => {}) {
   const dev = await findHawk(midi);
-  if (!dev) throw hcFail("notfound", "HAWK CHUA (FM1 Open) not found on any MIDI port");
+  if (!dev) throw hcFail("notfound", "ORCH (FM1 Open) not found on any MIDI port");
   const { link, info } = dev;
   try {
     if (data.length > info.room) throw hcFail("toobig", `the data is ${data.length} B, the FM1 holds ${info.room} B`);
