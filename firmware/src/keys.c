@@ -434,6 +434,7 @@ static void keys_init(void)
         kb_note[k] = KB_SILENT;
 }
 
+#if !FELUCCA_ORCH
 /* the MOD ENV on a parameter (sys.menv_target, not the pitch): one envelope for the instrument, from 0 again at each
  * note (as noise.c's per voice: LENGTH, SKEW, BEND), HEIGHT the most it moves the parameter (up, or down: bit 7), on
  * top of where its knob is; given back as it falls (only what it moved: the knob may be turned meanwhile) */
@@ -484,6 +485,8 @@ static void menv_param(void)
     }
 }
 
+#endif /* !FELUCCA_ORCH: legacy modulation envelope */
+
 static void keys_block_(void);
 static void keys_block(void)                     /* (A's sound in sys while the keys play: B edited swapped out, back) */
 {
@@ -532,7 +535,8 @@ static void keys_block_(void)
     midi_in_block();
     arp_block(CTL);
     karma_block(CTL);
-    {   /* GATE FIT (synth.c): a quarter of the ARP's gate, of KARMA's step */
+#if !FELUCCA_ORCH
+    {   /* Legacy synth gate fitting and modulation processors. */
         uint32_t c = 0;
         if (sys.arp_on && arp.n && arp.len)
             c = arp.len * (8u + (sys.arp_gate & 127u) * 92u / 127u) / 400u;
@@ -543,5 +547,6 @@ static void keys_block_(void)
     menv_param();
     feg_block(CTL, voice_clock);
     mw_block();
-    tape_block();                 /* (voice_clock: the note ons, the arpeggiator's too) */
+    tape_block();
+#endif
 }
