@@ -19,7 +19,7 @@ typedef struct {
     uint8_t step_ticks;
     uint8_t pattern_enabled;
     uint8_t pattern_direction;
-    uint8_t pattern_rate;   /* notes per Tonnetz step: 1..4 */
+    uint8_t pattern_rate;   /* notes per Tonnetz step: 1..8 */
     uint8_t pattern_gate;   /* percent of each subdivision: 5..100 */
     uint8_t pattern_octaves;/* 1..2 */
 } orch_sequence_config_t;
