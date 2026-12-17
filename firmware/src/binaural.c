@@ -14,20 +14,107 @@
 #define BIN_D 11u                /* the far ear's delay, samples (~0.25 ms) */
 #define BIN_LP 3113              /* the head's shadow: one pole at ~700 Hz, Q15 (1 - e^(-2 pi 700 / FS)) */
 #define BIN_STEP 512             /* the glide: the most the amount moves a block (Q15; 0 .. 16384 in 32 blocks) */
+
+/* ROOM (the SOUND page, SELECT; with BINAURAL or without): the two speakers in a small room. Each speaker's sound
+ * comes back off the floor, the walls, the ceiling, the wall behind and a corner, 3 .. 20 ms after it, as six early
+ * reflections; each reaches the two ears at its own time (the ear on the far side of where it comes from 0.1 .. 0.45
+ * ms later) and level (the head's shadow), so the room is heard round the head, not inside it; the walls take the
+ * highs (one pole at ~5 kHz). No tail: a room's size and its walls, not a reverb (the SHIMMER is that). The middle
+ * reflects as the sides do: ROOM, unlike BINAURAL, colours everything, as a real room does. 0: OFF (nothing runs).
+ * The speakers' signal is kept 23 ms back (two lines of 1024 in the pool: 4 KB); BIN_ROOM_N 0 builds it out (FM1
+ * Open: the SDK's RAM). */
+#ifndef BIN_ROOM_N
+#define BIN_ROOM_N 1024u
+#endif
+#ifndef BIN_SECTION
+#define BIN_SECTION ".pool"
+#endif
+#define BIN_ROOM_LP 16736        /* the walls: one pole at ~5 kHz, Q15 */
+#define BIN_ROOM_NT 6u
+/* the left speaker's reflections: the time at the left ear, at the right ear (samples), the level at each (Q14).
+ * The right speaker's: the same mirrored. Floor, the near side wall, the ceiling, the far side wall, the wall behind,
+ * a corner (second order). Both speakers' levels at an ear sum to ~2.2 (x 32767 in Q14: under 2^31, no overflow) */
+static const struct { uint16_t tl, tr; int16_t gl, gr; } BIN_REFL[BIN_ROOM_NT] = {
+    {137, 148, 5243, 4260},      /* floor          3.1 ms, both ears nearly alike */
+    {238, 258, 4915, 2457},      /* near wall      5.4 ms, from the left: the right ear later, in the shadow */
+    {335, 343, 3932, 3440},      /* ceiling        7.6 ms */
+    {497, 481, 1638, 2949},      /* far wall      10.9 ms, from the right: the left ear later and softer */
+    {650, 662, 2457, 2130},      /* behind        14.8 ms */
+    {869, 878, 1638, 1474},      /* a corner      19.7 ms */
+};
+#if BIN_ROOM_N
+static int16_t bin_rl[BIN_ROOM_N] __attribute__((section(BIN_SECTION)));   /* the speakers' signal, kept back */
+static int16_t bin_rr[BIN_ROOM_N] __attribute__((section(BIN_SECTION)));
+#endif
 static struct {
     int32_t ls;                  /* the side's low band, Q8 (no dead band on quiet tails) */
-    int32_t g;                   /* the amount now, Q15 (0 .. 16384) */
-    int32_t d[16];               /* its last 16 samples: the far ear's delay */
+    int32_t g;                   /* BINAURAL now, Q15 (0 .. 16384) */
+    int32_t d[16];               /* the side's last 16 samples: the far ear's delay */
     uint32_t w;
+    int32_t rg;                  /* ROOM now, Q15 (0 .. 32767) */
+    int32_t el, er;              /* the reflections' wall filter per ear, Q8 */
+    uint32_t rw;                 /* where the room lines are written */
 } bin;
+#if BIN_ROOM_N
+static int bin_room(const int32_t *l, const int32_t *r, int32_t *ol, int32_t *or_, uint32_t n)   /* -> 0: OFF */
+{
+    int32_t tgt = (int32_t)(sys.room & 127u) * 32767 / 127, g = bin.rg, d, sg;
+    uint32_t i, k, w = bin.rw;
+    if (!tgt && !g)
+        return 0;
+    if (!g) {                                           /* (from OFF: the room silent, then the sound into it) */
+        memset(bin_rl, 0, sizeof bin_rl);
+        memset(bin_rr, 0, sizeof bin_rr);
+        bin.el = bin.er = 0;
+        w = 0;
+    }
+    d = clamp(tgt - g, -2 * BIN_STEP, 2 * BIN_STEP);
+    sg = d / (int32_t)(n ? n : 1u);
+    for (i = 0; i < n; i++) {
+        int32_t al = 0, ar = 0;
+        g = i + 1u == n ? bin.rg + d : g + sg;
+        bin_rl[w] = (int16_t)clamp(l[i], -32767, 32767);
+        bin_rr[w] = (int16_t)clamp(r[i], -32767, 32767);
+        for (k = 0; k < BIN_ROOM_NT; k++) {
+            uint32_t jl = (w - BIN_REFL[k].tl) & (BIN_ROOM_N - 1u), jr = (w - BIN_REFL[k].tr) & (BIN_ROOM_N - 1u);
+            al += BIN_REFL[k].gl * bin_rl[jl] + BIN_REFL[k].gr * bin_rr[jr];   /* (the left ear: the left speaker's
+                                                                                 * at its near time, the right's mirrored) */
+            ar += BIN_REFL[k].gr * bin_rl[jr] + BIN_REFL[k].gl * bin_rr[jl];
+        }
+        w = (w + 1u) & (BIN_ROOM_N - 1u);
+        bin.el += (int32_t)(((int64_t)((al >> 6) - bin.el) * BIN_ROOM_LP) >> 15);   /* (Q14 sums -> Q8) */
+        bin.er += (int32_t)(((int64_t)((ar >> 6) - bin.er) * BIN_ROOM_LP) >> 15);
+        ol[i] = (int32_t)(((int64_t)(bin.el >> 8) * g) >> 15);
+        or_[i] = (int32_t)(((int64_t)(bin.er >> 8) * g) >> 15);
+    }
+    bin.rg = g;
+    bin.rw = w;
+    return 1;
+}
+#else
+static int bin_room(const int32_t *l, const int32_t *r, int32_t *ol, int32_t *or_, uint32_t n)
+{
+    (void)l; (void)r; (void)ol; (void)or_; (void)n;
+    return 0;
+}
+#endif
 static void binaural(int32_t *l, int32_t *r, uint32_t n)
 {
     int32_t tgt = (int32_t)(sys.binaural & 127u) * 16384 / 127, g = bin.g, d, sg;
     uint32_t i, w = bin.w;
-    if (!tgt && !g)
+    int32_t rl[CTL], rr[CTL];
+    int room = n <= CTL && bin_room(l, r, rl, rr, n);   /* (the room from the speakers as they are; added after
+                                                         * BINAURAL: its reflections carry their own ears' times) */
+    if (!tgt && !g) {
+        for (i = 0; room && i < n; i++) {
+            l[i] += rl[i];
+            r[i] += rr[i];
+        }
         return;
+    }
     if (!g) {                                           /* (from OFF: the filter from silence, the amount from 0) */
-        memset(&bin, 0, sizeof bin);
+        bin.ls = 0;
+        memset(bin.d, 0, sizeof bin.d);
         w = 0;
     }
     d = clamp(tgt - g, -BIN_STEP, BIN_STEP);
@@ -42,6 +129,10 @@ static void binaural(int32_t *l, int32_t *r, uint32_t n)
         x = (int32_t)(((int64_t)g * x) >> 15);
         l[i] -= x;                                      /* (the same off the one, onto the other: the mono kept) */
         r[i] += x;
+        if (room) {
+            l[i] += rl[i];
+            r[i] += rr[i];
+        }
     }
     bin.g = g;
     bin.w = w;

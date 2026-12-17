@@ -37,6 +37,9 @@ static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ?
 #define TAPE_N 256u              /* tape.c: the tape is off in this build (a token 256 cells: the SDK's RAM holds no
                                   * more; beta 1 kept it in the D-cache's RAM ways, which no app of M-VAVE's uses) */
 #endif
+#ifndef BIN_ROOM_N
+#define BIN_ROOM_N 0u             /* binaural.c: ROOM is off in this build (its 4 KB of lines: the SDK's RAM) */
+#endif
 #define HC_OPEN 1                /* (the shared sources: the FM1 Open build) */
 #ifndef HC_VERSION
 #define HC_VERSION "OPEN"        /* shown on the screen (tools/build_open.py: HC_BUILD) */

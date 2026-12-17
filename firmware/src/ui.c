@@ -1456,6 +1456,7 @@ typedef struct {
     uint8_t analog;                              /* (30: saved; before: INITIAL) */
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
     uint8_t binaural;                            /* (33: saved; before: OFF) */
+    uint8_t room;                                /* (34: saved; before: OFF) */
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1603,6 +1604,7 @@ static void settings_boot(void)    /* power-on, before the audio */
         sys.tune432 = (uint8_t)(s.snd >= 26u && s.tune432);
         sys.analog = (uint8_t)(s.snd >= 30u ? s.analog & 127u : 0u);
         sys.binaural = (uint8_t)(s.snd >= 33u ? s.binaural & 127u : 0u);
+        sys.room = (uint8_t)(s.snd >= 34u ? s.room & 127u : 0u);
         part_mono[0] = (uint8_t)(s.snd >= 32u ? (s.mono & 15u) % VOICE_MODES : s.snd >= 27u && (s.mono & 1u));
         part_mono[1] = (uint8_t)(s.snd >= 32u ? (s.mono >> 4) % VOICE_MODES : s.snd >= 27u && (s.mono & 2u));
         if (s.snd >= 17u) {                      /* (20: kept; before: PSYCHEDELIC, once, after this install) */
@@ -1665,12 +1667,13 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 33;
+    s.snd = 34;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
     s.analog = sys.analog;
     s.binaural = sys.binaural;
+    s.room = sys.room;
     s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
     s.clk_int = sys.clk_int;
     s.k_inv = sys.k_inv;
@@ -2900,8 +2903,12 @@ static void draw_sound(void)
     str_cpy(a, "BINAURAL ", sizeof a);
     fmt_int(v, (int32_t)(sys.binaural & 127u));
     ui_cat(a, sizeof a, sys.binaural & 127u ? v : "OFF");
-    ui_cat(a, sizeof a, sys.binaural & 127u ? ": HEADPHONES" : " (ALGORITHM)");
-    cv_text(8, 68, &AF_S, a, sys.binaural & 127u ? T_TEXT : T_DIM);
+#if BIN_ROOM_N
+    ui_cat(a, sizeof a, "   ROOM ");
+    fmt_int(v, (int32_t)(sys.room & 127u));
+    ui_cat(a, sizeof a, sys.room & 127u ? v : "OFF");
+#endif
+    cv_text(8, 68, &AF_S, a, (sys.binaural | sys.room) & 127u ? T_TEXT : T_DIM);
     cv_text(8, 86, &AF_S, sys.lvl_match ? "LEVEL MATCH ON: PRESETS ALIKE" : "LEVEL MATCH OFF", sys.lvl_match ? T_TEXT : T_DIM);
     str_cpy(a, "PITCH BEND +- ", sizeof a);
     fmt_int(v, (int32_t)sys.bend_range);
@@ -4792,6 +4799,14 @@ static void ui_input(void)
         if (c)
             sys.autoplay = (uint8_t)(c == 2);
         ui_say(c == 0 ? "CLOCK INTERNAL" : c == 1 ? "CLOCK EXTERNAL" : "CLOCK EXTERNAL + AUTOPLAY");
+#if BIN_ROOM_N
+    } else if (s && sys.page == 16u) {          /* SOUND: ROOM (the speakers' early reflections) */
+        sys.room = (uint8_t)clamp((int32_t)sys.room + s, 0, 127);
+        str_cpy(t, "ROOM ", sizeof t);
+        fmt_int(v, (int32_t)sys.room);
+        ui_cat(t, sizeof t, sys.room ? v : "OFF");
+        ui_say(t);
+#endif
     } else if (s && sys.page == 19u) {          /* UI STYLE: the tuning, A 440 (left) or A 432 (right) */
         sys.tune432 = (uint8_t)(s > 0);
         ui_say(sys.tune432 ? "TUNING A = 432 HZ" : "TUNING A = 440 HZ");

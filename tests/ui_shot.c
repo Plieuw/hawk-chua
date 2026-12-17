@@ -573,6 +573,10 @@ int main(int argc, char **argv)
     ui_input();
     frames(2);
     if (sys.binaural != 64u) { printf("SOUND: ALGORITHM did not turn BINAURAL (%u)\n", sys.binaural); bad = 1; }
+    enc_steps[panel.enc[EN_SELECT]] = 40;  /* and SELECT: ROOM 40 */
+    ui_input();
+    frames(2);
+    if (sys.room != 40u) { printf("SOUND: SELECT did not turn ROOM (%u)\n", sys.room); bad = 1; }
     bad |= shot(dir, "e_sound");
     sys.page = 14u;
     sys.multi = 1;
@@ -818,12 +822,13 @@ int main(int argc, char **argv)
 
     {   /* settings: SAVE wrote them, a power-on reads them back */
         uint8_t sh = sys.shape;
-        sys.octave = 0; sys.shape = 0; sys.release = 0; sys.binaural = 0;
+        sys.octave = 0; sys.shape = 0; sys.release = 0; sys.binaural = 0; sys.room = 0;
         settings_boot();
-        if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u) {
+        if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u || sys.room != 40u) {
             printf("settings round trip FAIL\n");
             bad = 1;
         }
+        sys.binaural = 0; sys.room = 0;          /* (the measurements below: the sound as it is) */
     }
     {   /* MOUTH: the vowel heard (I: its F2 ~2.3 kHz strong, A: weak), as loud as the dry within a few dB */
         double eI = 0, eA = 0, lI = 0, lA = 0, ld = 0;

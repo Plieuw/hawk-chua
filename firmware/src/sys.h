@@ -64,6 +64,7 @@ static volatile struct {
     uint8_t spk_bass, lvl_match; /* synth.c, the SOUND page (GLO 3x): SPEAKER BASS 0 .. 127 (its overtones for a small
                                   * speaker), LEVEL MATCH on (each preset at its measured level) */
     uint8_t binaural;            /* binaural.c, the SOUND page (ALGORITHM): BINAURAL 0 (off) .. 127, the output for headphones */
+    uint8_t room;                /* binaural.c, the SOUND page (SELECT): ROOM 0 (off) .. 127, the speakers' early reflections */
     uint8_t vel_to, vel_amt;     /* synth.c: velocity also on the sound (VEL_TO_MASK: BRIGHT, SWEEP, DECAY, SUSTAIN and combinations); how much */   /* karma.c: KARMA (SEQ): on, the GE, LATCH, its four realtime controls */
     uint16_t menv_view;          /* the newest voice's MOD ENV pitch sweep now, 0..32767 = 3 octaves (ui.c) */
 } sys = {.octave = 0, .chaos = 85, .shape = 76, .output = 0, .attack = 6, .decay = 80, .sustain = 110, .release = 70,

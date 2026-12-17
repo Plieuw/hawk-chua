@@ -11,7 +11,7 @@
 #define FS 44100
 #define CTL 32
 static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
-static struct { uint8_t binaural; } sys;
+static struct { uint8_t binaural, room; } sys;
 #include "../firmware/src/binaural.c"
 static int fails;
 static void check(const char *what, int ok) { printf("%-64s %s\n", what, ok ? "ok" : "FAIL"); fails += !ok; }
@@ -117,10 +117,62 @@ int main(void)
         check("at 127 the far ear hears the tone", ar / (700 * CTL) > 3000);
         check("back to OFF: the glide ends at 0, nothing runs", bin.g == 0);
     }
+    {   /* ROOM: a click hard left: the left ear's first reflection (the floor) 137 samples later, the right ear's 148;
+         * the near wall's louder at the left ear; nothing left after the last (the corner, ~880) and the walls' filter */
+        int32_t fl = -1, fr = -1, last = -1;
+        double wl = 0, wr = 0;
+        memset(&bin, 0, sizeof bin);
+        sys.binaural = 0;
+        sys.room = 127;
+        for (b = 0; b < 200; b++) {             /* (the glide up first, in silence) */
+            for (t = 0; t < CTL; t++) L[t] = R[t] = 0;
+            binaural(L, R, CTL);
+        }
+        for (b = 0; b < 100; b++) {
+            for (t = 0; t < CTL; t++) { L[t] = b == 0 && t == 0 ? 20000 : 0; R[t] = 0; }
+            binaural(L, R, CTL);
+            for (t = 0; t < CTL; t++) {
+                int32_t k = (int32_t)(b * CTL + t);
+                if (k > 0 && fl < 0 && L[t]) fl = k;
+                if (fr < 0 && R[t]) fr = k;
+                if (L[t] > 2 || L[t] < -2 || R[t] > 2 || R[t] < -2) last = k;
+                if (k >= 230 && k < 280) { wl += fabs(L[t]); wr += fabs(R[t]); }
+            }
+        }
+        printf("  (ROOM 127, a click hard left: first reflection left ear %d, right ear %d; the last above 2 LSB %d;"
+               " near wall L %.0f R %.0f)\n", fl, fr, last, wl, wr);
+        check("ROOM: the floor reaches the left ear at 137, the right at 148", fl == 137 && fr == 148);
+        check("ROOM: the near wall louder at the near ear", wl > 1.5 * wr);
+        check("ROOM: early reflections only, gone by ~21 ms", last > 860 && last < 930);
+        {
+            int32_t sl = 0, sr = 0;
+            for (uint32_t k = 0; k < BIN_ROOM_NT; k++) { sl += BIN_REFL[k].gl; sr += BIN_REFL[k].gr; }
+            check("ROOM: an ear's sum at full scale fits int32", (int64_t)(sl + sr) * 32767 < 2147483647LL);
+        }
+    }
+    {   /* ROOM turned 0 -> 127 -> 0 while a tone plays (BINAURAL 64): no click; OFF again: nothing runs */
+        int32_t prev = 0, worst = 0;
+        memset(&bin, 0, sizeof bin);
+        sys.binaural = 64;
+        for (b = 0; b < 4000; b++) {
+            sys.room = (uint8_t)(b >= 1000 && b < 2000 ? 127 : 0);
+            block(f_left, b * CTL);
+            for (t = 0; t < CTL; t++) {
+                int32_t dd = L[t] - prev;
+                dd = dd < 0 ? -dd : dd;
+                worst = dd > worst ? dd : worst;
+                prev = L[t];
+            }
+        }
+        printf("  (the left ear's biggest step with ROOM turned %d; the tone alone ~500)\n", worst);
+        check("ROOM turned on and off: no click", worst < 900);
+        check("ROOM back to OFF: the glide ends at 0", bin.rg == 0);
+        sys.binaural = 0;
+    }
     {   /* the WAV: a tone (with overtones) that walks left -> right -> left, 4 s OFF then 4 s at 127 */
         FILE *f = fopen("build/host/binaural.wav", "wb");
         if (f) {
-            uint32_t N = 8u * FS, bytes = N * 4u, v32;
+            uint32_t N = 12u * FS, bytes = N * 4u, v32;
             uint16_t v16;
             fwrite("RIFF", 1, 4, f); v32 = 36 + bytes; fwrite(&v32, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
             v32 = 16; fwrite(&v32, 4, 1, f); v16 = 1; fwrite(&v16, 2, 1, f); v16 = 2; fwrite(&v16, 2, 1, f);
@@ -129,6 +181,7 @@ int main(void)
             memset(&bin, 0, sizeof bin);
             for (b = 0; b < N / CTL; b++) {
                 sys.binaural = b * CTL < 4u * FS ? 0 : 127;
+                sys.room = b * CTL < 8u * FS ? 0 : 64;
                 for (t = 0; t < CTL; t++) {
                     double k = b * CTL + t, pan = 0.5 + 0.5 * sin(2 * M_PI * k / (2.0 * FS)), x = 0;
                     for (int h = 1; h < 8; h++) x += sin(2 * M_PI * 196 * h * k / FS) / h;
@@ -143,7 +196,7 @@ int main(void)
                 }
             }
             fclose(f);
-            printf("  (build/host/binaural.wav: 4 s OFF, 4 s BINAURAL 127)\n");
+            printf("  (build/host/binaural.wav: 4 s OFF, 4 s BINAURAL 127, 4 s with ROOM 64)\n");
         }
     }
     printf(fails ? "binaural: %d FAILED\n" : "binaural: all ok\n", fails);

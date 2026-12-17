@@ -8,7 +8,8 @@
 #                fixed point against double precision, every regime x shape x note range in range, pitch in the CYCLE
 #                regime; also with ASan / UBSan; writes build/host/basis.wav (every preset, to listen to)
 #   binaural     the output's last step for headphones (binaural.c): OFF bit for bit, L = R and L + R unchanged, the far
-#                ear 11 samples late and darker, no click when turned; writes build/host/binaural.wav
+#                ear 11 samples late and darker, no click when turned; ROOM: each reflection at each ear's time;
+#                writes build/host/binaural.wav
 #   screen       ui.c and gfx.c drawn into a framebuffer with the synth running: every view and preset as PNGs in
 #                build/host/ui (sheet.png: all of them), nothing off the screen
 #   storage      the flash store (storage.c): A/B copies, torn writes, bit rot, object map
