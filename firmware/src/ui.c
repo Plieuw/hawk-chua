@@ -2838,7 +2838,7 @@ static void draw_multi(void)
         cv_text(96, y, &AF_S, preset_name(part_preset(p)), c);
     }
     cv_text(8, 106, &AF_S, !sys.multi ? "ALL 4 VOICES: A" : sys.multi == 1u ? "2 VOICES EACH, ONE SHIMMER" :
-                           "1 VOICE EACH, C D NO MOD FX", T_DIM);
+                           "1 VOICE EACH, ONE SHIMMER", T_DIM);
     cv_blit(0, PLOT_Y);
 }
 

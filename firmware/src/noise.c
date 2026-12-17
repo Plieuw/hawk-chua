@@ -16,7 +16,7 @@
  * Building blocks: phase accumulators (Q32 cycles), square / pulse / saw / triangle / sine (px_sin), xorshift noise,
  * random walkers in a box, a Chamberlin state-variable band-pass, a granular cell (a 1024-sample buffer read back
  * faster in grains), a flanger, a 16-bit LFSR, sample & hold, a bit crusher and a small "dirty" reverb (three allpasses
- * and a damped comb). Signals Q15. Each voice has 4096 samples of buffer in the pool (np_buf).
+ * and a damped comb). Signals Q15. Each voice has 4096 samples of buffer in the pool (np_mem, the PIANO's state in the same place).
  *
  * The FM oscillator (the MOD page): per voice a modulator at a ratio of the note, its wave morphing sine ->
  * triangle -> saw -> square, moves the pitch of every audio-rate oscillator of the program, linear FM (1 + m x depth;
@@ -73,7 +73,6 @@ static const uint16_t NP_GAIN[NP_COUNT] = {
 #define NL_COMB 1617u
 #define NL_GRAIN 1024u
 #define NL_FLANGE 256u
-static int16_t np_buf[NVOICE][NP_BUF] __attribute__((section(".pool")));
 
 typedef struct {
     uint32_t ph[16], mp[6];                      /* oscillators, modulators */
@@ -108,7 +107,11 @@ typedef struct {
     uint32_t age, n;                             /* the note it was struck for; partials sounding */
     int32_t thump, click, tl, tb;                /* the strike's knock and click (Q15), the knock's filter */
 } np_piano_t;
-static np_piano_t np_pn[NVOICE];
+/* each voice's buffer (the grain, delay and reverb programs') and the PIANO's partials in one place: a voice runs one
+ * program at a time, and the PIANO uses no buffer (np_start clears it all): its 3 KB of state out of the RAM, into the
+ * pool's buffers */
+static union { int16_t b[NP_BUF]; np_piano_t pn; } np_mem[NVOICE] __attribute__((section(".pool")));
+_Static_assert(sizeof(np_piano_t) <= sizeof(int16_t) * NP_BUF, "the PIANO's state in a voice's buffer");
 
 /* ---------------------------------------------------------------- helpers --- */
 static inline uint32_t np_rnd(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
@@ -242,8 +245,7 @@ static void np_start(uint32_t k, uint32_t seed)   /* (seed: from note_on's rng()
     uint32_t i;
     seed ^= 0x9E3779B9u * (k + 1u);
     memset(S, 0, sizeof *S);
-    memset(np_buf[k], 0, sizeof np_buf[k]);
-    memset(&np_pn[k], 0, sizeof np_pn[k]);       /* (PIANO: struck at the note) */
+    memset(&np_mem[k], 0, sizeof np_mem[k]);     /* (the buffer; PIANO: struck at the note) */
     S->rng = seed | 1u;
     S->lfsr = 0xACE1u;
     S->bang = 32767;
@@ -328,7 +330,7 @@ static uint32_t np_udiv(uint64_t n, uint32_t d)
 }
 static void np_piano_strike(uint32_t k, np_t *S, uint32_t inc)
 {
-    np_piano_t *P = &np_pn[k];
+    np_piano_t *P = &np_mem[k].pn;
     const voice_t *v = &voice[k];
     uint32_t note = v->note & 127u, j, vel = (uint32_t)v->amp >> 8;   /* (Q15 -> 0 .. 127) */
     int32_t hard = (int32_t)(sys.np_x & 127u), str = (int32_t)(sys.np_y & 127u);
@@ -409,7 +411,7 @@ static void np_piano_strike(uint32_t k, np_t *S, uint32_t inc)
 }
 static void np_piano(uint32_t k, np_t *S, uint32_t inc, int32_t *out, uint32_t n, const uint32_t *fk, uint32_t fm)
 {
-    np_piano_t *P = &np_pn[k];
+    np_piano_t *P = &np_mem[k].pn;
     const voice_t *v = &voice[k];
     uint32_t i, j;
     int32_t g0[NP_PNK], gd[NP_PNK];
@@ -457,7 +459,7 @@ static uint32_t np_bb_r[NVOICE][16];
 static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint32_t n, const uint32_t *ext)
 {
     np_t *S = &np_state[k];
-    int16_t *b = np_buf[k];
+    int16_t *b = np_mem[k].b;
     int32_t x = (int32_t)(sys.np_x & 127u) * 258, y = (int32_t)(sys.np_y & 127u) * 258;   /* Q15 0 .. 32766 */
     int32_t g0, g1;                              /* the level: from, to (this block) */
     uint32_t i, j;

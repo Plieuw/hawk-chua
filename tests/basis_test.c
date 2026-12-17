@@ -167,7 +167,7 @@ int main(int argc, char **argv)
 {
     if (getenv("SIZES"))
         printf("   (sizes: rz_t %u, its union %u, np_t %u, np_buf %u, voice_t %u)\n", (unsigned)sizeof(rz_t),
-               (unsigned)sizeof rz[0].u, (unsigned)sizeof(np_t), (unsigned)sizeof np_buf[0], (unsigned)sizeof(voice_t));
+               (unsigned)sizeof rz[0].u, (unsigned)sizeof(np_t), (unsigned)sizeof np_mem[0].b, (unsigned)sizeof(voice_t));
     uint32_t k, w;
     keys_init();
     sys.master_q12 = 4096;
@@ -3038,6 +3038,35 @@ int main(int argc, char **argv)
         sys.chaos = ch0; sys.arp_bpm = bpm0; chua_params();
         mf_reset(&mfp[0], 0);
         check("MOD FX VIBRATO, TREMOLO: in step with the BPM (1/4, 1/16)", okk);
+    }
+    {   /* MULTI 4 PARTS: C and D their own MOD FX too (A, B off; C VIBRATO, D RING: each only its own runs, its
+         * voice moved; a voice's channel memory follows its mode) */
+        uint8_t m0 = sys.multi, a0 = sys.mfx_mode, c0[5], d0[5], b1[5];
+        uint32_t k, w, b2;
+        int okk = 1;
+        double e[2] = {0, 0};
+        memcpy(b1, part_mfx[1], 5); memcpy(c0, part_mfx[2], 5); memcpy(d0, part_mfx[3], 5);
+        for (k = 0; k < 2u; k++) {             /* (D's note with RING off, then on: its output changes) */
+            synth_kill(); keys_all_off(); sys.fx_mix = 0; sys.sh_mix = 0; run_ms(20);
+            sys.multi = 2; sys.ch_b = 2; sys.midi_rx = 1; sys.mfx_mode = MF_OFF;
+            for (w = 1; w < NPART; w++) {
+                for (b2 = 0; b2 < PART_N_SYS; b2++) part_snd[w][b2] = *PART_SYS[b2];
+                part_tr[w] = 0;
+            }
+            part_mfx[1][0] = MF_OFF;
+            part_mfx[2][0] = MF_VIBRATO; part_mfx[2][1] = 40; part_mfx[2][4] = 100;
+            part_mfx[3][0] = k ? MF_RING : MF_OFF; part_mfx[3][1] = 40; part_mfx[3][4] = 127;
+            midi_in(0x92, 60, 100); midi_in(0x93, 64, 100);
+            for (w = 0; w < 200u; w++) { block(); if (w > 50u) for (b2 = 0; b2 < 2u * CTL; b2 += 2u) e[k] += (double)buf[b2] * buf[b2]; }
+            okk &= !mfp[0].on && !mfp[1].on && mfp[2].on && mfp[2].mode == MF_VIBRATO && (k ? mfp[3].on && mfp[3].mode == MF_RING : !mfp[3].on);
+            okk &= mf_ch[2].mode == MF_VIBRATO && (!k || mf_ch[3].mode == MF_RING);
+        }
+        printf("   (4 PARTS: D's note, RING off %.3g, on %.3g)\n", e[0], e[1]);
+        okk &= e[0] > 0 && e[1] > 0 && fabs(10 * log10(e[1] / e[0])) > 0.5;
+        keys_all_off(); synth_kill();
+        memcpy(part_mfx[1], b1, 5); memcpy(part_mfx[2], c0, 5); memcpy(part_mfx[3], d0, 5);
+        sys.multi = m0; sys.mfx_mode = a0; sys.midi_rx = 0; run_ms(20);
+        check("MULTI 4 PARTS: C, D their own MOD FX (VIBRATO, RING), each voice's memory its mode's", okk);
     }
     {   /* MULTI: part B its own MOD FX (A's off, B's on: only B's modulator runs) */
         uint8_t m0 = sys.multi, a0 = sys.mfx_mode, b0[5];
