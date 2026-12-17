@@ -116,37 +116,14 @@ static inline int32_t np_noise(uint32_t *s) { return (int32_t)(np_rnd(s) >> 16) 
 static inline int32_t np_sq(uint32_t ph) { return ph < 0x80000000u ? 32767 : -32767; }
 static inline int32_t np_pulse(uint32_t ph, uint32_t pw) { return ph < pw ? 32767 : -32767; }
 static inline int32_t np_saw(uint32_t ph) { return (int32_t)(ph >> 16) - 32768; }
-/* polyBLEP (two-sided): an upward step of the full height (-32767 -> +32767) at phase 0, its residual against the
- * band-limited step, Q15: the sample after the edge -(1 - u)^2, the one before +(1 - v)^2 (u, v: the distance to the
- * edge in samples, Q15). Away from the edges (all but ~2 inc of the cycle): an add and a compare. The playable clusters (CLUSTER
- * SAW, PW CLUSTER, PRIME CLUSTER, FIBONACCI, PARTIAL CLUST, PHASING CLUST: strings, organs, pads) take it; the lo-fi programs keep their raw
- * edges, as the Noise Plethora's. inc: this sample's own (the FM in it) */
-static inline uint32_t np_blep_u(uint32_t x, uint32_t inc)   /* x / inc, Q15 (x < inc < 2^31) */
-{
-    uint32_t k = (uint32_t)__builtin_clz(inc);  /* (x << k fits: x < inc; the divisor keeps 17 bits: within 2^-16) */
-    return k >= 15u ? (x << 15) / inc : (x << k) / (inc >> (15u - k));
-}
-static inline int32_t np_blep(uint32_t ph, uint32_t inc)
-{
-    uint32_t r;
-    if (ph + inc >= inc << 1)                    /* (ph not within inc of the edge, either side: one add, one
-                                                  * compare; inc over FS / 2 wraps inc << 1 small: below) */
-        return 0;
-    if (inc >= 0x80000000u)                      /* (over FS / 2: nothing to smooth) */
-        return 0;
-    if (ph < inc) {                              /* (just after it) */
-        r = np_blep_u(ph, inc);
-        r = r < 32768u ? 32768u - r : 0u;
-        return -(int32_t)((r * r) >> 15);
-    }
-    r = np_blep_u(0u - ph, inc);                 /* (just before it) */
-    r = r < 32768u ? 32768u - r : 0u;
-    return (int32_t)((r * r) >> 15);
-}
-static inline int32_t np_saw_b(uint32_t ph, uint32_t inc) { return np_saw(ph) - np_blep(ph, inc); }
+/* the band-limited edges (px_blep, phys_dsp.c): the playable programs take them (CLUSTER SAW, PW CLUSTER, PRIME
+ * CLUSTER, FIBONACCI, PARTIAL CLUST, PHASING CLUST: strings, organs, pads, guitars; XMOD RING SQR, CROSS MOD RING:
+ * the bells and toms, their edges at the previous sample's increment, the FM in it); the lo-fi programs keep their
+ * raw edges, as the Noise Plethora's. inc: the increment that brought ph here */
+static inline int32_t np_saw_b(uint32_t ph, uint32_t inc) { return np_saw(ph) - px_blep(ph, inc); }
 static inline int32_t np_pulse_b(uint32_t ph, uint32_t pw, uint32_t inc)
 {
-    return np_pulse(ph, pw) + np_blep(ph, inc) - np_blep(ph - pw, inc);
+    return np_pulse(ph, pw) + px_blep(ph, inc) - px_blep(ph - pw, inc);
 }
 static inline int32_t np_tri(uint32_t ph)
 {
@@ -612,10 +589,12 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     case 3: {   /* XMOD RING SINE: the same with sines */
         uint32_t i1 = np_mul(inc, np_ratio(x, -2, 2));
         for (i = 0; i < n; i++) {
-            int32_t o0 = alg == 2u ? np_sq(S->ph[0]) : np_sin(S->ph[0]);
-            int32_t o1 = alg == 2u ? np_sq(S->ph[1]) : np_sin(S->ph[1]);
-            S->ph[0] += NPF(np_fm(inc, o1, y));
-            S->ph[1] += NPF(np_fm(i1, o0, y));
+            int32_t o0 = alg == 2u ? np_pulse_b(S->ph[0], 0x80000000u, S->mp[0]) : np_sin(S->ph[0]);   /* (mp: the */
+            int32_t o1 = alg == 2u ? np_pulse_b(S->ph[1], 0x80000000u, S->mp[1]) : np_sin(S->ph[1]);   /* last steps) */
+            S->mp[0] = NPF(np_fm(inc, o1, y));
+            S->mp[1] = NPF(np_fm(i1, o0, y));
+            S->ph[0] += S->mp[0];
+            S->ph[1] += S->mp[1];
             out[i] = (o0 * o1) >> 15;
         }
         break;
@@ -623,10 +602,13 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     case 4: {   /* CROSS MOD RING: sine, saw, square, triangle FM each other in a chain (last to first); their product */
         uint32_t r = 65536u + (uint32_t)x * 4u, i1 = np_mul(inc, r), i2 = np_mul(i1, r), i3 = np_mul(i2, r);
         for (i = 0; i < n; i++) {
-            int32_t w0 = np_sin(S->ph[0]), w1 = np_saw(S->ph[1]), w2 = np_sq(S->ph[2]), w3 = np_tri(S->ph[3]), p;
+            int32_t w0 = np_sin(S->ph[0]), w1 = np_saw_b(S->ph[1], S->mp[1]), w2 = np_pulse_b(S->ph[2], 0x80000000u, S->mp[2]);
+            int32_t w3 = np_tri(S->ph[3]), p;   /* (the saw and the square band-limited at the last steps, mp) */
             S->ph[0] += NPF(np_fm(inc, w3, y));
-            S->ph[1] += NPF(np_fm(i1, w0, y));
-            S->ph[2] += NPF(np_fm(i2, w1, y));
+            S->mp[1] = NPF(np_fm(i1, w0, y));
+            S->mp[2] = NPF(np_fm(i2, w1, y));
+            S->ph[1] += S->mp[1];
+            S->ph[2] += S->mp[2];
             S->ph[3] += NPF(np_fm(i3, w2, y));
             p = (w0 * w1) >> 15;
             p = (p * w2) >> 15;

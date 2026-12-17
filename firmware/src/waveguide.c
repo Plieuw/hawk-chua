@@ -960,18 +960,10 @@ static void wg_accord_run(wg_accord_t *A, const int32_t *in, int32_t *y, uint32_
  * (a note held, then ~0.7 s as it empties); DAMPING their level (0: none) */
 static uint32_t bag_ph[3];
 static int32_t bag_fill, bag_lp[3];
-static inline int32_t bag_blep(uint32_t ph, uint32_t inc)   /* a square's step smoothed (polyBLEP), Q15 */
+static inline int32_t bag_blep(uint32_t ph, uint32_t inc)   /* a square's two steps smoothed (polyBLEP, two-sided:
+                                                             * phys_dsp.c px_blep), Q15 */
 {
-    int32_t s = ph < 0x80000000u ? 32767 : -32767;
-    uint32_t t;
-    if (ph < inc) {                              /* (the rising edge) */
-        t = ph / (inc >> 15 ? inc >> 15 : 1u);  /* (32-bit: the position in the step, Q15) */
-        s -= (int32_t)((32768 - (int32_t)t) * (32768 - (int32_t)t) >> 15);
-    } else if (ph - 0x80000000u < inc) {         /* (the falling edge) */
-        t = (ph - 0x80000000u) / (inc >> 15 ? inc >> 15 : 1u);
-        s += (int32_t)((32768 - (int32_t)t) * (32768 - (int32_t)t) >> 15);
-    }
-    return s;
+    return (ph < 0x80000000u ? 32767 : -32767) + px_blep(ph, inc) - px_blep(ph - 0x80000000u, inc);
 }
 /* the drones this block into y (added, the model's units), the bag filled while held */
 static void bag_drones(int32_t *y, uint32_t n, int held, int32_t key, int32_t level)
