@@ -1455,6 +1455,7 @@ typedef struct {
                                                   * VOICE_NAME, A bits 0-3, B 4-7: with GLIDE) */
     uint8_t analog;                              /* (30: saved; before: INITIAL) */
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
+    uint8_t binaural;                            /* (33: saved; before: OFF) */
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1601,6 +1602,7 @@ static void settings_boot(void)    /* power-on, before the audio */
         }
         sys.tune432 = (uint8_t)(s.snd >= 26u && s.tune432);
         sys.analog = (uint8_t)(s.snd >= 30u ? s.analog & 127u : 0u);
+        sys.binaural = (uint8_t)(s.snd >= 33u ? s.binaural & 127u : 0u);
         part_mono[0] = (uint8_t)(s.snd >= 32u ? (s.mono & 15u) % VOICE_MODES : s.snd >= 27u && (s.mono & 1u));
         part_mono[1] = (uint8_t)(s.snd >= 32u ? (s.mono >> 4) % VOICE_MODES : s.snd >= 27u && (s.mono & 2u));
         if (s.snd >= 17u) {                      /* (20: kept; before: PSYCHEDELIC, once, after this install) */
@@ -1663,11 +1665,12 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 32;
+    s.snd = 33;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
     s.analog = sys.analog;
+    s.binaural = sys.binaural;
     s.mono = (uint8_t)(part_mono[0] | part_mono[1] << 4);   /* (32: each part's VOICE_NAME, A low, B high) */
     s.clk_int = sys.clk_int;
     s.k_inv = sys.k_inv;
@@ -2892,15 +2895,19 @@ static void draw_sound(void)
     str_cpy(a, "SPEAKER BASS ", sizeof a);
     fmt_int(v, (int32_t)(sys.spk_bass & 127u));
     ui_cat(a, sizeof a, sys.spk_bass & 127u ? v : "OFF");
-    cv_text(8, 38, &AF_S, a, sys.spk_bass & 127u ? T_TEXT : T_DIM);
-    cv_text(8, 56, &AF_S, "THE BASS'S OVERTONES: HEARD ON", T_DIM);
-    cv_text(8, 72, &AF_S, "THE SMALL SPEAKER", T_DIM);
-    cv_text(8, 96, &AF_S, sys.lvl_match ? "LEVEL MATCH ON: PRESETS ALIKE" : "LEVEL MATCH OFF", sys.lvl_match ? T_TEXT : T_DIM);
+    cv_text(8, 34, &AF_S, a, sys.spk_bass & 127u ? T_TEXT : T_DIM);
+    cv_text(8, 50, &AF_S, "OVERTONES FOR THE SMALL SPEAKER", T_DIM);
+    str_cpy(a, "BINAURAL ", sizeof a);
+    fmt_int(v, (int32_t)(sys.binaural & 127u));
+    ui_cat(a, sizeof a, sys.binaural & 127u ? v : "OFF");
+    ui_cat(a, sizeof a, sys.binaural & 127u ? ": HEADPHONES" : " (ALGORITHM)");
+    cv_text(8, 68, &AF_S, a, sys.binaural & 127u ? T_TEXT : T_DIM);
+    cv_text(8, 86, &AF_S, sys.lvl_match ? "LEVEL MATCH ON: PRESETS ALIKE" : "LEVEL MATCH OFF", sys.lvl_match ? T_TEXT : T_DIM);
     str_cpy(a, "PITCH BEND +- ", sizeof a);
     fmt_int(v, (int32_t)sys.bend_range);
     ui_cat(a, sizeof a, v);
     ui_cat(a, sizeof a, " SEMITONES");
-    cv_text(8, 114, &AF_S, a, sys.bend_range ? T_TEXT : T_DIM);
+    cv_text(8, 102, &AF_S, a, sys.bend_range ? T_TEXT : T_DIM);
     cv_blit(0, PLOT_Y);
 }
 /* UI STYLE: the style's name over its own backdrop, what it is, the knobs */
@@ -4846,6 +4853,12 @@ static void ui_input(void)
         duck_end();
         str_cpy(t, "MODEL ", sizeof t);
         ui_cat(t, sizeof t, RZ_NAME[sys.fx_model]);
+        ui_say(t);
+    } else if (s && sys.page == 16u) {          /* SOUND: BINAURAL (the output for headphones) */
+        sys.binaural = (uint8_t)clamp((int32_t)sys.binaural + s, 0, 127);
+        str_cpy(t, "BINAURAL ", sizeof t);
+        fmt_int(v, (int32_t)sys.binaural);
+        ui_cat(t, sizeof t, sys.binaural ? v : "OFF");
         ui_say(t);
     } else if (s && sys.page == 9u) {           /* KARMA: the GE */
         sys.k_ge = (uint8_t)(((int32_t)sys.k_ge + (int32_t)KGE_N * 8 + s) % (int32_t)KGE_N);

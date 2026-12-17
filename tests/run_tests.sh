@@ -7,6 +7,8 @@
 #   basis        the keyboard and the CHUA synth (keys.c, synth.c): notes, octave, MIDI in / out, voices; the circuit in
 #                fixed point against double precision, every regime x shape x note range in range, pitch in the CYCLE
 #                regime; also with ASan / UBSan; writes build/host/basis.wav (every preset, to listen to)
+#   binaural     the output's last step for headphones (binaural.c): OFF bit for bit, L = R and L + R unchanged, the far
+#                ear 11 samples late and darker, no click when turned; writes build/host/binaural.wav
 #   screen       ui.c and gfx.c drawn into a framebuffer with the synth running: every view and preset as PNGs in
 #                build/host/ui (sheet.png: all of them), nothing off the screen
 #   storage      the flash store (storage.c): A/B copies, torn writes, bit rot, object map
@@ -75,6 +77,8 @@ run "keyboard and CHUA synth: keys, octave, MIDI, voices, the circuit vs double 
 ${CC%% *} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
     -o "$OUT/basis_test_san" tests/basis_test.c -lm -pthread
 run "keyboard and synth under ASan / UBSan" san_try "$OUT/basis_test_san"
+$CC -o "$OUT/binaural_test" tests/binaural_test.c -lm
+run "BINAURAL: off bit for bit, the middle and the mono kept, the far ear 0.25 ms late, no click (binaural.wav)" "$OUT/binaural_test"
 printf 'int main(void){return 0;}\n' > "$OUT/tsan_probe.c"
 if ${CC%% *} -fsanitize=thread -o "$OUT/tsan_probe" "$OUT/tsan_probe.c" 2>/dev/null && ${NORAND} "$OUT/tsan_probe" 2>/dev/null &&
    ${CC%% *} -O1 -g -w -fsanitize=thread -o "$OUT/basis_test_tsan" tests/basis_test.c -lm -pthread 2>/dev/null; then

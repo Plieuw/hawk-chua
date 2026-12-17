@@ -569,6 +569,11 @@ int main(int argc, char **argv)
     edges = btn_bit(B_GLO);
     ui_input();
     if (sys.page != 16u) { printf("GLO: MIDI, then not the SOUND page\n"); bad = 1; }
+    enc_steps[panel.enc[EN_ALGO]] = 64;  /* SOUND: ALGORITHM, BINAURAL 64 (kept for the settings round trip below) */
+    ui_input();
+    frames(2);
+    if (sys.binaural != 64u) { printf("SOUND: ALGORITHM did not turn BINAURAL (%u)\n", sys.binaural); bad = 1; }
+    bad |= shot(dir, "e_sound");
     sys.page = 14u;
     sys.multi = 1;
     part_b_load(256u + 16u);
@@ -813,9 +818,9 @@ int main(int argc, char **argv)
 
     {   /* settings: SAVE wrote them, a power-on reads them back */
         uint8_t sh = sys.shape;
-        sys.octave = 0; sys.shape = 0; sys.release = 0;
+        sys.octave = 0; sys.shape = 0; sys.release = 0; sys.binaural = 0;
         settings_boot();
-        if (sys.octave != 2 || sys.shape != sh || sys.release != 100) {
+        if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u) {
             printf("settings round trip FAIL\n");
             bad = 1;
         }

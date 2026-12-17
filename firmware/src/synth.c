@@ -1176,6 +1176,7 @@ static void spk_bass(int32_t *l, int32_t *r, uint32_t n)
         r[i] += h;
     }
 }
+#include "binaural.c"                           /* BINAURAL: the output's last step, for headphones */
 static volatile uint32_t synth_out_lvl;          /* (ui.c: the ENV light) */
 static void synth_render_(int32_t *out, uint32_t n);
 static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: B edited swapped out and back) */
@@ -1396,6 +1397,7 @@ static void synth_render_(int32_t *out, uint32_t n)
             }
         }
         tape_run(l, r, n);                              /* (the tape: recorded from it, played under it) */
+        binaural(l, r, n);                              /* (BINAURAL, last: the speakers' stereo on headphones) */
         for (i = 0; i < n; i++) {
             out[2u * i] = clamp(l[i], -32767, 32767);
             out[2u * i + 1u] = clamp(r[i], -32767, 32767);
