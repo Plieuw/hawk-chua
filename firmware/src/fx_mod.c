@@ -60,8 +60,10 @@ typedef struct {                                 /* a part's MOD FX (MULTI: A's,
     int32_t mix, sk;
     uint8_t on;
 } mf_t;
-static mf_t mfp[2];
+static mf_t mfp[2];                              /* (A's, B's: MULTI's C and D have none: 1.7 KB of RAM a part) */
+static const mf_t mf_none;                       /* (C's, D's: off; in the flash) */
 #define mf (mfp[0])                              /* (part A's: the MOD page, the tests) */
+#define MF_OF(p) ((p) < 2u ? &mfp[p] : &mf_none)   /* (a part's, as the voices read it) */
 static mf_ch_t mf_ch[MF_CH];                     /* (~8 KB: in RAM, the pool is full) */
 static struct {                                  /* (the MOD page's pictures) */
     int16_t m[64];                               /* the modulator, slowly: every 256th sample (~0.37 s) */
@@ -71,8 +73,8 @@ static struct {                                  /* (the MOD page's pictures) */
 } mf_view;
 
 /* the voices of part pp (MULTI: each its half; else all) */
-#define MF_LO(pp) (sys.multi ? (pp) * (NVOICE / 2u) : 0u)
-#define MF_HI(pp) (sys.multi ? ((pp) + 1u) * (NVOICE / 2u) : NVOICE)
+#define MF_LO(pp) (sys.multi ? (pp) * (NVOICE / part_n()) : 0u)
+#define MF_HI(pp) (sys.multi ? ((pp) + 1u) * (NVOICE / part_n()) : NVOICE)
 static void mf_reset(mf_t *M, uint32_t pp)
 {
     memset(M, 0, sizeof *M);
@@ -148,6 +150,8 @@ static int mf_gen(uint32_t n, uint32_t pp)
 {
     mf_t *M = &mfp[pp & 1u];
     int view = !pp;                              /* (the MOD page shows A's) */
+    if (pp >= 2u)                                /* (MULTI's C, D: no MOD FX) */
+        return 0;
     uint32_t mode = sys.mfx_mode % MF_COUNT, rect = (sys.mfx_rect & 127u) >> 5, i;
     int32_t mix = (int32_t)(sys.mfx_mix & 127u) * 258;   /* Q15 (the depth is full: MIX sets how much) */
     {   /* the mod wheel's (or FREE EG's) targets VIBRATO, RING MOD: up, that one, as much as it is up (the page's

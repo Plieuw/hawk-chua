@@ -21,8 +21,23 @@ static volatile uint8_t kb_boot_hold;            /* set from power-on to the end
 static volatile uint8_t keys_panic_req;
 static volatile uint16_t keys_prog_req;          /* a MIDI program change: bank x 128 + its number + 1 (ui.c loads it) */
 static uint8_t bank_msb, bank_lsb;               /* BANK SELECT (CC 0, 32): taken by the next program change */
-static uint8_t bank_msb_b, bank_lsb_b;           /* (MULTI: part B's) */
-static volatile uint16_t keys_prog_req_b;        /* MULTI: a program change on part B's channel (ui.c loads it) */
+static uint8_t bank_msb_p[NPART], bank_lsb_p[NPART];   /* (MULTI: parts B .. D's) */
+static volatile uint16_t keys_prog_req_p[NPART]; /* MULTI: a program change on part B .. D's channel (ui.c loads it) */
+/* the part a channel message is for (MULTI): B on B's channel (2 PARTS: 0 OMNI, B layered on A: none here); 4 PARTS:
+ * B, C, D on B's channel and the two after it (OMNI: 2, 3, 4); 0: A's (RX) */
+static uint32_t keys_part_of(uint32_t ch)
+{
+    uint32_t b = sys.ch_b, k;
+    if (!sys.multi)
+        return 0;
+    if (sys.multi == 1u)
+        return b && ch == (b + 15u) % 16u ? 1u : 0u;
+    b = b ? b : 2u;
+    for (k = 0; k < 3u; k++)
+        if (ch == (b - 1u + k) % 16u)
+            return k + 1u;
+    return 0;
+}
 static uint32_t kb_prev;                         /* fm1_in.notes at the last block */
 static uint8_t kb_note[NKEYS];                   /* the note key k started (KB_SILENT: none) */
 static uint8_t kb_ch[NKEYS];                     /* the MIDI channel its note on went out on (its off: the same) */
@@ -259,7 +274,8 @@ static void midi_cc(uint32_t cc, uint32_t v)
         break;
     case 121:                                    /* RESET ALL CONTROLLERS (as XG: not volume, pan, the effects) */
         sys.mw = 0;
-        synth_bend[0] = synth_bend[1] = 65536;
+        for (k = 0; k < NPART; k++)
+            synth_bend[k] = 65536;
         mcc.expr = 127;
         mcc.soft = 0;
         sys.at = 0;
@@ -279,7 +295,7 @@ static void midi_cc(uint32_t cc, uint32_t v)
 static void keys_bend(uint32_t part, uint32_t d1, uint32_t d2)
 {
     int32_t b = (int32_t)(d1 | d2 << 7) - 8192;  /* -8192 .. 8191 */
-    synth_bend[part & 1u] = px_exp2(b * (int32_t)(sys.bend_range > 12u ? 12u : sys.bend_range) * 2 / 3);   /* Q16 */
+    synth_bend[part & (NPART - 1u)] = px_exp2(b * (int32_t)(sys.bend_range > 12u ? 12u : sys.bend_range) * 2 / 3);   /* Q16 */
 }
 static void midi_in_block(void)
 {
@@ -296,24 +312,25 @@ static void midi_in_block(void)
         mi_r++;
         if ((src == 2u && !sys.midi_trs) || (src == 1u && !(sys.midi_usb & 1u)))
             continue;                            /* (the GLO page: that input off) */
-        if (sys.multi && sys.ch_b && st < 0xF0u && ((pkt >> 8) & 0x0Fu) == (sys.ch_b + 15u) % 16u) {   /* MULTI: B's channel
-                                                  * (OMNI: B layered on A, synth.c's play_on) */
+        uint32_t pt = st < 0xF0u ? keys_part_of((pkt >> 8) & 0x0Fu) : 0u;
+        if (pt) {                                /* MULTI: B's .. D's channel (2 PARTS, OMNI: B layered on A,
+                                                  * synth.c's play_on) */
             if (st == 0x90u && d2)
-                synth_note_on_b(d1, d2);
+                synth_note_on_p(pt, d1, d2);
             else if (st == 0x80u || st == 0x90u)
-                synth_note_off_b(d1);
+                synth_note_off_p(pt, d1);
             else if (st == 0xE0u)
-                keys_bend(1, d1, d2);
+                keys_bend(pt, d1, d2);
             else if (st == 0xB0u && d1 == 0u)
-                bank_msb_b = (uint8_t)d2;
+                bank_msb_p[pt] = (uint8_t)d2;
             else if (st == 0xB0u && d1 == 32u)
-                bank_lsb_b = (uint8_t)d2;
+                bank_lsb_p[pt] = (uint8_t)d2;
             else if (st == 0xB0u && (d1 == 123u || d1 == 120u))
                 for (uint32_t k2 = 0; k2 < 128u; k2++)
-                    synth_note_off_b(k2);
+                    synth_note_off_p(pt, k2);
             else if (st == 0xC0u) {
-                uint32_t bk = bank_lsb_b ? bank_lsb_b : bank_msb_b;
-                keys_prog_req_b = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
+                uint32_t bk = bank_lsb_p[pt] ? bank_lsb_p[pt] : bank_msb_p[pt];
+                keys_prog_req_p[pt] = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
             }
             continue;
         }
@@ -410,13 +427,14 @@ static void menv_param(void)
 }
 
 static void keys_block_(void);
-static void keys_block(void)                     /* (A's sound in sys while the keys play: B edited swapped out, back) */
+static void keys_block(void)                     /* (A's sound in sys while the keys play: a part edited swapped out, back) */
 {
-    if (part_edit)
-        part_swap();
+    uint32_t e = part_edit;
+    if (e)
+        part_swap_p(e);
     keys_block_();
-    if (part_edit)
-        part_swap();
+    if (e)
+        part_swap_p(e);
 }
 static void keys_block_(void)
 {

@@ -137,7 +137,7 @@ static void rz_reset(rz_t *R, uint32_t md)
 static uint32_t rz_assign(uint32_t note, uint32_t vel)
 {
     uint32_t r, k, best = RZ_POLY, used = 0, all;
-    uint32_t lo = sys.multi ? (uint32_t)syn_part * (RZ_POLY / 2u) : 0u, hi = sys.multi ? lo + RZ_POLY / 2u : RZ_POLY;
+    uint32_t lo = sys.multi ? (uint32_t)syn_part * (RZ_POLY / part_n()) : 0u, hi = sys.multi ? lo + RZ_POLY / part_n() : RZ_POLY;
     all = ((1u << hi) - 1u) & ~((1u << lo) - 1u);   /* (MULTI: the part's two) */
     for (r = lo; r < hi; r++)
         if (rz[r].stamp && rz[r].note == note)
@@ -184,7 +184,7 @@ static void rz_run(uint32_t r, uint32_t n)
     int32_t strc = (int32_t)(sys.fx_struct & 127u) * 516, brit = (int32_t)(sys.fx_bright & 127u) * 516;
     int32_t damp = (int32_t)(sys.fx_damp & 127u) * 516, pos = (int32_t)(sys.fx_pos & 127u);
     int32_t in[CTL], ax[CTL], *y = rz_out[r], pk_in = 0, pk = 0;
-    uint32_t f0 = (uint32_t)(((uint64_t)note_inc(note) * synth_bend[sys.multi && r >= RZ_POLY / 2u]) >> 16);   /* (bent) */
+    uint32_t f0 = (uint32_t)(((uint64_t)note_inc(note) * synth_bend[sys.multi ? r / (RZ_POLY / part_n()) : 0u]) >> 16);   /* (bent) */
     if (sys.analog) {                            /* (ANALOG: this resonator a little off: its tuning, its tone) */
         f0 = (uint32_t)(((uint64_t)f0 * (uint32_t)(65536 + an_of(AN_RZ[r & 3u][0]))) >> 16);
         brit = clamp(brit + an_of(AN_RZ[r & 3u][1]), 0, 65532);
@@ -426,12 +426,13 @@ static void c1_resonators(uint32_t arg)          /* the second core: arg the res
 }
 
 static uint32_t rz_part_mask = (1u << RZ_POLY) - 1u;   /* the resonators this pass runs (MULTI: a part's) */
+static uint8_t rz_part;                          /* (and that part)'s number */
 static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
 {
     uint32_t md = sys.fx_model % RZ_COUNT, i, r, run = 0, mine = 0, busy = 0;
     int32_t pl[RZ_POLY], pr[RZ_POLY], basis = 0;
-    static lvg_t gmix[2];                        /* MIX glided (each part's; Q8 of 0 .. 128) */
-    lvg_t *G = &gmix[rz_part_mask & 1u ? 0 : 1];
+    static lvg_t gmix[4];                        /* MIX glided (each part's; Q8 of 0 .. 128) */
+    lvg_t *G = &gmix[rz_part & 3u];
     int32_t mix = sys.fx_mix > 127u ? 127 : (int32_t)sys.fx_mix, m0, m1, ms;
     mix += mix >> 6;                             /* 0..128 */
     m1 = lv_glide(G, mix << 8);

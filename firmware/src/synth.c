@@ -134,7 +134,7 @@ static struct {
 /* the knobs, smoothed (KNOB 1..4 of HOME: the circuit's CHAOS, SHAPE, OUTPUT and RING; noise.c: X, Y, LEVEL): a knob's
  * step (1/127) glides over ~12 ms in 1/256ths of a step, a block at a time, as a pot does: no zipper noise while it is
  * turned. Per part (MULTI). A preset's change (made in silence: the duck) and a first use take the value at once */
-static struct { int32_t v[5]; uint8_t ep, ok; } ksm[2];   /* (v[4]: the GATE's SUSTAIN) */
+static struct { int32_t v[5]; uint8_t ep, ok; } ksm[4];   /* (a part's: MULTI's four at most) */   /* (v[4]: the GATE's SUSTAIN) */
 static volatile uint8_t ksm_epoch;               /* (+1 while the output is ducked: everything snaps) */
 static int32_t ksm_glide(int32_t *s, uint32_t knob, int snap)   /* -> Q8 0 .. 127 x 256 */
 {
@@ -218,7 +218,7 @@ static const int8_t AN_CUT[4] = {3, -2, 1, -4};          /* the gate's cutoff (o
 static const int8_t AN_AMP[4] = {5, -7, 2, -4};          /* the level, Q8 of 256 */
 static const int16_t AN_PAN[4] = {700, -500, -900, 400}; /* its place, Q15 */
 static const int16_t AN_NX[4] = {300, -250, 150, -350}, AN_NY[4] = {-200, 350, -300, 120};   /* X, Y (Q15) */
-static const int16_t AN_CIRC[2][3] = {{90, -60, 40}, {-70, 80, -50}};   /* each part's CHAOS, SHAPE, OUTPUT (Q8 of a step) */
+static const int16_t AN_CIRC[4][3] = {{90, -60, 40}, {-70, 80, -50}, {40, 70, -80}, {-50, -40, 60}};   /* each part's CHAOS, SHAPE, OUTPUT (Q8 of a step) */
 static const int16_t AN_RZ[4][3] = {{30, 250, -200}, {-45, -300, 150}, {20, 180, 260}, {-25, -150, -120}};
                                                  /* each resonator's tuning (Q16), BRIGHTNESS, DAMPING (of 65532) */
 static inline int32_t an_of(int32_t x)           /* a table's offset at the knob: x 0 .. 4 (32: x 1) */
@@ -227,12 +227,12 @@ static inline int32_t an_of(int32_t x)           /* a table's offset at the knob
 }
 static void chua_params_part(uint32_t part, int snap)   /* the knobs smoothed (synth_render, a block) */
 {
-    int32_t *v = ksm[part & 1u].v;
+    int32_t *v = ksm[part & 3u].v;
     int32_t c = ksm_glide(&v[0], sys.chaos, snap), s = ksm_glide(&v[1], sys.shape, snap), o = ksm_glide(&v[2], sys.output, snap);
     if (sys.analog) {                            /* (ANALOG: each part's circuit a little off) */
-        c = clamp(c + an_of(AN_CIRC[part & 1u][0]), 0, 127 << 8);
-        s = clamp(s + an_of(AN_CIRC[part & 1u][1]), 0, 127 << 8);
-        o = clamp(o + an_of(AN_CIRC[part & 1u][2]), 0, 127 << 8);
+        c = clamp(c + an_of(AN_CIRC[part & 3u][0]), 0, 127 << 8);
+        s = clamp(s + an_of(AN_CIRC[part & 3u][1]), 0, 127 << 8);
+        o = clamp(o + an_of(AN_CIRC[part & 3u][2]), 0, 127 << 8);
     }
     chua_params_q(c, s, o);
 }
@@ -297,7 +297,7 @@ typedef struct {
     uint16_t amp;                /* velocity, Q15 */
     uint8_t note, stage, fresh;  /* fresh: the DC blocker starts at the first sample */
     uint8_t key;                 /* the note as played (note: as it sounds, the sound's octave on it) */
-    uint8_t part;                /* MULTI: the part it plays (0 A: sys; 1 B: ui.c's part_b) */
+    uint8_t part;                /* MULTI: the part it plays (0 A: sys; 1 .. 3 B .. D: part_snd) */
     uint8_t lpg_n;               /* frames until the next coefficient update */
     uint8_t vbr, vfm;            /* velocity on the sound (EDIT): taken off the gate's opening, the FM depth, /255 (0: none) */
     uint8_t vdc, vsu;            /* ... a soft note's DECAY faster (x 1 + vdc/64), its SUSTAIN lower (x 1 - vsu/256) */
@@ -348,12 +348,15 @@ static uint8_t synth_light_min, fm1_emu;          /* (ui.c: an emulated FM-1: LI
 static volatile uint8_t synth_shed;              /* audio.c: the last half took too long: let the least needed voice go */
 static uint32_t synth_sheds;                     /* (how often: a diagnostic) */
 static uint32_t voice_rr;                        /* the voice the next note looks at first (the cycle) */
-/* MULTI: two parts, A (the sound as sys has it: the panel edits it) and B (its own preset, on its own MIDI channel);
- * each two of the four voices and two of the four resonators; the SHIMMER, the TAPE, the master shared (A's). B's
- * sound is swapped into sys while its notes start and its voices and resonators run (part_swap, ui.c: the preset's
- * values; called twice: back) */
+/* MULTI: two or four parts. 2 PARTS: A (the sound as sys has it: the panel edits it) and B (its own preset, on its
+ * own MIDI channel), each two of the four voices and two of the four resonators. 4 PARTS: A .. D, each one voice and
+ * one resonator (a four-track: bass, lead, pad, drum), B C D on three channels in a row. The SHIMMER, the TAPE, the
+ * master shared (A's). A part's sound is swapped into sys while its notes start and its voices and resonators run
+ * (part_swap_p, ui.c: the preset's values; called twice: back) */
+#define NPART 4u
 static uint8_t syn_part;                         /* the part the next note on / off is for */
-static uint32_t synth_bend[2] = {65536, 65536};   /* MIDI pitch bend: each part's frequency ratio, Q16 (keys.c) */
+static uint32_t synth_bend[NPART] = {65536, 65536, 65536, 65536};   /* MIDI pitch bend: each part's ratio, Q16 (keys.c) */
+static inline uint32_t part_n(void) { return sys.multi >= 2u ? 4u : sys.multi ? 2u : 1u; }   /* (the parts playing) */
 #define PART_N_SYS 30u                           /* (ui.c's PR_SYS: the same values, the same order) */
 static volatile uint8_t *const PART_SYS[PART_N_SYS] = {
     &sys.chaos, &sys.shape, &sys.output, &sys.attack, &sys.decay, &sys.sustain, &sys.release, &sys.ring,
@@ -362,15 +365,15 @@ static volatile uint8_t *const PART_SYS[PART_N_SYS] = {
     &sys.osc, &sys.np_x, &sys.np_y, &sys.menv_len, &sys.menv_skew, &sys.menv_height, &sys.scream,
     &sys.sh_space, &sys.np_level, &sys.menv_bend,
 };
-static uint8_t part_b[PART_N_SYS];               /* part B's sound (ui.c part_b_load: a preset's values) */
-static uint8_t part_b_mfx[5];                    /* and its MOD FX (mode, rate, slew, rectify, mix) */
+static uint8_t part_snd[NPART][PART_N_SYS];      /* B, C, D's sounds (1 .. 3; ui.c part_load: a preset's values) */
+static uint8_t part_mfx[NPART][5];               /* and their MOD FX (mode, rate, slew, rectify, mix) */
 static volatile uint8_t *const PART_MFX[5] = {&sys.mfx_mode, &sys.mfx_rate, &sys.mfx_slew, &sys.mfx_rect, &sys.mfx_mix};
-static int8_t part_b_tr;                         /* and its octave */
-static uint16_t part_b_preset;                   /* (which preset: the GLO page shows its name) */
-/* the part the knobs edit (HOME held + OP1 / OP2, MULTI): its sound in sys, the other's in part_b (and the presets'
- * numbers so). The audio sees A in sys and B in part_b always: keys_block and synth_render swap in and out (part_edit:
- * 1 B edited). MONO / POLY: each part's (HOME held + MONO, POLY) */
-static uint8_t part_edit, part_mono[2];          /* (0 POLY, 1 MONO, 2 .. 5 MONO with GLIDE: VOICE_NAME) */
+static int8_t part_tr[NPART];                    /* and their octaves */
+static uint16_t part_pre[NPART];                 /* (which presets: the GLO page shows their names) */
+/* the part the knobs edit (HOME held + OP1 / OP2, the BANK page's EDIT PART, MULTI): its sound in sys, A's in that
+ * part's slot (and the presets' numbers so). The audio sees A in sys and each other part in its slot always:
+ * keys_block and synth_render swap in and out (part_edit: the part edited). MONO / POLY: each part's */
+static uint8_t part_edit, part_mono[NPART];      /* (0 POLY, 1 MONO, 2 .. 5 MONO with GLIDE: VOICE_NAME) */
 #define VOICE_MODES 6u
 static const char *const VOICE_NAME[VOICE_MODES] = {"POLY", "MONO", "GLIDE 1/32", "GLIDE 1/16", "GLIDE 1/8", "GLIDE 1/4"};
 static uint32_t arp_bpm_now(void);               /* (arp.c: the tempo, the MIDI clock's under CLOCK EXTERNAL) */
@@ -394,40 +397,49 @@ static volatile uint8_t kb_home;                 /* (ui.c: HOME held) */
 static volatile uint8_t rt_auto;                 /* MIDI START / CONTINUE (1) or STOP (2) under CLOCK EXTERNAL: keys_block; 3: ui.c, ARP / SEQ opened:
                                                   * C major if no notes */
 
-static uint8_t mono_held[2][10], mono_n[2], mono_vel[2];
-static void part_swap(void)                      /* B's sound into sys, A's out (again: back) */
+static uint8_t mono_held[NPART][10], mono_n[NPART], mono_vel[NPART];
+static void part_swap_p(uint32_t p)             /* part p's sound into sys, sys's into its slot (again: back) */
 {
     uint32_t k;
     int8_t t;
     for (k = 0; k < PART_N_SYS; k++) {
         uint8_t a = *PART_SYS[k];
-        *PART_SYS[k] = part_b[k];
-        part_b[k] = a;
+        *PART_SYS[k] = part_snd[p][k];
+        part_snd[p][k] = a;
     }
     for (k = 0; k < 5u; k++) {
         uint8_t a = *PART_MFX[k];
-        *PART_MFX[k] = part_b_mfx[k];
-        part_b_mfx[k] = a;
+        *PART_MFX[k] = part_mfx[p][k];
+        part_mfx[p][k] = a;
     }
     t = sys.transpose;
-    sys.transpose = part_b_tr;
-    part_b_tr = t;
+    sys.transpose = part_tr[p];
+    part_tr[p] = t;
 }
-static void part_edit_to(uint32_t p)            /* the knobs on part p (B: only in MULTI; ui.c part_edit_set: the IRQs off) */
+static void part_pre_swap(uint32_t p) { uint16_t t = sys.preset; sys.preset = part_pre[p]; part_pre[p] = t; }
+static void part_edit_to(uint32_t p)            /* the knobs on part p (B ..: only in MULTI; ui.c part_edit_set: the IRQs
+                                                 * off) */
 {
-    uint16_t t;
-    p = sys.multi ? p & 1u : 0u;
+    p = p < part_n() ? p : 0u;
     if (p == part_edit)
         return;
-    part_swap();
-    t = sys.preset;
-    sys.preset = part_b_preset;
-    part_b_preset = t;
+    if (part_edit) {                             /* (A back into sys first) */
+        part_swap_p(part_edit);
+        part_pre_swap(part_edit);
+    }
+    if (p) {
+        part_swap_p(p);
+        part_pre_swap(p);
+    }
     part_edit = (uint8_t)p;
 }
-static uint16_t part_preset(uint32_t p) { return (p & 1u) == part_edit ? sys.preset : part_b_preset; }   /* (A's, B's) */
-#define PART_LO() (sys.multi ? (uint32_t)syn_part * (NVOICE / 2u) : 0u)
-#define PART_N() (sys.multi ? NVOICE / 2u : NVOICE)
+static uint16_t part_preset(uint32_t p)          /* (part p's preset: in sys the edited one's, A's in that one's slot) */
+{
+    p &= NPART - 1u;
+    return p == part_edit ? sys.preset : !p ? part_pre[part_edit] : part_pre[p];
+}
+#define PART_LO() (sys.multi ? (uint32_t)syn_part * (NVOICE / part_n()) : 0u)
+#define PART_N() (NVOICE / part_n())
 static int16_t synth_pan_next;                  /* karma.c: the next note's place instead (synth_pan_set) */
 static uint8_t synth_pan_set;
 static uint32_t voice_clock;
@@ -505,7 +517,7 @@ static void synth_note_on(uint32_t key, uint32_t vel)
         note = (uint32_t)t;
     }
     uint32_t lo = PART_LO(), pn = PART_N();         /* (MULTI: the part's voices) */
-    uint32_t mp = sys.multi ? syn_part & 1u : 0u;
+    uint32_t mp = sys.multi ? syn_part & (NPART - 1u) : 0u;
     if (part_mono[mp]) {                            /* MONO: the part's one voice takes the note (the others let go);
                                                      * the key on top of the held ones (let go: back to the one under) */
         uint32_t j, w = 0;
@@ -612,7 +624,7 @@ steal:
         v->amp = (uint16_t)(a > 32767u ? 32767u : a);
         v->pan = (int16_t)clamp((int32_t)v->pan + an_of(AN_PAN[k]), -32767, 32767);
     }
-    v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[syn_part & 1u]) >> 16);
+    v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[syn_part & (NPART - 1u)]) >> 16);
     if (v->gl)
         v->inc = (uint32_t)(((uint64_t)v->inc * px_exp2(v->gl)) >> 16);
     {   /* velocity on the sound (the EDIT page): a soft note's gate opens less (darker), its FM shallower */
@@ -633,7 +645,7 @@ steal:
 
 static void synth_note_off(uint32_t key)
 {
-    uint32_t i, mp = sys.multi ? syn_part & 1u : 0u;
+    uint32_t i, mp = sys.multi ? syn_part & (NPART - 1u) : 0u;
     if (part_mono[mp]) {                            /* MONO: off the held ones; the top let go: back to the one under */
         uint32_t j, w = 0, top = mono_n[mp] && mono_held[mp][mono_n[mp] - 1u] == key;
         for (j = 0; j < mono_n[mp]; j++)
@@ -643,10 +655,10 @@ static void synth_note_off(uint32_t key)
         if (top && w) {
             uint32_t back = mono_held[mp][w - 1u];
             mono_n[mp] = (uint8_t)(w - 1u);         /* (note_on puts it on top again) */
-            if (mp && sys.multi) {                  /* (B's: its sound in sys while it starts) */
-                part_swap();
+            if (mp && sys.multi) {                  /* (B's ..: its sound in sys while it starts) */
+                part_swap_p(mp);
                 synth_note_on(back, mono_vel[mp]);
-                part_swap();
+                part_swap_p(mp);
             } else
                 synth_note_on(back, mono_vel[mp]);
             return;
@@ -658,24 +670,26 @@ static void synth_note_off(uint32_t key)
             voice[i].stage = ST_RELEASE;
 }
 
-/* a note of part B (MULTI, keys.c: its channel): B's sound in sys while it starts, then A's back */
-static void synth_note_on_b(uint32_t key, uint32_t vel)
+/* a note of part p (MULTI, keys.c: its channel): its sound in sys while it starts, then A's back */
+static void synth_note_on_p(uint32_t p, uint32_t key, uint32_t vel)
 {
-    syn_part = 1;
-    part_swap();
+    syn_part = (uint8_t)p;
+    part_swap_p(p);
     synth_note_on(key, vel);
-    part_swap();
+    part_swap_p(p);
     syn_part = 0;
 }
-static void synth_note_off_b(uint32_t key)
+static void synth_note_off_p(uint32_t p, uint32_t key)
 {
-    syn_part = 1;
+    syn_part = (uint8_t)p;
     synth_note_off(key);
     syn_part = 0;
 }
+static void synth_note_on_b(uint32_t key, uint32_t vel) { synth_note_on_p(1, key, vel); }
+static void synth_note_off_b(uint32_t key) { synth_note_off_p(1, key); }
 /* a note played (keys, MIDI on A's channel, the ARP, KARMA): A's sound, and B's too when MULTI's B is on OMNI (the
- * two layered) */
-static int synth_layer(void) { return sys.multi && !sys.ch_b; }
+ * two layered: 2 PARTS only) */
+static int synth_layer(void) { return sys.multi == 1u && !sys.ch_b; }
 static void play_on(uint32_t key, uint32_t vel)
 {
     synth_note_on(key, vel);
@@ -692,7 +706,7 @@ static void play_off(uint32_t key)
 static void synth_all_off(void)
 {
     uint32_t i;
-    mono_n[0] = mono_n[1] = 0;
+    memset(mono_n, 0, sizeof mono_n);
     for (i = 0; i < NVOICE; i++)
         if (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN)
             voice[i].stage = ST_RELEASE;
@@ -701,10 +715,11 @@ static void synth_all_off(void)
 static void synth_kill(void)
 {
     uint32_t i;
-    mono_n[0] = mono_n[1] = 0;
+    memset(mono_n, 0, sizeof mono_n);
     for (i = 0; i < NVOICE; i++)
         voice[i].stage = ST_OFF;
-    ksm[0].ok = ksm[1].ok = 0;                      /* (the knobs: taken at once again) */
+    for (uint32_t q = 0; q < NPART; q++)
+        ksm[q].ok = 0;                              /* (the knobs: taken at once again) */
     ksm_epoch++;
     voice_rr = 0;                                   /* (the cycle from the first voice again) */
     seat_next = 0;
@@ -853,7 +868,7 @@ static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restart
 {
     int32_t hs = 0, ahs = 0, bhs = 0, src[CTL], xb[CTL];
     uint32_t ns = 0, i, j, h_all = 0, osc = sys.osc, k = (uint32_t)(v - voice);
-    const mf_t *M = &mfp[sys.multi ? v->part & 1u : 0u];   /* (its part's MOD FX) */
+    const mf_t *M = MF_OF(sys.multi ? v->part & (NPART - 1u) : 0u);   /* (its part's MOD FX) */
     int pre = M->on != 0;                               /* (MOD FX: the oscillator's block first, moved, then the gate)
                                                          * (osc -> MOD FX -> LPG -> resonators -> shimmer) */
     int32_t hpk = (int32_t)(((uint64_t)v->inc * 144121u) >> 32);   /* 1.4 pi f_note / FS, Q16: poles at 0.7 x the note */
@@ -1032,7 +1047,7 @@ static void voice_mix(voice_t *v, uint32_t n, int32_t (*bus)[CTL], int32_t *dl, 
     /* Fast path: the common mono/centred case needs no temporary block.
      * render_voice() adds into its destination, so this is sample-for-sample
      * identical to rendering into a zeroed t[] and adding t[] to b below. */
-    const mf_t *M = &mfp[sys.multi ? v->part & 1u : 0u];
+    const mf_t *M = MF_OF(sys.multi ? v->part & (NPART - 1u) : 0u);
     int sh = M->on && M->mode == MF_SHIFT;              /* (MOD FX SHIFT: up on the left, down on the right) */
     if (!orbit && !p) {
         render_voice(v, n, b, restarts);
@@ -1134,7 +1149,7 @@ static void c1_voices(uint32_t arg)              /* arg: the voices (bit k = voi
 
 static void tape_run(int32_t *l, int32_t *r, uint32_t n);   /* (tape.c, below: the tape under the output) */
 /* each part's preset at the same loudness (ui.c sets it from PRESET_GAIN at a preset's load; Q12; LEVEL MATCH) */
-static int32_t synth_pgain[2] = {4096, 4096};
+static int32_t synth_pgain[NPART] = {4096, 4096, 4096, 4096};
 /* SPEAKER BASS: a small speaker plays nothing under ~150 Hz; the bass's own overtones (the ear hears the
  * fundamental they belong to) made from the band under ~200 Hz, kept at its level, the band 150 .. 1500 Hz
  * of them added (as the "missing fundamental" bass enhancers do) */
@@ -1179,13 +1194,14 @@ static void spk_bass(int32_t *l, int32_t *r, uint32_t n)
 #include "binaural.c"                           /* BINAURAL: the output's last step, for headphones */
 static volatile uint32_t synth_out_lvl;          /* (ui.c: the ENV light) */
 static void synth_render_(int32_t *out, uint32_t n);
-static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: B edited swapped out and back) */
+static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: a part edited swapped out and back) */
 {
-    if (part_edit)
-        part_swap();
+    uint32_t e = part_edit;
+    if (e)
+        part_swap_p(e);
     synth_render_(out, n);
-    if (part_edit)
-        part_swap();
+    if (e)
+        part_swap_p(e);
 }
 static void synth_render_(int32_t *out, uint32_t n)
 {
@@ -1250,17 +1266,18 @@ static void synth_render_(int32_t *out, uint32_t n)
     }
     {
     int32_t psum[CTL], pdl[CTL], pdr[CTL];
-    uint32_t pp, np2 = sys.multi ? 2u : 1u;
+    uint32_t pp, np2 = part_n(), rpp = RZ_POLY / np2;
     if (sys.multi) {
         memset(psum, 0, sizeof psum);
         memset(pdl, 0, sizeof pdl);
         memset(pdr, 0, sizeof pdr);
     }
-    for (pp = 0; pp < np2; pp++) {                      /* MULTI: part A, then B with its sound swapped in */
+    for (pp = 0; pp < np2; pp++) {                      /* MULTI: part A, then B .. with its sound swapped in */
     if (sys.multi) {
         if (pp)
-            part_swap();
-        rz_part_mask = (0x3u << (pp * (RZ_POLY / 2u))) & ((1u << RZ_POLY) - 1u);
+            part_swap_p(pp);
+        rz_part_mask = (((1u << rpp) - 1u) << (pp * rpp)) & ((1u << RZ_POLY) - 1u);
+        rz_part = (uint8_t)pp;
         memset(dl, 0, sizeof dl);
         memset(dr, 0, sizeof dr);
         mask = own = 0;
@@ -1277,7 +1294,7 @@ static void synth_render_(int32_t *out, uint32_t n)
         voice_t *v = &voice[k];
         if (v->stage == ST_OFF || (sys.multi && v->part != pp))
             continue;
-        v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[v->part & 1u]) >> 16);   /* (the pitch bend) */
+        v->inc = (uint32_t)(((uint64_t)v->inc0 * synth_bend[v->part & (NPART - 1u)]) >> 16);   /* (the pitch bend) */
         if (v->gl) {                                    /* (GLIDE: the rest of the way, a step a block) */
             if (v->gls > 0 ? v->gl <= v->gls : v->gl >= v->gls)
                 v->gl = 0;
@@ -1341,11 +1358,12 @@ static void synth_render_(int32_t *out, uint32_t n)
             pdr[i] += dr[i];
         }
         if (pp)
-            part_swap();                                /* (A's sound back) */
+            part_swap_p(pp);                            /* (A's sound back) */
     }
     }   /* (the parts) */
     if (sys.multi) {
         rz_part_mask = (1u << RZ_POLY) - 1u;
+        rz_part = 0;
         memcpy(sum, psum, n * sizeof sum[0]);
         memcpy(dl, pdl, n * sizeof dl[0]);
         memcpy(dr, pdr, n * sizeof dr[0]);

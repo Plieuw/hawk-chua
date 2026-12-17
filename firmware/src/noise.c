@@ -932,7 +932,7 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         break;
     }
     case 30: {  /* BIG BANG: the standard waves from the harmonic series, entropy, the bang, the stretch */
-        int32_t w16[16], e, e2, st = ksm[voice[k].part & 1u].v[2] * 128 / 127, a;   /* (EXPAND smoothed: synth.c) */
+        int32_t w16[16], e, e2, st = ksm[voice[k].part & 3u].v[2] * 128 / 127, a;   /* (EXPAND smoothed: synth.c) */
         uint32_t ci[16], seg = (uint32_t)x * 3u, sg = seg >> 15, fr = seg & 32767u, chs = sys.chaos & 127u;
         if (sg > 2u) {
             sg = 2u;

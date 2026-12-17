@@ -1281,9 +1281,9 @@ static void preset_eg(uint32_t e, uint8_t was_on)  /* after the values: the pres
     eg_from_preset = 1;
     sys.feg_on = 1;
 }
-/* MULTI: preset i as part B's sound (its values; A's put back, the audio held off a moment) */
+/* MULTI: preset i as part p's sound (B .. D: its values; A's put back, the audio held off a moment) */
 #include "preset_gain.h"                       /* LEVEL MATCH: each built-in preset's gain (tests/level_match.sh) */
-static void part_edit_set(uint32_t p)           /* the knobs on part p (B: only in MULTI), the audio held off */
+static void part_edit_set(uint32_t p)           /* the knobs on part p (B ..: only in MULTI), the audio held off */
 {
     uint32_t irq = irq_save();
     part_edit_to(p);
@@ -1291,19 +1291,24 @@ static void part_edit_set(uint32_t p)           /* the knobs on part p (B: only 
 }
 static void lvl_set(void)                        /* (each part at its preset's measured level, or as it is) */
 {
-    synth_pgain[0] = sys.lvl_match ? (int32_t)PRESET_GAIN[part_preset(0) % NPRESETS] << 2 : 4096;   /* (Q10 -> Q12) */
-    synth_pgain[1] = sys.lvl_match ? (int32_t)PRESET_GAIN[part_preset(1) % NPRESETS] << 2 : 4096;
+    uint32_t p;
+    for (p = 0; p < NPART; p++)                  /* (Q10 -> Q12) */
+        synth_pgain[p] = sys.lvl_match ? (int32_t)PRESET_GAIN[part_preset(p) % NPRESETS] << 2 : 4096;
 }
-static void part_b_load_(uint32_t i);
-static void part_b_load(uint32_t i)              /* (B's preset: into B, edited or not) */
+static void part_load_(uint32_t p, uint32_t i);
+static void part_load(uint32_t p, uint32_t i)    /* (part p's preset (1 .. 3): into its slot, edited or not) */
 {
     uint32_t pe = part_edit;
+    p = p - 1u < NPART - 1u ? p : 1u;
     part_edit_set(0);
-    part_b_load_(i);
+    part_load_(p, i);
     part_edit_set(pe);
     lvl_set();
 }
-static void part_b_load_(uint32_t i)
+static void part_b_load(uint32_t i) { part_load(1, i); }
+static uint8_t multi_sel = 1;                    /* the MULTI page: the part KNOB 3, 4 choose the preset of (SELECT: B .. D) */
+static uint32_t multi_sel_p(void) { return sys.multi >= 2u && multi_sel - 1u < 3u ? multi_sel : 1u; }
+static void part_load_(uint32_t p, uint32_t i)
 {
     uint8_t sa[PR_N], sm[5], mw;
     int8_t tr;
@@ -1318,15 +1323,15 @@ static void part_b_load_(uint32_t i)
     mw = mwd.on;
     preset_apply(i);
     for (k = 0; k < PR_N; k++) {
-        part_b[k] = *PR_SYS[k];
+        part_snd[p][k] = *PR_SYS[k];
         *PR_SYS[k] = sa[k];
     }
-    for (k = 0; k < 5u; k++) {                   /* (B's MOD FX: its preset's) */
-        part_b_mfx[k] = *PART_MFX[k];
+    for (k = 0; k < 5u; k++) {                   /* (its MOD FX: its preset's; C, D: none played) */
+        part_mfx[p][k] = *PART_MFX[k];
         *PART_MFX[k] = sm[k];
     }
-    part_b_tr = sys.transpose;
-    part_b_preset = (uint16_t)(i % NPRESETS);
+    part_tr[p] = sys.transpose;
+    part_pre[p] = (uint16_t)(i % NPRESETS);
     sys.transpose = tr;
     sys.preset = pre;
     mwd.on = mw;
@@ -1457,6 +1462,7 @@ typedef struct {
     uint8_t feg_ref;                             /* (31: FREE EG's curve's zero; before: its middle) */
     uint8_t binaural;                            /* (33: saved; before: OFF) */
     uint8_t room;                                /* (34: saved; before: OFF) */
+    uint16_t preset_c, preset_d;                 /* (35: MULTI's parts C, D; before: the boot preset) */
 } settings_t;
 
 #define BOOT_PRESET 299u                        /* after an install: bank 3 (SYNTH), FIFTH PAD; then the last chosen */
@@ -1479,7 +1485,9 @@ static void settings_boot(void)    /* power-on, before the audio */
 #endif
     if (!flash_ok) {
         preset_load(BOOT_PRESET);
-        part_b_load(BOOT_PRESET);
+        part_load(1, BOOT_PRESET);
+        part_load(2, BOOT_PRESET);
+        part_load(3, BOOT_PRESET);
         return;
     }
     upre_boot();
@@ -1487,7 +1495,9 @@ static void settings_boot(void)    /* power-on, before the audio */
     if (st_load(OBJ_SETTINGS, &s, sizeof s) < (int)__builtin_offsetof(settings_t, bank) || s.magic != SET_MAGIC)
     {
         preset_load(BOOT_PRESET);                /* (a fresh install, nothing saved: bank 3, SYNTH, FIFTH PAD) */
-        part_b_load(BOOT_PRESET);
+        part_load(1, BOOT_PRESET);
+        part_load(2, BOOT_PRESET);
+        part_load(3, BOOT_PRESET);
     } else {
         if (!s.menv3) {                          /* (saved before HEIGHT went both ways: the saved presets' turned to
                                                   * the same sweep, once, and the settings marked) */
@@ -1505,9 +1515,11 @@ static void settings_boot(void)    /* power-on, before the audio */
             }
             menv3_save = 1;
         }
-        sys.multi = (uint8_t)(s.multi != 0);
+        sys.multi = (uint8_t)(s.multi <= 2u ? s.multi : 0u);   /* (0 OFF, 1 2 PARTS, 2 4 PARTS: 35 on) */
         sys.ch_b = (uint8_t)(s.ch_b <= 16u ? s.ch_b : 2u);   /* (0: OMNI, B layered on A) */
-        part_b_load(s.preset_b % NPRESETS);
+        part_load(1, s.preset_b % NPRESETS);
+        part_load(2, s.snd >= 35u ? s.preset_c % NPRESETS : BOOT_PRESET);
+        part_load(3, s.snd >= 35u ? s.preset_d % NPRESETS : BOOT_PRESET);
         sys.octave = (int8_t)clamp(s.octave, OCT_MIN, OCT_MAX);
         sys.chaos = (uint8_t)(s.chaos & 127u);
         sys.shape = (uint8_t)(s.shape & 127u);
@@ -1667,7 +1679,7 @@ static void settings_fill_now(settings_t *sp)
     s.magic = SET_MAGIC;
     s.menv3 = 1;
     s.tape4 = 1;
-    s.snd = 34;
+    s.snd = 35;
     s.autoplay = sys.autoplay;
     s.mfx[0] = sys.mfx_mode; s.mfx[1] = sys.mfx_rate; s.mfx[2] = sys.mfx_slew; s.mfx[3] = sys.mfx_rect; s.mfx[4] = sys.mfx_mix;
     s.tune432 = sys.tune432;
@@ -1708,6 +1720,8 @@ static void settings_fill_now(settings_t *sp)
     s.multi = sys.multi;
     s.ch_b = sys.ch_b;
     s.preset_b = part_preset(1);
+    s.preset_c = part_preset(2);
+    s.preset_d = part_preset(3);
     s.cpu2 = sys.cpu2;
     s.fx_model = sys.fx_model;
     s.fx_struct = sys.fx_struct;
@@ -1995,12 +2009,12 @@ static int ui_cstep(uint32_t c, int32_t *i, int32_t *n)
              break;
     case 14u: if (c == 0u) { a = (int32_t)(sys.preset >> 7) % NBANKS; m = NBANKS; }
               else if (c == 1u) { a = sys.multi ? sys.ch_b + 1 : 0; m = 18; }
-              else if (c == 2u) { a = sys.multi && part_edit; m = 2; }
+              else if (c == 2u) { a = sys.multi ? part_edit : 0; m = (int32_t)part_n(); }
               else { a = part_mono[sys.multi ? part_edit : 0u]; m = VOICE_MODES; }
              break;
-    case 15u: if (c == 0u) { a = sys.multi != 0; m = 2; } else if (c == 1u) { a = sys.ch_b; m = 17; }
-              else if (c == 2u) { a = (int32_t)(part_preset(1) >> 7) % NBANKS; m = NBANKS; }
-              else { a = (int32_t)(part_preset(1) & 127u); }
+    case 15u: if (c == 0u) { a = sys.multi; m = 3; } else if (c == 1u) { a = sys.ch_b; m = 17; }
+              else if (c == 2u) { a = (int32_t)(part_preset(multi_sel_p()) >> 7) % NBANKS; m = NBANKS; }
+              else { a = (int32_t)(part_preset(multi_sel_p()) & 127u); }
              break;
     case 16u: if (c == 1u) { a = sys.lvl_match != 0; m = 2; } else if (c == 2u) { a = sys.bend_range; m = 13; }
              break;
@@ -2805,20 +2819,26 @@ static void draw_multi(void)
     char a[40], v[8];
     uint32_t p;
     cv_begin(240, PLOT_H, T_BG);
-    cv_text(8, 6, &AF_M, sys.multi ? "MULTI ON" : "MULTI OFF", sys.multi ? T_ACCENT : T_DIM);
-    for (p = 0; p < 2u; p++) {
-        int32_t y = 40 + (int32_t)p * 40;
-        uint16_t c = sys.multi || !p ? T_TEXT : T_DIM;
-        str_cpy(a, p ? "B  CH " : "A  CH ", sizeof a);
-        if (p ? sys.ch_b : sys.midi_rx) {
-            fmt_int(v, p ? sys.ch_b : sys.midi_rx);
+    cv_text(8, 6, &AF_M, !sys.multi ? "MULTI OFF" : sys.multi == 1u ? "MULTI: 2 PARTS" : "MULTI: 4 PARTS",
+            sys.multi ? T_ACCENT : T_DIM);
+    for (p = 0; p < NPART; p++) {               /* each part: its channel, its preset (dim: not playing) */
+        int32_t y = 34 + (int32_t)p * 18;
+        uint16_t c = p < part_n() ? T_TEXT : T_DIM;
+        uint32_t ch = !p ? sys.midi_rx : sys.multi >= 2u ? ((sys.ch_b ? sys.ch_b : 2u) - 1u + p - 1u) % 16u + 1u :
+                      p == 1u ? sys.ch_b : 0u;
+        a[0] = (char)('A' + p);
+        a[1] = 0;
+        ui_cat(a, sizeof a, p == multi_sel_p() && sys.multi ? "> CH " : "  CH ");
+        if (ch) {
+            fmt_int(v, (int32_t)ch);
             ui_cat(a, sizeof a, v);
         } else
-            ui_cat(a, sizeof a, "OMNI");
-        cv_text(8, y, &AF_S, a, T_MID);
+            ui_cat(a, sizeof a, p > 1u && sys.multi < 2u ? "-" : "OMNI");
+        cv_text(8, y, &AF_S, a, p < part_n() ? T_MID : T_DIM);
         cv_text(96, y, &AF_S, preset_name(part_preset(p)), c);
     }
-    cv_text(8, 124, &AF_S, sys.multi ? "2 VOICES EACH, ONE SHIMMER" : "ALL 4 VOICES: A", T_DIM);
+    cv_text(8, 106, &AF_S, !sys.multi ? "ALL 4 VOICES: A" : sys.multi == 1u ? "2 VOICES EACH, ONE SHIMMER" :
+                           "1 VOICE EACH, C D NO MOD FX", T_DIM);
     cv_blit(0, PLOT_Y);
 }
 
@@ -2948,9 +2968,9 @@ static void draw_midi(void)
         ui_cat(a, sizeof a, v);
     } else
         ui_cat(a, sizeof a, "OMNI");
-    ui_cat(a, sizeof a, sys.multi ? "   B " : "   B (OFF) ");
-    if (sys.ch_b) {
-        fmt_int(v, sys.ch_b);
+    ui_cat(a, sizeof a, sys.multi >= 2u ? "   B-D " : sys.multi ? "   B " : "   B (OFF) ");
+    if (sys.ch_b || sys.multi >= 2u) {           /* (4 PARTS: B on it, C, D the next two; OMNI: 2, 3, 4) */
+        fmt_int(v, sys.ch_b ? sys.ch_b : 2);
         ui_cat(a, sizeof a, "CH ");
         ui_cat(a, sizeof a, v);
     } else
@@ -3161,7 +3181,11 @@ static void ui_draw(void)
     if (ui_force)
         lcd_fill(0, 0, 240, 240, T_BG);
     if (sys.page == 0u || sys.page == 14u || sys.page > 20u) {   /* HOME (and its BANK): the preset; elsewhere the page */
-        str_cpy(a, sys.multi ? (part_edit ? "2 " : "1 ") : "", sizeof a);   /* (MULTI: the part the knobs edit) */
+        a[0] = (char)('1' + part_edit);          /* (MULTI: the part the knobs edit) */
+        a[1] = ' ';
+        a[2] = 0;
+        if (!sys.multi)
+            a[0] = 0;
         ui_cat(a, sizeof a, preset_name(sys.preset));
         if (preset_edited())
             ui_cat(a, sizeof a, " *");
@@ -3190,7 +3214,7 @@ static void ui_draw(void)
         ui_cell(T_C1, "1 BANK", b);
         if (!sys.multi)
             str_cpy(b, "OFF", sizeof b);
-        else if (!sys.ch_b)
+        else if (!sys.ch_b && sys.multi == 1u)
             str_cpy(b, "OMNI", sizeof b);
         else {
             fmt_int(v, sys.ch_b);
@@ -3198,7 +3222,9 @@ static void ui_draw(void)
             ui_cat(b, sizeof b, v);
         }
         ui_cell(T_C2, "2 PART B", b);
-        ui_cell(T_C3, "3 EDIT PART", sys.multi ? (part_edit ? "2" : "1") : "1");   /* (as HOME held + OP1, OP2) */
+        v[0] = (char)('1' + (sys.multi ? part_edit : 0u));
+        v[1] = 0;
+        ui_cell(T_C3, "3 EDIT PART", v);         /* (as HOME held + OP1, OP2; 4 PARTS: 3, 4 too) */
         ui_cell(T_C4, "4 VOICES", VOICE_NAME[part_mono[sys.multi ? part_edit : 0u] % VOICE_MODES]);   /* (+ MONO, POLY) */
     } else if (sys.page == 13u) {                       /* TAPE's SPEED: the BPM, the ratio, the tape's own tempo, the pitch */
         const uint8_t *q = TAPE_SPD[sys.tape_spd % TAPE_NSPD];
@@ -3339,17 +3365,24 @@ static void ui_draw(void)
         ui_cell(T_C3, "3 BACK", sys.ui_style % US_COUNT ? b : "-");
         fmt_int(v, (int32_t)(sys.ui_react & 127u));
         ui_cell(T_C4, "4 REACT", sys.ui_react & 127u ? v : "OFF");
-    } else if (sys.page == 15u) {                /* MULTI: on, part B's channel, its bank, its program */
-        ui_cell(T_C1, "1 MULTI", sys.multi ? "ON" : "OFF");
-        fmt_int(v, sys.ch_b);
-        ui_cell(T_C2, "2 B CH", sys.ch_b ? v : "OMNI");
-        fmt_int(v, (int32_t)(part_preset(1) >> 7) + 1);
+    } else if (sys.page == 15u) {                /* MULTI: OFF / 2 / 4 PARTS, part B's channel (C, D: the next two), the
+                                                  * selected part's (SELECT: B .. D) bank, its program */
+        uint32_t sp = multi_sel_p();
+        char l3[12], l4[12];
+        ui_cell(T_C1, "1 MULTI", !sys.multi ? "OFF" : sys.multi == 1u ? "2 PARTS" : "4 PARTS");
+        fmt_int(v, sys.ch_b ? sys.ch_b : 2);
+        ui_cell(T_C2, "2 B CH", sys.ch_b || sys.multi >= 2u ? v : "OMNI");
+        fmt_int(v, (int32_t)(part_preset(sp) >> 7) + 1);
         str_cpy(b, v, sizeof b);
         ui_cat(b, sizeof b, " ");
-        ui_cat(b, sizeof b, BANK_NAME[(part_preset(1) >> 7) % NBANKS]);
-        ui_cell(T_C3, "3 B BANK", b);
-        fmt_int(v, (int32_t)(part_preset(1) & 127u) + 1);
-        ui_cell(T_C4, "4 B PROG", v);
+        ui_cat(b, sizeof b, BANK_NAME[(part_preset(sp) >> 7) % NBANKS]);
+        str_cpy(l3, "3 B BANK", sizeof l3);
+        l3[2] = (char)('A' + sp);
+        ui_cell(T_C3, l3, b);
+        fmt_int(v, (int32_t)(part_preset(sp) & 127u) + 1);
+        str_cpy(l4, "4 B PROG", sizeof l4);
+        l4[2] = (char)('A' + sp);
+        ui_cell(T_C4, l4, v);
     } else if (sys.page == 7u) {
         static const char *const USBN[4] = {"OFF", "IN", "OUT", "IN + OUT"};
         if (sys.midi_rx) {
@@ -4303,7 +4336,7 @@ static uint8_t arp_pre = 0xFF, seq_pre = 0xFF, mfx_pre = 0xFF;   /* (none chosen
 static void ui_input(void)
 {
     kb_home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;   /* (keys.c: HOME held, its black keys not notes) */
-    if (!sys.multi && part_edit)                 /* (MULTI off: the knobs on A) */
+    if (part_edit && part_edit >= part_n())      /* (MULTI off, or fewer parts: the knobs on A) */
         part_edit_set(0);
     if (home_key_req) {                          /* HOME held + OP1, OP2, MONO, POLY */
         uint32_t k = home_key_req - 1u;
@@ -4330,14 +4363,16 @@ static void ui_input(void)
     int32_t s;
     char t[24], v[12];
     rm_btn = 0;
-    if (keys_prog_req_b) {                              /* MULTI: a program change on B's channel: B's sound */
-        uint32_t pg = keys_prog_req_b - 1u;
-        keys_prog_req_b = 0;
-        part_b_load(pg);
-        str_cpy(t, "B: ", sizeof t);
-        ui_cat(t, sizeof t, preset_name(part_preset(1)));
-        ui_say(t);
-    }
+    for (b = 1; b < NPART; b++)                  /* MULTI: a program change on B's .. D's channel: its sound */
+        if (keys_prog_req_p[b]) {
+            uint32_t pg = keys_prog_req_p[b] - 1u;
+            keys_prog_req_p[b] = 0;
+            part_load(b, pg);
+            str_cpy(t, "B: ", sizeof t);
+            t[0] = (char)('A' + b);
+            ui_cat(t, sizeof t, preset_name(part_preset(b)));
+            ui_say(t);
+        }
     if (keys_prog_req) {                                /* MIDI program change: that preset */
         uint32_t pg = keys_prog_req - 1u;               /* (bank x 128 + program) */
         keys_prog_req = 0;
@@ -4632,8 +4667,8 @@ static void ui_input(void)
         }
         knob(&sys.analog, EN_K4, 3);             /* ANALOG: INITIAL (exact) .. ANALORD */
     } else if (sys.page == 15u) {               /* MULTI */
-        if ((s = ui_enc(EN_K1)) != 0) {
-            sys.multi = (uint8_t)(s > 0);
+        if ((s = ui_enc(EN_K1)) != 0) {          /* OFF, 2 PARTS, 4 PARTS */
+            sys.multi = (uint8_t)clamp((int32_t)sys.multi + (s > 0 ? 1 : -1), 0, 2);
             keys_panic_req = 1;                  /* (the voices re-divided: all let go) */
             ui_hot = 0; ui_hot_ms = fm1_ms;
         }
@@ -4643,12 +4678,14 @@ static void ui_input(void)
             ui_hot = 1; ui_hot_ms = fm1_ms;
         }
         if ((s = ui_enc(EN_K3)) != 0) {
-            part_b_load((uint32_t)(((int32_t)(part_preset(1) >> 7) + (int32_t)NBANKS * 8 + (s > 0 ? 1 : -1)) %
-                                   (int32_t)NBANKS) * 128u + (part_preset(1) & 127u));
+            uint32_t sp = multi_sel_p();
+            part_load(sp, (uint32_t)(((int32_t)(part_preset(sp) >> 7) + (int32_t)NBANKS * 8 + (s > 0 ? 1 : -1)) %
+                                     (int32_t)NBANKS) * 128u + (part_preset(sp) & 127u));
             ui_hot = 2; ui_hot_ms = fm1_ms;
         }
         if ((s = ui_enc(EN_K4)) != 0) {
-            part_b_load((part_preset(1) & ~127u) + (uint32_t)(((int32_t)(part_preset(1) & 127u) + 128 * 8 + s) % 128));
+            uint32_t sp = multi_sel_p();
+            part_load(sp, (part_preset(sp) & ~127u) + (uint32_t)(((int32_t)(part_preset(sp) & 127u) + 128 * 8 + s) % 128));
             ui_hot = 3; ui_hot_ms = fm1_ms;
         }
     } else if (sys.page == 7u) {                /* MIDI: an input changed: what it held let go (no note hangs) */
@@ -4740,13 +4777,23 @@ static void ui_input(void)
         if ((s = ui_enc(EN_K2)) != 0) {
             int32_t m = sys.multi ? (sys.ch_b ? (int32_t)sys.ch_b + 1 : 1) : 0;
             m = clamp(m + (s > 0 ? 1 : -1), 0, 17);
-            sys.multi = (uint8_t)(m != 0);
+            sys.multi = (uint8_t)(m ? (sys.multi ? sys.multi : 1u) : 0u);   /* (4 PARTS kept: the MULTI page sets it) */
             sys.ch_b = (uint8_t)(m > 1 ? m - 1 : 0);
             keys_panic_req = 1;
             ui_say(!m ? "PART B OFF" : m == 1 ? "PART B OMNI: LAYERED" : "PART B ON ITS CHANNEL");
         }
-        if ((s = ui_enc(EN_K3)) != 0)            /* the part the knobs edit (PRESETS then picks its preset) */
-            home_key_req = (uint8_t)((s > 0 ? KEY_OP2 : KEY_OP1) + 1u);
+        if ((s = ui_enc(EN_K3)) != 0) {          /* the part the knobs edit (PRESETS then picks its preset; 4 PARTS: 1 .. 4) */
+            uint32_t np = part_n();
+            if (np == 1u)
+                ui_say("PART 2: MULTI OFF (GLO)");
+            else {
+                part_edit_set((uint32_t)clamp((int32_t)part_edit + (s > 0 ? 1 : -1), 0, (int32_t)np - 1));
+                str_cpy(t, "EDIT PART 1", sizeof t);
+                t[10] = (char)('1' + part_edit);
+                ui_say(t);
+            }
+            ui_force = 1;
+        }
         if ((s = ui_enc(EN_K4)) != 0) {          /* its voices: POLY, MONO, MONO with GLIDE 1/32 .. 1/4 */
             uint32_t pp = sys.multi ? part_edit : 0u, was = part_mono[pp];
             part_mono[pp] = (uint8_t)clamp((int32_t)was + s, 0, (int32_t)VOICE_MODES - 1);
@@ -4807,6 +4854,15 @@ static void ui_input(void)
         ui_cat(t, sizeof t, sys.room ? v : "OFF");
         ui_say(t);
 #endif
+    } else if (s && sys.page == 15u) {          /* MULTI: the part KNOB 3, 4 pick the preset of (4 PARTS: B, C, D) */
+        if (sys.multi >= 2u) {
+            multi_sel = (uint8_t)clamp((int32_t)multi_sel + (s > 0 ? 1 : -1), 1, 3);
+            str_cpy(t, "PART B", sizeof t);
+            t[5] = (char)('A' + multi_sel);
+            ui_say(t);
+        } else
+            ui_say(sys.multi ? "2 PARTS: B ONLY" : "MULTI OFF");
+        ui_force = 1;
     } else if (s && sys.page == 19u) {          /* UI STYLE: the tuning, A 440 (left) or A 432 (right) */
         sys.tune432 = (uint8_t)(s > 0);
         ui_say(sys.tune432 ? "TUNING A = 432 HZ" : "TUNING A = 440 HZ");
