@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !startsWith(github.ref, 'refs/heads/orch/') && !startsWith(github.head_ref, 'orch/') }}
     runs-on: ubuntu-latest
     # The JieLi toolchain is Linux x86-64; Felucca runs it in debian:bookworm-slim, so the same here.
     container: debian:bookworm-slim
@@ -105,7 +106,11 @@ jobs:
             ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
             cp "build/hawk-chua-${{ steps.ver.outputs.release }}.fwsc" build/hawk-chua.fwsc
           else
-            FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
+            if [[ "$GITHUB_REF" == refs/heads/orch/* || "$GITHUB_HEAD_REF" == orch/* ]]; then
+              FELUCCA_ORCH=1 FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
+            else
+              FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
+            fi
           fi
           grep -E "^  (ok|FAIL) " build-log.txt | sed 's/^/::notice title=build check::/' || true
 

@@ -238,11 +238,23 @@ static void chua_params_part(uint32_t part, int snap)   /* the knobs smoothed (s
 }
 
 /* --------------------------------------------------------------- trace --- */
-#define TRACE_N 1024u                            /* a power of two */
+#if FELUCCA_ORCH
+/* No CHUA trace in ORCH. This one-sample stub only keeps shared, unreachable
+ * legacy drawing helpers type-correct; the ORCH UI never reads or writes it. */
+#define TRACE_N 1u
 static struct {
-    int16_t x[TRACE_N], y[TRACE_N], z[TRACE_N];  /* Q8 (the state >> 12) */
-    volatile uint32_t w;                         /* points written (the audio ISR only) */
-    volatile int8_t voice;                       /* whose: a voice, or -1 the ghost */
+    int16_t x[1], y[1], z[1];
+    volatile uint32_t w;
+    volatile int8_t voice;
+} orch_visual_stub;
+#define chua_trace orch_visual_stub
+static void trace_put(const chua_t *s) { (void)s; }
+#else
+#define TRACE_N 1024u
+static struct {
+    int16_t x[TRACE_N], y[TRACE_N], z[TRACE_N];
+    volatile uint32_t w;
+    volatile int8_t voice;
 } chua_trace;
 static void trace_put(const chua_t *s)
 {
@@ -253,6 +265,7 @@ static void trace_put(const chua_t *s)
     RING_PUBLISH();
     chua_trace.w++;
 }
+#endif
 
 /* --------------------------------------------------------------- voices --- */
 static const uint32_t NOTE_INC_TOP[12] = {   /* phase increment (2^32 per cycle) of notes 120..131 */
@@ -493,8 +506,7 @@ static int32_t duck_g = 4096;                    /* Q12 */
 static volatile uint32_t synth_ons;              /* notes started (the panel's LFO and SCL blink on them) */
 static void synth_note_on(uint32_t key, uint32_t vel)
 {
-    uint32_t i, note;
-    voice_t *v = 0;
+    uint32_t note;
     synth_ons++;
     {   /* the sound's octave (TRANSPOSE: the preset's register), the key kept for the note off */
         int32_t t = (int32_t)(key & 127u) + 12 * (int32_t)sys.transpose;
@@ -504,8 +516,15 @@ static void synth_note_on(uint32_t key, uint32_t vel)
             t -= 12;
         note = (uint32_t)t;
     }
-    uint32_t lo = PART_LO(), pn = PART_N();         /* (MULTI: the part's voices) */
     uint32_t mp = sys.multi ? syn_part & 1u : 0u;
+#if FELUCCA_ORCH
+    (void)orch_enqueue_note_on((uint8_t)key, (uint8_t)note, (uint8_t)(vel > 127u ? 127u : vel), (uint8_t)mp);
+    sys.last_note = (uint8_t)key;
+    sys.last_vel = (uint8_t)vel;
+    return;
+#else
+    uint32_t i, lo = PART_LO(), pn = PART_N();
+    voice_t *v = 0;
     if (part_mono[mp]) {                            /* MONO: the part's one voice takes the note (the others let go);
                                                      * the key on top of the held ones (let go: back to the one under) */
         uint32_t j, w = 0;
@@ -629,11 +648,17 @@ steal:
     v->age = ++voice_clock;
     sys.last_note = (uint8_t)key;
     sys.last_vel = (uint8_t)vel;
+#endif
 }
 
 static void synth_note_off(uint32_t key)
 {
-    uint32_t i, mp = sys.multi ? syn_part & 1u : 0u;
+    uint32_t mp = sys.multi ? syn_part & 1u : 0u;
+#if FELUCCA_ORCH
+    (void)orch_enqueue_note_off((uint8_t)key, (uint8_t)mp);
+    return;
+#else
+    uint32_t i;
     if (part_mono[mp]) {                            /* MONO: off the held ones; the top let go: back to the one under */
         uint32_t j, w = 0, top = mono_n[mp] && mono_held[mp][mono_n[mp] - 1u] == key;
         for (j = 0; j < mono_n[mp]; j++)
@@ -656,6 +681,7 @@ static void synth_note_off(uint32_t key)
         if (voice[i].key == key && (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN) &&
             (!sys.multi || voice[i].part == syn_part))
             voice[i].stage = ST_RELEASE;
+#endif
 }
 
 /* a note of part B (MULTI, keys.c: its channel): B's sound in sys while it starts, then A's back */
@@ -691,15 +717,22 @@ static void play_off(uint32_t key)
 
 static void synth_all_off(void)
 {
+#if FELUCCA_ORCH
+    orch_enqueue_all_off();
+#else
     uint32_t i;
     mono_n[0] = mono_n[1] = 0;
     for (i = 0; i < NVOICE; i++)
         if (voice[i].stage == ST_ATTACK || voice[i].stage == ST_SUSTAIN)
             voice[i].stage = ST_RELEASE;
+#endif
 }
 
 static void synth_kill(void)
 {
+#if FELUCCA_ORCH
+    orch_kill();
+#else
     uint32_t i;
     mono_n[0] = mono_n[1] = 0;
     for (i = 0; i < NVOICE; i++)
@@ -708,6 +741,7 @@ static void synth_kill(void)
     ksm_epoch++;
     voice_rr = 0;                                   /* (the cycle from the first voice again) */
     seat_next = 0;
+#endif
 }
 
 /* the ADSR and the gate's control, one frame; 1 = the voice is done */
@@ -844,9 +878,9 @@ static uint32_t voice_h(const voice_t *v, int32_t *hs)
  * level (AM) or its pitch (FM) */
 static struct { uint8_t on, depth, fm, mid; uint32_t r16; const uint8_t *curve; } feg_am;   /* mid: the loop's mean */
 #include "resonator.c"                          /* the FX resonators (Rings' models), after the voices */
-#include "shimmer.c"                            /* the shimmer reverb, after the resonator: the stereo output */
+#include "shimmer.c"                            /* legacy shimmer reverb; not in the ORCH signal path */
 static voice_t *render_tv;                       /* the voice the trace follows (set before the voices render) */
-#include "noise.c"                              /* the noise oscillators (after Befaco's Noise Plethora) */
+#include "noise.c"                              /* legacy noise programs; not in the ORCH signal path */
 
 /* one voice's block into sum[0..n-1] (mono); restarts: the counter of the core it runs on */
 static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restarts)
@@ -1188,6 +1222,16 @@ static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it rende
 }
 static void synth_render_(int32_t *out, uint32_t n)
 {
+#if FELUCCA_ORCH
+    orch_set_master_gain((uint16_t)clamp(sys.master_q12 * 8, 0, 32767));
+    orch_render_q15(out, n);
+    {
+        orch_stats_t os;
+        orch_get_stats(&os);
+        sys.voices = os.active_voices;
+    }
+    return;
+#else
     uint32_t i, k, busy = 0, newest = 0, mask = 0, own = 0;
     int32_t m = (int32_t)sys.master_q12, sum[CTL], dl[CTL], dr[CTL], basis = (int32_t)(sys.basis & 127u);
     voice_t *tv = 0;
@@ -1402,6 +1446,7 @@ static void synth_render_(int32_t *out, uint32_t n)
         }
     }
     sys.voices = (uint8_t)busy;
+#endif
 }
 
 #include "arp.c"                                 /* the arpeggiator (keys.c drives it) */
@@ -1411,5 +1456,5 @@ static struct {                                 /* keys.c's MOD ENV on a paramet
     uint8_t stage, target;
     int16_t moved;                               /* what it added to the parameter now (after the 0 .. 127 limits) */
 } menv_p;
-#include "feg.c"                                 /* FREE EG: a knob recorded, played onto a parameter */
-#include "tape.c"                                /* TAPE: the four-track reel-to-reel (LFO) */
+#include "feg.c"                                 /* legacy declarations; inactive in ORCH audio */
+#include "tape.c"                                /* legacy declarations; inactive in ORCH audio */

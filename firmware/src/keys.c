@@ -14,6 +14,9 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
+#if FELUCCA_ORCH
+#include "orch_sequence.h"
+#endif
 #define KB_SILENT 0xFFu
 #define KEY_VEL 100u                             /* the keys have no velocity: a fixed one */
 
@@ -29,8 +32,12 @@ static uint8_t kb_ch[NKEYS];                     /* the MIDI channel its note on
 static void kb_out(uint32_t pkt)                 /* a note on to USB MIDI out, if it is on (the GLO page; the offs
                                                   * go always: none left hanging when it is turned off) */
 {
-    if ((sys.midi_usb & 2u) && !sys.arp_on && !sys.k_on)   /* (ARP, KARMA: what they make goes out instead) */
+#if FELUCCA_ORCH
+    if ((sys.midi_usb & 2u) && !sys.k_on) midi_out_event(pkt);
+#else
+    if ((sys.midi_usb & 2u) && !sys.arp_on && !sys.k_on)
         midi_out_event(pkt);
+#endif
 }
 static uint8_t note_held[128];                   /* sources holding each note */
 static uint8_t note_sus[128];                    /* bit 0: let go under a pedal (sounds on), bit 1: held when SOSTENUTO
@@ -39,7 +46,11 @@ static uint8_t sost_on;                          /* SOSTENUTO (CC 66) down */
 
 enum { OWN_SYNTH, OWN_ARP, OWN_KARMA, OWN_BOTH };   /* who the notes held go to (BOTH: LOGIC) */
 static uint8_t own_was, arp_was_hold, k_was_latch, k_was_on, arp_was_on;
+#if FELUCCA_ORCH
+static uint32_t owner(void) { return sys.k_on ? OWN_KARMA : OWN_SYNTH; }
+#else
 static uint32_t owner(void) { return logic_on() ? OWN_BOTH : sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
+#endif
 
 static void note_start(uint32_t note, uint32_t vel)
 {
@@ -82,6 +93,34 @@ static void note_end(uint32_t note)
  * LOGIC (the LOGIC page): else the one just turned on wins, the other goes off */
 static void arp_follow(void)
 {
+#if FELUCCA_ORCH
+    uint32_t k,o;
+    if(arp_was_on!=sys.arp_on) {
+        arp_was_on=sys.arp_on;
+        orch_sequence_set_arp_enabled(sys.arp_on);
+    }
+    k_was_on=sys.k_on;
+    o=owner();
+    if(o!=own_was) {
+        own_was=(uint8_t)o;
+        arp_reset();
+        karma_reset();
+        synth_all_off();
+        for(k=0u;k<128u;k++) if(note_held[k]) {
+            if(o==OWN_KARMA) karma_add(k,KEY_VEL);
+            else if(o==OWN_SYNTH) play_on(k,KEY_VEL);
+        }
+    }
+    if(sys.arp_hold!=arp_was_hold) {
+        arp_was_hold=sys.arp_hold;
+        if(!sys.arp_hold) arp_hold_released();
+    }
+    if(sys.k_latch!=k_was_latch) {
+        k_was_latch=sys.k_latch;
+        if(!sys.k_latch) karma_latch_released();
+    }
+#else
+
     uint32_t k, o;
     if (!sys.k_logic && sys.k_on && !k_was_on && sys.arp_on)
         sys.arp_on = 0;
@@ -129,6 +168,8 @@ latch:
         if (!sys.k_latch)
             karma_latch_released();
     }
+
+#endif
 }
 
 static void keys_all_off(void)
@@ -192,7 +233,7 @@ static void pedal_release(void)
 
 /* MIDI control changes: the XG / GM map (as on a Yamaha MU90) where the sound has the thing (bank select: 4 banks of
  * 128 presets, LSB or MSB 0 .. 3; 71 .. 74: the HOME page's knobs). Not here: portamento (5, 65, 84: no glide), RPN / NRPN (the bend's range: the SOUND page), omni / mono */
-static void midi_cc(uint32_t cc, uint32_t v)
+static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
 {
     uint32_t k;
     switch (cc) {
@@ -204,7 +245,21 @@ static void midi_cc(uint32_t cc, uint32_t v)
         break;
     case 7: mcc.vol = (uint8_t)v; break;         /* MAIN VOLUME (100: as it was; synth_render) */
     case 10: mcc.pan = (uint8_t)v; break;        /* PAN: the balance */
-    case 11: mcc.expr = (uint8_t)v; break;       /* EXPRESSION */
+    case 11:                                      /* EXPRESSION: musical level, after the player's excitation */
+        mcc.expr = (uint8_t)v;
+#if FELUCCA_ORCH
+        orch_set_player_expression((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+        if (sys.multi && !sys.ch_b)
+            orch_set_player_expression(1u, (uint16_t)((v * 32767u) / 127u));
+#endif
+        break;
+    case 2:                                       /* BREATH: instrument-specific excitation pressure */
+#if FELUCCA_ORCH
+        orch_set_player_breath((uint8_t)orch_part, (uint16_t)((v * 32767u) / 127u));
+        if (sys.multi && !sys.ch_b)
+            orch_set_player_breath(1u, (uint16_t)((v * 32767u) / 127u));
+#endif
+        break;
     case 64:                                     /* HOLD 1: the notes sound on (and the PIANO's dampers stay up) */
         sys.pedal = v >= 64u;
         if (!sys.pedal)
@@ -261,6 +316,14 @@ static void midi_cc(uint32_t cc, uint32_t v)
         sys.mw = 0;
         synth_bend[0] = synth_bend[1] = 65536;
         mcc.expr = 127;
+#if FELUCCA_ORCH
+        orch_set_player_expression(0u, 32767u);
+        orch_set_player_breath(0u, 32767u);
+        if (sys.multi) {
+            orch_set_player_expression(1u, 32767u);
+            orch_set_player_breath(1u, 32767u);
+        }
+#endif
         mcc.soft = 0;
         sys.at = 0;
         for (k = 0; k < 128u; k++)
@@ -308,10 +371,19 @@ static void midi_in_block(void)
                 bank_msb_b = (uint8_t)d2;
             else if (st == 0xB0u && d1 == 32u)
                 bank_lsb_b = (uint8_t)d2;
+#if FELUCCA_ORCH
+            else if (st == 0xB0u && d1 == 11u)
+                orch_set_player_expression(1u, (uint16_t)((d2 * 32767u) / 127u));
+            else if (st == 0xB0u && d1 == 2u)
+                orch_set_player_breath(1u, (uint16_t)((d2 * 32767u) / 127u));
+#endif
             else if (st == 0xB0u && (d1 == 123u || d1 == 120u))
                 for (uint32_t k2 = 0; k2 < 128u; k2++)
                     synth_note_off_b(k2);
             else if (st == 0xC0u) {
+#if FELUCCA_ORCH
+                orch_set_instrument(1u, (orch_instrument_t)(d1 % ORCH_INSTRUMENT_COUNT));
+#endif
                 uint32_t bk = bank_lsb_b ? bank_lsb_b : bank_msb_b;
                 keys_prog_req_b = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
             }
@@ -324,7 +396,7 @@ static void midi_in_block(void)
         else if (st == 0x80u || st == 0x90u)     /* (note on with velocity 0 is a note off) */
             note_end(d1);
         else if (st == 0xB0u)
-            midi_cc(d1, d2);
+            midi_cc(d1, d2, 0u);
         else if (st == 0xD0u) {                  /* aftertouch (channel pressure): the breath (resonator.c) */
             sys.at = (uint8_t)d1;
             sys.at_seen = 1;
@@ -334,7 +406,10 @@ static void midi_in_block(void)
             sys.at_seen = 1;
         }
         else if (st == 0xC0u)                    /* program change: the preset (ui.c, the main loop) */
-        {   /* (the bank: LSB as XG has it, else MSB as GS; 1 .. 3 = banks 2 .. 4, others bank 1: XG's drums 127 ...) */
+        {
+#if FELUCCA_ORCH
+            orch_set_instrument(0u, (orch_instrument_t)(d1 % ORCH_INSTRUMENT_COUNT));
+#endif
             uint32_t bk = bank_lsb ? bank_lsb : bank_msb;
             keys_prog_req = (uint16_t)((bk < 4u ? bk : 0u) * 128u + d1 + 1u);
         }
@@ -359,6 +434,7 @@ static void keys_init(void)
         kb_note[k] = KB_SILENT;
 }
 
+#if !FELUCCA_ORCH
 /* the MOD ENV on a parameter (sys.menv_target, not the pitch): one envelope for the instrument, from 0 again at each
  * note (as noise.c's per voice: LENGTH, SKEW, BEND), HEIGHT the most it moves the parameter (up, or down: bit 7), on
  * top of where its knob is; given back as it falls (only what it moved: the knob may be turned meanwhile) */
@@ -409,6 +485,8 @@ static void menv_param(void)
     }
 }
 
+#endif /* !FELUCCA_ORCH: legacy modulation envelope */
+
 static void keys_block_(void);
 static void keys_block(void)                     /* (A's sound in sys while the keys play: B edited swapped out, back) */
 {
@@ -457,7 +535,8 @@ static void keys_block_(void)
     midi_in_block();
     arp_block(CTL);
     karma_block(CTL);
-    {   /* GATE FIT (synth.c): a quarter of the ARP's gate, of KARMA's step */
+#if !FELUCCA_ORCH
+    {   /* Legacy synth gate fitting and modulation processors. */
         uint32_t c = 0;
         if (sys.arp_on && arp.n && arp.len)
             c = arp.len * (8u + (sys.arp_gate & 127u) * 92u / 127u) / 400u;
@@ -468,5 +547,6 @@ static void keys_block_(void)
     menv_param();
     feg_block(CTL, voice_clock);
     mw_block();
-    tape_block();                 /* (voice_clock: the note ons, the arpeggiator's too) */
+    tape_block();
+#endif
 }

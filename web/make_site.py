@@ -91,6 +91,11 @@ def main(pkg, version, out):
         encoding="utf-8")
     for doc in ("LICENSE", "LICENSING.md"):
         shutil.copy(HERE.parent / doc, fw / doc)
+    orch = HERE / "orch.html"
+    if orch.exists():
+        orch_dir = out / "orch"
+        orch_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(orch, orch_dir / "index.html")
     (out / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>HAWK CHUA</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'

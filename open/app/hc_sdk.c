@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA on FM1 Open: what the FM1 SDK calls in an app.
+/* ORCH on FM1 Open: what the FM1 SDK calls in an app.
  *
  * groove_screen_init / groove_screen_control: the control task's start and its round (the Felucca build's main.c
- * and main loop): the panel, the queued MIDI out, step 2's upload, the MASTER pot, then the UI (in HAWK CHUA's data:
+ * and main loop): the panel, the queued MIDI out, step 2's upload, the MASTER pot, then the UI (in ORCH's data:
  * hc_data.c) ~60 times a second at most, or without the data a plain screen. The instrument hooks (projects, the DX7 library, the sampler, the sequencer's MIDI) are FM1 Open's
- * own instrument's: HAWK CHUA renders none of it, so they do nothing; they stay because the SDK calls them. */
+ * own instrument's: ORCH renders none of it, so they do nothing; they stay because the SDK calls them. */
 #include "instrument.h"
 #include "fm_patch.h"
 
@@ -59,19 +59,30 @@ static uint32_t hc_boot_ms, hc_frame_ms;
 static uint8_t hc_splash;                        /* 1 while the splash shows (the keys silent) */
 static uint8_t hc_ui_on;                         /* the UI started (its data checked out) */
 
-/* the UI, in HAWK CHUA's data (hc_data.c): its two ways in, called only through hc_ovl_entry and only once the data
+/* the UI, in ORCH's data (hc_data.c): its two ways in, called only through hc_ovl_entry and only once the data
  * checked out (tools/ovl_split.py keeps everything the firmware calls itself out of it) */
 static void hc_ui_boot(void)
 {
-    settings_boot();                             /* the saved settings, the preset */
-    style_apply();                               /* ui_style.c: the UI STYLE's palette */
+    settings_boot();                             /* retained MIDI/transport settings */
+#if FELUCCA_ORCH
+    sys.page=0u;
+    sys.arp_on=0u;
+    sys.k_on=0u;
+    palette_set(UI_PALETTE);                     /* fixed ORCH amber/gold palette; no CHUA UI styles */
+#else
+    style_apply();
+#endif
     draw_splash();
     ui_leds_init();
 }
 static void hc_ui_round(uint32_t now)
 {
-    if (hc_splash) {                             /* the splash; MIDI in already plays (PSYCHEDELIC: longer, moving) */
+    if (hc_splash) {                             /* the splash; MIDI in already plays */
+#if FELUCCA_ORCH
+        int psy = 0;                               /* ORCH's static hall splash, never the CHUA psychedelic scene */
+#else
         int psy = sys.ui_style % US_COUNT == US_PSYCHE;
+#endif
         uint32_t t = now - hc_boot_ms;
         if (t < (psy ? SPLASH_PSY_MS : 600u)) {
             if (psy && now - hc_frame_ms >= 40u) {
@@ -97,6 +108,7 @@ static void (*volatile hc_ovl_entry_round)(uint32_t) __attribute__((section(".da
 
 static void hc_ui_start(void)
 {
+    orch_init();                    /* the ORCH payload is mapped and checked before any engine state is touched. */
     palette_set(0);
     kb_boot_hold = 1;                            /* no notes from the keys under the splash */
     hc_ovl_entry_boot();
@@ -116,9 +128,9 @@ static void hc_plain(uint32_t now)
     t = now;
     if (hc_plain_key == 0xFFFFFFFFu) {
         lcd_fill(0, 0, 240, 240, T_BG);
-        draw_text_box(0, 40, 240, &AF_M, "HAWK CHUA", T_THEME, 1);
+        draw_text_box(0, 40, 240, &AF_M, "ORCH", T_THEME, 1);
         draw_text_box(0, 64, 240, &AF_S, "FM1 OPEN  " HC_VERSION, T_MID, 1);
-        draw_text_box(0, 150, 240, &AF_S, "INSTALL STEP 2: HAWK CHUA DATA", T_TEXT, 1);
+        draw_text_box(0, 150, 240, &AF_S, "INSTALL STEP 2: ORCH ENGINE DATA", T_TEXT, 1);
         draw_text_box(0, 170, 240, &AF_S, "(THE INSTALL PAGE, CHROME OR EDGE)", T_DIM, 1);
     }
     hc_plain_key = key;
@@ -142,7 +154,7 @@ static void hc_plain(uint32_t now)
 
 /* The boot guard. A start that does not run 20 s (it crashed or hung, and the FM-1 started again) counts as failed, in
  * the user flash (OBJ_BOOT, with the build it belongs to). After two failed starts in a row of this build the next
- * starts in SAFE MODE: none of HAWK CHUA runs, only the SDK (USB, MIDI, its update path: the install page and M-VAVE's
+ * starts in SAFE MODE: none of ORCH runs, only the SDK (USB, MIDI, its update path: the install page and M-VAVE's
  * Workbench reach it) and a screen that says so, silent. PLAY there: try again. So no build of this firmware can keep
  * the FM-1 from being updated, whatever its sound or UI does (beta 1 did: it crashed at every start). */
 struct hc_boot { uint8_t build[8]; uint32_t fails; };
@@ -174,7 +186,7 @@ static void hc_boot_good(uint32_t now)           /* 20 s up: this start was good
 static void hc_safe_screen(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 40, 240, &AF_M, "HAWK CHUA: SAFE MODE", T_ACCENT, 1);
+    draw_text_box(0, 40, 240, &AF_M, "ORCH: SAFE MODE", T_ACCENT, 1);
     draw_text_box(0, 64, 240, &AF_S, "FM1 OPEN  " HC_VERSION, T_MID, 1);
     draw_text_box(0, 104, 240, &AF_S, "IT DID NOT START, TWICE.", T_TEXT, 1);
     draw_text_box(0, 124, 240, &AF_S, "INSTALL AGAIN, OR ANOTHER FIRMWARE,", T_TEXT, 1);
@@ -182,10 +194,9 @@ static void hc_safe_screen(void)
     draw_text_box(0, 190, 240, &AF_S, "PLAY: TRY TO START AGAIN", T_DIM, 1);
 }
 
-static void hc_start(void)                       /* HAWK CHUA's start (not in SAFE MODE) */
+static void hc_start(void)                       /* ORCH start (not in SAFE MODE) */
 {
     keys_init();
-    tape_init();
     hc_panel_read();
     master_acc = -1;
     master_poll();
@@ -228,7 +239,7 @@ static void hc_bluetooth(void)
 void groove_screen_control(void)
 {
     uint32_t now = fm1_ms;
-    if (hc_safe) {                               /* SAFE MODE: the SDK alone; PLAY tries HAWK CHUA again */
+    if (hc_safe) {                               /* SAFE MODE: the SDK alone; PLAY tries ORCH again */
         hc_panel_read();
         if (fm1_input_edges(0) & btn_bit(B_PLAY)) {
             hc_safe = 0;
@@ -268,7 +279,7 @@ void groove_screen_control(void)
 void groove_project_init(void) {}
 void groove_project_poll(void) {}
 void groove_project_metadata(const struct groove_project *p) { (void)p; }
-void groove_project_name(char name[13]) { memcpy(name, "HAWK CHUA   ", 13); name[12] = 0; }
+void groove_project_name(char name[13]) { memcpy(name, "ORCH        ", 13); name[12] = 0; }
 struct groove_project *groove_project_scratch(void)
 {
     static struct groove_project scratch;

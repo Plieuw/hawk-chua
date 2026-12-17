@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA on FM1 Open without the hardware: open/app/hc_open.c (the sound, the UI and the layer on the SDK) against
+/* ORCH on FM1 Open without the hardware: open/app/hc_open.c (the sound, the UI and the layer on the SDK) against
  * a stand-in for the FM1 SDK: a 240 x 240 framebuffer for the screen, RAM for the user flash, a scripted panel.
  *
  *   boot guard    after two failed starts of a build, SAFE MODE (only the SDK; silent); PLAY tries again; 20 s up: good
- *   data          step 2: without HAWK CHUA's data a plain screen and silence; an upload for another build or damaged
+ *   data          step 2: without ORCH's data a plain screen and silence; an upload for another build or damaged
  *                 refused; a good one starts the UI and the sound
  *   boot          the splash, then the home page; the keys silent under the splash
  *   sound         keys and MIDI in (USB, TRS, Bluetooth) play; every block in range; MIDI out reaches USB and BLE
@@ -163,7 +163,7 @@ static void midi(unsigned src, uint8_t a, uint8_t b, uint8_t c)
     fm1_app_midi_received(src, m, midi_len(a));
 }
 /* step 2: an image as tools/build_open.py makes it, uploaded as the install page does (hc_data.c's protocol) */
-static const unsigned char test_build_id[32] = "HAWK CHUA HOST TEST BUILD ID 123";
+static const unsigned char test_build_id[32] = "ORCH HOST TEST BUILD ID 123";
 static uint8_t image[4096 + 9000];
 static uint32_t make_image(int other_build)
 {
@@ -185,7 +185,7 @@ static uint32_t make_image(int other_build)
 static int upload_msg(const uint8_t *body, uint32_t n)   /* a message, the control task's round: 1 if acknowledged */
 {
     uint8_t m[1100];
-    m[0] = 0xF0; m[1] = 0x7D; m[2] = 0x48; m[3] = 0x43;
+    m[0] = 0xF0; m[1] = 0x7D; m[2] = 0x4F; m[3] = 0x52;
     memcpy(m + 4, body, n);
     m[4 + n] = 0xF7;
     last_reply_n = 0;
@@ -244,7 +244,7 @@ int main(int argc, char **argv)
     if (wav)
         fseek(wav, 44, SEEK_SET);
 
-    /* ---- step 2: without HAWK CHUA's data a plain screen, the keys play; uploaded, the UI starts */
+    /* ---- step 2: without ORCH's data a plain screen, the keys play; uploaded, the UI starts */
     hc_test_build_id = test_build_id;
     hc_ovl_test_vma = 0x2079000u;
     hc_ovl_test_size = sizeof image - 4096u;
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
     check("boot guard: after two failed starts, SAFE MODE, silent, its screen", hc_safe && peak == 0 && lit() > 1000u);
     shot(dir, "00-safe-mode");
     press(B_PLAY);
-    check("boot guard: PLAY starts HAWK CHUA (the try counts as a start)", !hc_safe && hc_boot_rec.fails == 1u);
+    check("boot guard: PLAY starts ORCH (the try counts as a start)", !hc_safe && hc_boot_rec.fails == 1u);
     audio(20u * 1000u / 3u + 10u);               /* (20 s) */
     {
         struct hc_boot b;
@@ -311,10 +311,10 @@ int main(int argc, char **argv)
     audio(200);
     scan.notes = 0;
     audio(100);
-    printf("  (peak %d, preset %u %s)\n", (int)peak, sys.preset, PRESETS[sys.preset % NPRESETS].name);
+    printf("  (peak %d)\n", (int)peak);
     check("sound: a key plays", peak > 20000);
     check("sound: in range (24-bit)", peak < 8388608);
-    for (k = 0; k < 3u; k++) {                   /* USB, TRS, Bluetooth: each source plays */
+    for (k = 0; k < 3u; k++) {                   /* USB, TRS, Bluetooth LE: each source plays */
         peak = 0;
         midi(k == 0 ? FM1_MIDI_USB : k == 1 ? FM1_MIDI_DIN : FM1_MIDI_BLE, 0x90, 60, 100);
         audio(150);
@@ -331,18 +331,28 @@ int main(int argc, char **argv)
     scan.notes = 0;
     audio(20);
     check("sound: the keys' notes go out on USB and Bluetooth LE", sent[FM1_MIDI_USB] >= 2u && sent[FM1_MIDI_BLE] >= 2u);
-    for (k = 0; k < 40u; k++) {                  /* presets through: every block in range */
-        sys.preset = (uint16_t)(k * 13u % NPRESETS);
-        preset_load(sys.preset);
-        peak = 0;
-        midi(FM1_MIDI_USB, 0x90, (uint8_t)(48 + k % 24u), 110);
+    for (k = 0; k < ORCH_INSTRUMENT_COUNT; k++) {
+        uint8_t low, high, note;
+        orch_instrument_t instrument=(orch_instrument_t)k;
+        orch_set_instrument(0u,instrument);
+        orch_get_instrument_range(instrument,&low,&high);
+        note=(uint8_t)(((uint16_t)low+high)/2u);
+        peak=0;
+        midi(FM1_MIDI_USB,0x90,note,110);
         audio(60);
-        midi(FM1_MIDI_USB, 0x80, (uint8_t)(48 + k % 24u), 0);
+        midi(FM1_MIDI_USB,0x80,note,0);
         audio(30);
-        if (peak >= 8388608)
-            break;
+        if(peak<=20000 || peak>=8388608) break;
     }
-    check("sound: 40 presets, every block in range", k == 40u);
+    check("sound: all ORCH instrument profiles render in range", k == ORCH_INSTRUMENT_COUNT);
+    orch_set_instrument(0u, ORCH_CONTRABASS); /* restore the normal bass seat for the UI screenshots */
+
+    /* ARP and sequence have distinct pages but share the orchestra's event flow. */
+    press(B_ARP);
+    check("pages: ARP has its own page", sys.page == 6u && orch_ui_is_arp_focus());
+    press(B_SEQ);
+    check("pages: sequence has its own page", sys.page == 9u && !orch_ui_is_arp_focus());
+    press(B_HOME);
 
     /* ---- pages */
     {

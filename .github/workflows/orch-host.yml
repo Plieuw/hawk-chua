@@ -1,0 +1,40 @@
+name: ORCH host tests
+on:
+  push:
+    branches: ["orch/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  orch-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strict C99 engine tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test
+          ./orch_engine_test
+      - name: Tonnetz and ARP articulation tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_tonnetz.c tests/orch_tonnetz_test.c -o orch_tonnetz_test
+          ./orch_tonnetz_test
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_arp.c tests/orch_arp_test.c -o orch_arp_test
+          ./orch_arp_test
+      - name: Integrated Tonnetz ARP sequence test
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_engine.c tests/orch_sequence_test.c -o orch_sequence_test
+          ./orch_sequence_test
+      - name: Strict C99 event queue tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test
+          ./orch_event_test
+      - name: FM1 Open integration — MIDI, BLE and ORCH renderer
+        run: |
+          python3 -m pip install --break-system-packages Pillow
+          sh open/tests/run_tests.sh
+      - name: Sanitizers
+        run: |
+          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test_san
+          ./orch_engine_test_san
+          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test_san
+          ./orch_event_test_san

@@ -42,6 +42,7 @@ static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ?
 #define HC_VERSION "OPEN"        /* shown on the screen (tools/build_open.py: HC_BUILD) */
 #endif
 #define FELUCCA_VERSION HC_VERSION
+#define FELUCCA_ORCH 1           /* ORCH is the only instrument engine in this FM1 Open build. */
 
 #include "sys.h"                 /* the shared state */
 #endif

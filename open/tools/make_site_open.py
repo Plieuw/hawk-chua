@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""The HAWK CHUA (FM1 Open) installer site, a folder of the HAWK CHUA site (GitHub Pages: /open/):
+"""The ORCH (FM1 Open) installer site, a folder of the ORCH site (GitHub Pages: /open/):
 
   index.html                         redirect to the installer
   webapp/installer/index.html        open/web/index.html, self-contained (fm1pkg.js, fm1ota.js, hcdata.js inlined)
-  firmware/hawk-chua-open-VER.fwsc   step 1: the firmware (FM1 Open + HAWK CHUA's platform layer)
-  firmware/hawk-chua-data-VER.bin    step 2: HAWK CHUA's data (the sound's and the UI's code, the presets)
+  firmware/orch-open-VER.fwsc   step 1: the firmware (FM1 Open + ORCH's platform layer)
+  firmware/orch-engine-data-VER.bin    step 2: ORCH runtime payload (engine and UI code)
   firmware/FM-1_015.fwsc             M-VAVE's original V15 (FM1 Open's SDK, Apache-2.0): the way back, and the step
                                      from a Felucca-based firmware to FM1 Open
   firmware/licences/                 the licences that travel with them
@@ -39,14 +39,14 @@ def main(fw, data, version, out):
     product = product_of(raw)
     if not re.fullmatch(r"FM-1_8\d{6}", product):
         raise SystemExit(f"{fw}: identity {product!r} is not an FM1 Open package (FM-1_8xxxxxx)")
-    if dat[:4] != b"HCDA":
-        raise SystemExit(f"{data}: not HAWK CHUA's data")
+    if dat[:4] != b"ORDA":
+        raise SystemExit(f"{data}: not ORCH's data")
     ident = json.loads((OPEN / "build" / "dx7" / "build-identity.json").read_text())   # tools/build_open.py
     if ident["product"] != product or not re.fullmatch(r"[0-9a-f]{64}", ident["build_id"]) or \
             dat[28:60] != bytes.fromhex(ident["build_id"]):
         raise SystemExit("build-identity.json does not belong to this package and data")
     ver = re.sub(r"[^A-Za-z0-9.-]", "-", version)
-    fw_name, data_name = f"hawk-chua-open-{ver}.fwsc", f"hawk-chua-data-{ver}.bin"
+    fw_name, data_name = f"orch-open-{ver}.fwsc", f"orch-engine-data-{ver}.bin"
     html = (WEB / "index.html").read_text(encoding="utf-8")
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8")) for f in ("fm1pkg.js", "fm1ota.js", "hcdata.js"))
     meta = json.dumps({"version": version, "product": product, "buildId": ident["build_id"],
@@ -70,12 +70,12 @@ def main(fw, data, version, out):
     for n, src in docs.items():
         shutil.copy(src, lic / n)
     (lic / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><title>HAWK CHUA (FM1 Open) licences</title>'
-        '<h1>HAWK CHUA (FM1 Open): licences</h1><ul>'
+        '<!doctype html><meta charset="utf-8"><title>ORCH (FM1 Open) licences</title>'
+        '<h1>ORCH (FM1 Open): licences</h1><ul>'
         '<li><a href="LICENSING.md">LICENSING.md</a>: what is under which licence</li>'
         '<li><a href="LICENSE.md">LICENSE.md</a>: FM1 Open APP, GPL-3.0 with the FM1 SDK linking exception (M-VAVE)</li>'
         '<li><a href="THIRD_PARTY.md">THIRD_PARTY.md</a>: the FM1 SDK (binary) and its components</li>'
-        '<li><a href="GPL-3.0.txt">GPL-3.0</a>: HAWK CHUA</li>'
+        '<li><a href="GPL-3.0.txt">GPL-3.0</a>: ORCH</li>'
         '<li><a href="MIT-Rings.txt">MIT (Rings)</a>, <a href="MIT-DaisySP.txt">MIT (DaisySP)</a>: the resonators</li>'
         '<li><a href="OFL-InterTight.txt">SIL OFL 1.1</a>: Inter Tight, the UI text</li>'
         '<li><a href="Apache-2.0.txt">Apache-2.0</a>: the boot and update files in the package, and M-VAVE\'s original '
@@ -83,9 +83,9 @@ def main(fw, data, version, out):
         '<p>Source: <a href="https://github.com/Plieuw/hawk-chua">github.com/Plieuw/hawk-chua</a> (open/)</p>\n',
         encoding="utf-8")
     (out / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><title>HAWK CHUA (FM1 Open)</title>'
+        '<!doctype html><meta charset="utf-8"><title>ORCH (FM1 Open)</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
-        '<a href="webapp/installer/">HAWK CHUA (FM1 Open) installer</a>\n', encoding="utf-8")
+        '<a href="webapp/installer/">ORCH (FM1 Open) installer</a>\n', encoding="utf-8")
     print(f"site: {out}: installer ({len(html)} B), firmware/{fw_name} ({len(raw)} B, {product}), "
           f"firmware/{data_name} ({len(dat)} B)")
 

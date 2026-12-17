@@ -1,21 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* HAWK CHUA's data in the user flash (step 2 of the install; control task).
+/* ORCH runtime payload in the user flash (step 2 of the install; control task).
  *
- * The firmware holds the platform layer, the store and a plain screen; the sound and the UI (synth.c and all it
- * includes, keys.c, ui.c, ui_style.c, fx_art.c: their code, the presets, their tables) are linked to run from the user
- * flash (tools/ovl_split.py, build_open.py: .hc_ovl), where this data puts them. The image (tools/build_open.py: hawk-chua-data.bin): a header sector, then .hc_ovl as linked.
+ * The firmware holds the platform layer, the store and a plain screen; the ORCH engine, MIDI adapter and ORCH UI are linked to run from the user
+ * flash (tools/ovl_split.py, build_open.py: .hc_ovl), where this data puts them. The image (tools/build_open.py: orch-engine-data.bin): a header sector, then .hc_ovl as linked.
  * It is used only when its header is whole, its commit word written, its CRC matches, it was built with this firmware
  * (the build id) and the SDK maps it where it was linked to run. Until then the firmware is silent, with a plain
  * screen that asks for step 2. The store (hc_store.c) keeps the end of the partition; an upload never reaches it.
  *
  * Upload, SysEx (manufacturer 7D, non-commercial), one message at a time, each answered (as Orkest's bank):
- *   F0 7D 48 43 10 F7                                  INFO  -> 11 state, total(5), room(5), version...
- *   F0 7D 48 43 20 total(5) F7                         BEGIN -> 7E 20 0(5)       (the UI stops)
- *   F0 7D 48 43 21 offset(5) count(2) data sum F7      DATA  -> 7E 21 next(5)   or 7D 21 error expected(5)
- *   F0 7D 48 43 22 F7                                  END   -> 7E 22 total(5)  or 7D 22 error state(5)
+ *   F0 7D 4F 52 10 F7                                  INFO  -> 11 state, total(5), room(5), version...
+ *   F0 7D 4F 52 20 total(5) F7                         BEGIN -> 7E 20 0(5)       (the UI stops)
+ *   F0 7D 4F 52 21 offset(5) count(2) data sum F7      DATA  -> 7E 21 next(5)   or 7D 21 error expected(5)
+ *   F0 7D 4F 52 22 F7                                  END   -> 7E 22 total(5)  or 7D 22 error state(5)
  * numbers 7 bits a byte, low first; data: 8 bytes per 7 (the first holds the others' top bits), count <= 512,
  * sum = the data bytes XOR, & 7F. Sectors are erased as the data reaches them; the host sends DATA in order. */
-#define HC_DATA_MAGIC 0x41444348u                /* "HCDA" */
+#define HC_DATA_MAGIC 0x4144524Fu                /* "ORDA" */
 #define HC_DATA_COMMIT 0x54494D43u               /* "CMIT" */
 #define HC_DATA_HEAD 4096u                       /* the header's sector; .hc_ovl from here */
 struct hc_data_header {
@@ -96,7 +95,7 @@ static uint8_t chunk[CHUNK_MAX];
 
 void fm1_app_sysex(const uint8_t *m, size_t n)   /* the SDK's routing task: queue it */
 {
-    if (!m || n < 6u || n > MSG_MAX || m[1] != 0x7Du || m[2] != 0x48u || m[3] != 0x43u || mbox_full)
+    if (!m || n < 6u || n > MSG_MAX || m[1] != 0x7Du || m[2] != 0x4Fu || m[3] != 0x52u || mbox_full)
         return;                                  /* not ours, or one still waiting: the host retries */
     memcpy(mbox, m, n);
     mbox_n = (uint32_t)n;
@@ -127,8 +126,8 @@ static void reply(const uint8_t *body, unsigned n)
     unsigned port = mbox_src <= FM1_MIDI_BLE ? mbox_src : FM1_MIDI_USB;
     m[0] = 0xF0;
     m[1] = 0x7D;
-    m[2] = 0x48;
-    m[3] = 0x43;
+    m[2] = 0x4F;
+    m[3] = 0x52;
     memcpy(m + 4, body, n);
     m[4 + n] = 0xF7;
     while (fm1_midi_send_port(port, m, n + 5u) == -2 && fm1_millis() - t0 < 50u)

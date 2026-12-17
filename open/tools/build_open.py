@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
-"""Build HAWK CHUA on M-VAVE FM1 Open (github.com/m-vave/fm1_open) on Linux with the JieLi Linux toolchain.
+"""Build ORCH on M-VAVE FM1 Open (github.com/m-vave/fm1_open) on Linux with the JieLi Linux toolchain.
 
 A port of sdk/Build.ps1 -FirmwareOnly (compile the APP, link with the prebuilt SDK, check, package) and of
 sdk/Package.cs (the .fwsc writer), so no Windows, PowerShell or .NET is needed.
 
   build_open.py ROOT TOOLCHAIN [--no-lto] [--out FILE.fwsc]
-    ROOT       the FM1 Open tree (open/: sdk/ as M-VAVE ships it, app/ HAWK CHUA's layer; the sound and the UI in
+    ROOT       the FM1 Open tree (open/: sdk/ as M-VAVE ships it, app/ ORCH's layer; the sound and the UI in
                ../firmware/src, which app/hc_open.c includes)
     TOOLCHAIN  the JieLi Linux toolchain (the directory with pi32v2/bin/clang)
 """
@@ -294,11 +294,11 @@ def main():
         if rel == "app/board/panel.c":
             opt += ["-fno-lto", "-fno-pic"]
         opt += ["-fwrapv", "-fno-fast-math", "-ffp-contract=off"]
-        if rel == "app/hc_open.c":                 # HAWK CHUA: small (the flash), or HC_OPT
+        if rel == "app/hc_open.c":                 # ORCH: small (the flash), or HC_OPT
             opt.append(os.environ.get("HC_OPT") or "-Oz")
         print(f"compile {rel}")
         run([clang, *opt, "-c", src, "-o", out])
-        if rel == "app/hc_open.c":                 # the UI out of the firmware, into HAWK CHUA's data (.hc_ovl)
+        if rel == "app/hc_open.c":                 # the UI out of the firmware, into ORCH's data (.hc_ovl)
             print(run([sys.executable, Path(__file__).parent / "ovl_split.py", out, root.parent / "firmware" / "src",
                        "--list"]).rstrip())
         objs.append(out)
@@ -317,11 +317,11 @@ def main():
     objs.append(build / "obj" / "build_identity.obj")
     linker = (sdk / "config" / "linker.ld.in").read_text().replace("@SBC_DECODER@", "sbc_decoder\n") \
         .replace("@ACL_TX_EXTRA@", " + 1024").replace("@ACL_RX_EXTRA@", " + 4096")
-    # HAWK CHUA: the shared sources' big buffers (section ".pool": the Felucca build's pool) with the zeroed data
+    # ORCH: the shared sources' big buffers (section ".pool": the Felucca build's pool) with the zeroed data
     linker = linker.replace("        *(.bss .bss.*)\n", "        *(.bss .bss.*)\n        *(.pool .pool.*)\n", 1)
     if "*(.pool .pool.*)" not in linker:
         raise SystemExit("linker: no place for .pool")
-    # the UI, in HAWK CHUA's data: run from the user flash where the SDK maps it (hc_data.c checks that)
+    # the UI, in ORCH's data: run from the user flash where the SDK maps it (hc_data.c checks that)
     end = "        text_rodata_end = .;\n    } > rom\n"
     if end not in linker:
         raise SystemExit("linker: no place for .hc_ovl")
@@ -385,7 +385,15 @@ def main():
         m = re.match(r"^([0-9a-fA-F]+)\s+(?:([0-9a-fA-F]+)\s+)?([A-Za-z])\s+(\S+)", line)
         if m:
             syms[m.group(4)] = int(m.group(1), 16)
-    # the audio ISR in internal SRAM (as Build.ps1 Test-Firmware): the interrupt, the SDK's output path and HAWK CHUA's
+    # ORCH is the only instrument in this target. Fail the build if CHUA's oscillator
+    # or the built-in CHUA preset bank survives section garbage collection.
+    legacy = ["chua_step", "chua_g", "chua_params_part", "chua_trace", "PRESETS", "preset_load", "draw_plot", "plot_scale", "wave_open", "splash_psy", "style_apply", "style_frame", "us_signal", "us_mash"]
+    present = [name for name in legacy if name in syms]
+    if present:
+        raise SystemExit(f"legacy CHUA instrument symbols remain in the ORCH image: {present}")
+    print("checks: CHUA oscillator and built-in preset bank excluded from ORCH image")
+
+    # the audio ISR in internal SRAM (as Build.ps1 Test-Firmware): the interrupt, the SDK's output path and ORCH's
     # way in (hc_render: silence, or the sound in the data only while the data is in place); none may be absent
     need = ["fm1_audio_irq", "fm1_audio_copy", "fm1_output_mix", "fm1_usb_audio_read", "fm1_bluetooth_audio_read",
             "fm1_usb_audio_write", "fm1_panel_scan", "fm1_panel_leds", "hc_render", "hc_output_level",
@@ -394,7 +402,7 @@ def main():
     if bad:
         raise SystemExit(f"audio code or data outside internal SRAM: {bad}")
     print("checks: audio ISR code and data in internal SRAM: " + ", ".join(n for n in need if n in syms))
-    # HAWK CHUA's render: where it lies (internal SRAM, or the flash: then only while no flash write runs)
+    # ORCH's render: where it lies (internal SRAM, or the flash: then only while no flash write runs)
     where = lambda n: "SRAM" if 0x01C00000 <= syms.get(n, 0) < 0x01C80000 else "flash" if 0x02000000 <= syms.get(n, 0) < 0x03000000 else "absent"
     print("render: " + ", ".join(f"{n} {where(n)}" for n in ("hc_render", "synth_render_", "keys_block_", "render_voice", "rz_run")))
     # the runtime heap (as Build.ps1: at least 48 KB; the SDK's own work, the update among it, allocates from it)
@@ -418,7 +426,7 @@ def main():
         run([objcopy, "-O", "binary", "-j", f".{sec}", elf, out])
         image += out.read_bytes()
         out.unlink()
-    # HAWK CHUA's data: a header sector, then .hc_ovl as linked (hc_data.c)
+    # ORCH's data: a header sector, then .hc_ovl as linked (hc_data.c)
     ovl_bin = build / "generated" / "hc_ovl.bin"
     run([objcopy, "-O", "binary", "-j", ".hc_ovl", elf, ovl_bin])
     ovl = ovl_bin.read_bytes()
@@ -426,10 +434,10 @@ def main():
     if syms.get("hc_ovl_start") != OVL_VMA or len(ovl) != want or not ovl:
         raise SystemExit(f"the overlay: {len(ovl)} B at {syms.get('hc_ovl_start', 0):#x}, the link says {want} B at {OVL_VMA:#x}")
     total = DATA_HEAD + len(ovl)
-    head = struct.pack("<IHHIIIII32s4s", 0x41444348, 1, 64, total, zlib.crc32(ovl) & 0xFFFFFFFF, 0xFFFFFFFF, OVL_VMA,
-                       len(ovl), bytes.fromhex(bid), b"HAWK")
+    head = struct.pack("<IHHIIIII32s4s", 0x4144524F, 1, 64, total, zlib.crc32(ovl) & 0xFFFFFFFF, 0xFFFFFFFF, OVL_VMA,
+                       len(ovl), bytes.fromhex(bid), b"ORCH")
     data = head + b"\xff" * (DATA_HEAD - len(head)) + ovl
-    data_out = (a.out.parent if a.out else build / "generated") / "hawk-chua-data.bin"
+    data_out = (a.out.parent if a.out else build / "generated") / "orch-engine-data.bin"
     data_out.parent.mkdir(parents=True, exist_ok=True)
     data_out.write_bytes(data)
     print(f"data {data_out}: {len(data)} B (the UI {len(ovl)} B at {OVL_VMA:#x}); user flash room {USER_BYTES - 18 * 4096} B")
