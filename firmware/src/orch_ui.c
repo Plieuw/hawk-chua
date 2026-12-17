@@ -619,7 +619,7 @@ static void orch_ui_space(void)
 {
     uint32_t i;
     orch_ui_plot_begin();
-    orch_ui_header("SPACE / CONCERT HALL","06");
+    orch_ui_header("SPACE / CONCERT HALL","07");
     /* Architectural arch motif, drawn with straight segments for the FM1 LCD. */
     cv_line(24,103,24,65,T_LINE); cv_line(24,65,43,42,T_THEME);
     cv_line(43,42,76,29,T_THEME); cv_line(76,29,120,25,T_THEME);
