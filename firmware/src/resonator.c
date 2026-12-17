@@ -495,14 +495,16 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
         }
         int32_t g = (int32_t)(((int64_t)RZ_GAIN[md] * px_exp2(oct)) >> 16), drn[CTL];
         memset(drn, 0, sizeof drn);
-        if (md == RZ_BAGPIPE) {                  /* the drones: the whole instrument's, while a note holds the bag */
+        if (md == RZ_BAGPIPE) {                  /* the drones: the whole instrument's (the part's: MULTI), while a
+                                                  * note of its holds the bag */
             uint32_t k2;
             int held = 0;
             for (k2 = 0; k2 < NVOICE; k2++)
-                held |= voice[k2].stage == ST_ATTACK || voice[k2].stage == ST_SUSTAIN;
-            bag_drones(drn, n, held, (int32_t)(sys.fx_pos & 127u), (int32_t)(sys.fx_damp & 127u));
+                held |= (voice[k2].stage == ST_ATTACK || voice[k2].stage == ST_SUSTAIN) &&
+                        (!sys.multi || voice[k2].part == rz_part);
+            bag_drones(drn, n, held, (int32_t)(sys.fx_pos & 127u), (int32_t)(sys.fx_damp & 127u), rz_part);
         } else
-            bag_fill = 0;
+            bag_fills[rz_part & 3u] = 0;
         for (i = 0; i < n; i++) {
             int32_t y = drn[i], yl = 0, yr = 0, wet;
             for (r = 0; r < RZ_POLY; r++)
