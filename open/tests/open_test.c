@@ -347,11 +347,11 @@ int main(int argc, char **argv)
     check("sound: all ORCH instrument profiles render in range", k == ORCH_INSTRUMENT_COUNT);
     orch_set_instrument(0u, ORCH_CONTRABASS); /* restore the normal bass seat for the UI screenshots */
 
-    /* ARP and sequence are two focuses of the same Tonnetz page. */
+    /* ARP and sequence have distinct pages but share the orchestra's event flow. */
     press(B_ARP);
-    check("pages: ARP focus uses the Tonnetz page", sys.page == 9u && orch_ui_is_arp_focus());
+    check("pages: ARP has its own page", sys.page == 6u && orch_ui_is_arp_focus());
     press(B_SEQ);
-    check("pages: sequence focus shares the Tonnetz page", sys.page == 9u && !orch_ui_is_arp_focus());
+    check("pages: sequence has its own page", sys.page == 9u && !orch_ui_is_arp_focus());
     press(B_HOME);
 
     /* ---- pages */
