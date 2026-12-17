@@ -1,6 +1,6 @@
 # ORCH simple FM1 interface
 
-Status: ORCH-only native renderer and live controls implemented on `orch/first-engine`; the six-page model is active. The BLE-capable FM1 Open SDK build is the ORCH target. Keep the existing HAWK CHUA interface unchanged when `FELUCCA_ORCH=0`.
+Status: ORCH-only native renderer and live controls implemented on `orch/first-engine`; the seven-page ORCH model is active. The BLE-capable FM1 Open SDK build is the ORCH target. Keep the existing HAWK CHUA interface unchanged when `FELUCCA_ORCH=0`.
 
 ## Audit result
 
@@ -16,8 +16,8 @@ Reuse the existing page buttons, four encoders, SELECT, PRESETS, PLAY and SAVE. 
 | PART / 11 | Select part | Select instrument | Expression | Excitation (CC2) | Four-stage seating map, conductor and selected instrument range |
 | ENVELOPE / 1 | Attack | Decay | Sustain | Release | Live ADSR curve with numeric values |
 | PERFORMANCE / 8 | CC11 expression | CC2 excitation | Select part | — | Responsive phrase curve and two independent level meters |
-| TONNETZ / SEQ focus / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Harmonic path, selected node, step numbers and four persistent lane rows |
-| TONNETZ / ARP focus / 9 | Direction | Subdivisions | Gate | Octave span | Same Tonnetz page; the lower score region shows the chord-pattern traversal |
+| TONNETZ / SEQ / 9 | Select step | P/L/R/HOLD transform | Velocity | Gate | Dedicated harmonic-path editor, selected node, step numbers and four persistent lane rows |
+| TONNETZ / ARP / 6 | Direction | Subdivisions | Gate | Octave span | Dedicated chord-pattern traversal editor; uses the same Tonnetz lanes and sequence clock |
 | SPACE / 2 | ROOM (N/A) | DECAY (N/A) | DAMP (N/A) | WET (N/A) | Shared stereo reverb hall illustration; no controls are faked before DSP support exists |
 | GLO / 7 | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Legacy MIDI page | Existing MIDI configuration remains unchanged |
 
@@ -32,13 +32,13 @@ Current renderer routes the existing page IDs to the six visual scenes without c
 - EDIT / page 11 → PART
 - ENV / page 1 → ENVELOPE
 - LFO / page 8 → PERFORMANCE
-- SEQ and ARP buttons select the two focuses of TONNETZ / page 9; there is no separate ARP page
+- ARP selects page 6 and SEQ selects page 9; each has its own independent editor page
 - FX / page 2 → SPACE
 - GLO / page 7 remains the existing MIDI page
 
-The native 240×124 renderer is now paired with live main-loop controls. HOME and PART select a part and cycle its instrument; their third and fourth encoders adjust live expression and CC2 excitation. ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ focus edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP focus edits chord-pattern direction, subdivisions, gate and octave span. The two focuses share the same page and keep the harmonic lattice and four lane identities visible. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
+The native 240×124 renderer is now paired with live main-loop controls. HOME and PART select a part and cycle its instrument; their third and fourth encoders adjust live expression and CC2 excitation. ENVELOPE edits the selected part's ADSR; PERFORMANCE edits CC11 expression and CC2 excitation and selects the part. SEQ page edits the selected step, P/L/R/HOLD transformation, velocity and gate. ARP page edits chord-pattern direction, subdivisions, gate and octave span. They retain separate page state and encoder mappings while sharing the Tonnetz lanes, clock and event flow. New `orch_sequence_*` live setters update configuration without resetting Tonnetz voice-leading state or event IDs. The range graphic reads the selected instrument profile. Remaining work: preset naming/persistence, actual stage position and per-part range controls, articulation/realism mapping, shared room parameters/sends, scene save/load, readback of external MIDI expression values and LED polish. Do not treat this as a finished playable ORCH UI.
 
-The TONNETZ page has two focuses, selected with the existing SEQ and ARP buttons. SEQ edits the harmonic path; ARP edits chord-pattern direction, subdivisions per Tonnetz step, gate and octave span. Keep the lower score region context-sensitive while the Tonnetz lattice and four lanes remain present. Do not label chord-pattern controls as ornament probability or staccato/spiccato.
+The TONNETZ/SEQ page and TONNETZ/ARP page are separate destinations selected with their existing hardware buttons. SEQ edits the harmonic path; ARP edits chord-pattern direction, subdivisions per Tonnetz step, gate and octave span. They share the Tonnetz lane configuration and timing relationship, but page selection, encoder mappings and active-page indication remain independent. Do not label chord-pattern controls as ornament probability or staccato/spiccato.
 
 The SPACE page is intentionally display-only until shared-room setters/getters are available. Its encoders are consumed by the ORCH page handler so they cannot fall through to legacy HAWK CHUA FX controls, and the footer no longer advertises nonfunctional ROOM/DECAY/DAMP/WET controls. This is a safety/correctness measure, not completion of the shared-room UI.
 
