@@ -3,7 +3,8 @@
 ORCH mode follows the composition/performance separation:
 
 - **Tonnetz** is the user-directed generative sequencer. It creates the selected harmonic path and ensemble voice-leading.
-- **ARP** is the context-aware articulation and ornament layer, not a second independent arpeggiator. It interprets Tonnetz note intents as legato, détaché, staccato, spiccato, trill, turn, grace-note and tremolo behavior.
+- **ARP page / pattern traversal** is the note-order layer. It distributes the active Tonnetz lane notes across subdivisions using direction, rate, gate and octave span. It has its own page and controls, and shares the SEQ page's Tonnetz lanes and clock.
+- **ARP articulation planner** is a second, separate engine layer. It interprets each Tonnetz note intent as legato, détaché, staccato, spiccato, trill, turn, grace-note or tremolo behavior according to family capability and user-set probability/density. It does not replace pattern traversal.
 - **Orchestration** assigns lanes to instrument parts and players.
 - **LOGIC / modulation matrix** routes Tonnetz distance, harmonic tension and voice movement to performance destinations.
 
@@ -27,3 +28,7 @@ The existing HAWK CHUA ARP and KARMA/SEQ code remains unchanged as the non-ORCH 
 - exact clock-to-frame scheduling and serialized ingress;
 - instrument capability mapping and excitation DSP;
 - physical FM1 CPU, RAM, DMA and audio tests.
+
+## Separate pages, shared musical clock
+
+The physical ARP key opens the ARP pattern page (page 6); the physical SEQ key opens the Tonnetz sequencer page (page 9). They are separate editors and independent transport functions, not alternate views of one control. The pattern editor must preserve `pattern_enabled` when changing direction/rate/gate/octaves; editing a parameter must never start playback. The ARP articulation planner's `enabled_mask` is separate from the pattern engine's `pattern_enabled`. The two can be active together on the same Tonnetz-generated material.
