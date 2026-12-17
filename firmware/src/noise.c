@@ -116,6 +116,38 @@ static inline int32_t np_noise(uint32_t *s) { return (int32_t)(np_rnd(s) >> 16) 
 static inline int32_t np_sq(uint32_t ph) { return ph < 0x80000000u ? 32767 : -32767; }
 static inline int32_t np_pulse(uint32_t ph, uint32_t pw) { return ph < pw ? 32767 : -32767; }
 static inline int32_t np_saw(uint32_t ph) { return (int32_t)(ph >> 16) - 32768; }
+/* polyBLEP (two-sided): an upward step of the full height (-32767 -> +32767) at phase 0, its residual against the
+ * band-limited step, Q15: the sample after the edge -(1 - u)^2, the one before +(1 - v)^2 (u, v: the distance to the
+ * edge in samples, Q15). Away from the edges (all but ~2 inc of the cycle): an add and a compare. The playable clusters (CLUSTER
+ * SAW, PW CLUSTER, PRIME CLUSTER, FIBONACCI, PARTIAL CLUST, PHASING CLUST: strings, organs, pads) take it; the lo-fi programs keep their raw
+ * edges, as the Noise Plethora's. inc: this sample's own (the FM in it) */
+static inline uint32_t np_blep_u(uint32_t x, uint32_t inc)   /* x / inc, Q15 (x < inc < 2^31) */
+{
+    uint32_t k = (uint32_t)__builtin_clz(inc);  /* (x << k fits: x < inc; the divisor keeps 17 bits: within 2^-16) */
+    return k >= 15u ? (x << 15) / inc : (x << k) / (inc >> (15u - k));
+}
+static inline int32_t np_blep(uint32_t ph, uint32_t inc)
+{
+    uint32_t r;
+    if (ph + inc >= inc << 1)                    /* (ph not within inc of the edge, either side: one add, one
+                                                  * compare; inc over FS / 2 wraps inc << 1 small: below) */
+        return 0;
+    if (inc >= 0x80000000u)                      /* (over FS / 2: nothing to smooth) */
+        return 0;
+    if (ph < inc) {                              /* (just after it) */
+        r = np_blep_u(ph, inc);
+        r = r < 32768u ? 32768u - r : 0u;
+        return -(int32_t)((r * r) >> 15);
+    }
+    r = np_blep_u(0u - ph, inc);                 /* (just before it) */
+    r = r < 32768u ? 32768u - r : 0u;
+    return (int32_t)((r * r) >> 15);
+}
+static inline int32_t np_saw_b(uint32_t ph, uint32_t inc) { return np_saw(ph) - np_blep(ph, inc); }
+static inline int32_t np_pulse_b(uint32_t ph, uint32_t pw, uint32_t inc)
+{
+    return np_pulse(ph, pw) + np_blep(ph, inc) - np_blep(ph - pw, inc);
+}
 static inline int32_t np_tri(uint32_t ph)
 {
     /* (0 .. 131071 = ph >> 15: below 65536 t - 32768, above 98303 - t = 32767 - (t & 65535): the low 16 bits turned
@@ -652,8 +684,9 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < nv; j++) {
-                S->ph[j] += NPF(np_mul(inc, 65536u + sp * j));
-                s += np_saw(S->ph[j]);
+                uint32_t di = NPF(np_mul(inc, 65536u + sp * j));
+                S->ph[j] += di;
+                s += np_saw_b(S->ph[j], di);
             }
             out[i] = s < 0 ? -(int32_t)(((uint64_t)(uint32_t)-s * rd) >> 32) : (int32_t)(((uint64_t)(uint32_t)s * rd) >> 32);
         }
@@ -666,8 +699,9 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < 6u; j++) {
-                S->ph[j] += NPF(ci[j]);
-                s += np_pulse(S->ph[j], pw);
+                uint32_t di = NPF(ci[j]);
+                S->ph[j] += di;
+                s += np_pulse_b(S->ph[j], pw, di);
             }
             out[i] = s / 4;
         }
@@ -720,8 +754,9 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
                 S->mp[0] += NPF(inc >> 1);
                 mi = np_sin(S->mp[0]) * (y >> 1);
                 for (j = 0; j < 16u; j++) {
-                    S->ph[j] += NPF(NP_FMS(ci[j], mi));
-                    s += np_saw(S->ph[j]);
+                    uint32_t di = NPF(NP_FMS(ci[j], mi));
+                    S->ph[j] += di;
+                    s += np_saw_b(S->ph[j], di);
                 }
                 out[i] = s / 6;
             }
@@ -755,8 +790,9 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < 16u; j++) {
-                S->ph[j] += NPF(ci[j]);
-                s += np_saw(S->ph[j]);
+                uint32_t di = NPF(ci[j]);
+                S->ph[j] += di;
+                s += np_saw_b(S->ph[j], di);
             }
             S->lp += (int32_t)(((int64_t)(s / 6 - S->lp) * tone) >> 15);
             out[i] = S->lp;
@@ -772,8 +808,9 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
             int32_t ly = lfo * y;                    /* (< 2^30: exact in 32 bits) */
             for (j = 0; j < 16u; j++) {
                 int32_t dr = (int32_t)(((int64_t)ly * (int32_t)(j + 1u)) >> 30);   /* up to +-16 / 65536 x j */
-                S->ph[j] += NPF(np_mul(inc, (uint32_t)(65536 + (int32_t)(sp * j) + dr * 4)));
-                s += np_sq(S->ph[j]);
+                uint32_t di = NPF(np_mul(inc, (uint32_t)(65536 + (int32_t)(sp * j) + dr * 4)));
+                S->ph[j] += di;
+                s += np_pulse_b(S->ph[j], 0x80000000u, di);   /* (a square: the pulse at half) */
             }
             out[i] = s / 8;
         }
