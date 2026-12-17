@@ -153,7 +153,8 @@ static int orch_ui_control_page(void)
             d=ui_enc(EN_K2); if(d) { rate=(uint8_t)clamp((int32_t)rate+d,1,8); orch_ui_hot(1u); }
             d=ui_enc(EN_K3); if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(2u); }
             d=ui_enc(EN_K4); if(d) { octaves=(uint8_t)clamp((int32_t)octaves+(d>0?1:-1),1,2); orch_ui_hot(3u); }
-            orch_sequence_set_pattern(1u,direction,rate,gate,octaves);
+            /* Editing ARP parameters must not start transport as a side effect. */
+            orch_sequence_set_pattern(cfg.pattern_enabled,direction,rate,gate,octaves);
         } else {
             uint8_t count=cfg.tonnetz.step_count?cfg.tonnetz.step_count:1u;
             uint8_t step,transform,velocity,gate;
@@ -574,7 +575,10 @@ static void orch_ui_tonnetz(void)
             uint8_t slots=cfg.pattern_rate>8u?8u:cfg.pattern_rate;
             for(i=0u;i<4u;i++) if(cfg.tonnetz.lane_mask&(1u<<i)) count++;
             orch_ui_header("TONNETZ / ARP","06");
-            cv_text_r(205,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
+            cv_text_r(230,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
+            cv_text(8,20,&AF_S,cfg.pattern_enabled?"PATTERN ON":"PATTERN OFF",cfg.pattern_enabled?T_ACCENT:T_DIM);
+            cv_text_r(230,20,&AF_S,cfg.arp.enabled_mask?"ORNAMENTS ON":"ORNAMENTS OFF",
+                      cfg.arp.enabled_mask?T_THEME:T_DIM,T_BG);
             for(i=0;i<4u;i++) {
                 int32_t y=36+(int32_t)i*17;
                 uint8_t enabled=(uint8_t)(cfg.tonnetz.lane_mask&(1u<<i));
