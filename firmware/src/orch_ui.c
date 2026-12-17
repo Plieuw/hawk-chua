@@ -9,9 +9,8 @@ static const uint16_t orch_ui_section[4] = {
 static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
 static uint8_t orch_ui_selected_part;
 static uint8_t orch_ui_tonnetz_step;
-static uint8_t orch_ui_tonnetz_focus; /* 0 = score/sequence, 1 = chord ARP */
-
-int orch_ui_is_arp_focus(void) { return orch_ui_tonnetz_focus != 0u; }
+/* ARP and SEQ are distinct hardware pages: legacy page 6 and page 9. */
+int orch_ui_is_arp_focus(void) { return sys.page == 6u; }
 static const orch_instrument_t orch_ui_instruments[] = {
     ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
     ORCH_PICCOLO, ORCH_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
@@ -144,10 +143,10 @@ static int orch_ui_control_page(void)
          * the legacy CHUA FX controls cannot change behind the ORCH SPACE page. */
         return 1;
     }
-    if(sys.page==9u) {
+    if(sys.page==6u || sys.page==9u) {
         orch_sequence_config_t cfg;
         if(!orch_sequence_get_config(&cfg)) return 1;
-        if(orch_ui_tonnetz_focus) {
+        if(sys.page==6u) {
             uint8_t direction=cfg.pattern_direction,rate=cfg.pattern_rate;
             uint8_t gate=cfg.pattern_gate,octaves=cfg.pattern_octaves;
             d=ui_enc(EN_K1); if(d) { direction=(uint8_t)((direction+5u+(d>0?1u:4u))%5u); orch_ui_hot(0u); }
@@ -187,7 +186,7 @@ static void orch_ui_input(void)
     uint32_t pressed=fm1_input_edges(0)|rm_btn,b;
     int32_t d;
     kb_home=(fm1_in.buttons&btn_bit(B_HOME))!=0u;
-    if(sys.page!=0u&&sys.page!=1u&&sys.page!=2u&&sys.page!=7u&&
+    if(sys.page!=0u&&sys.page!=1u&&sys.page!=2u&&sys.page!=6u&&sys.page!=7u&&
        sys.page!=8u&&sys.page!=9u&&sys.page!=11u) sys.page=0u;
     if(keys_prog_req_b) {
         orch_ui_program_change(1u,(uint8_t)((keys_prog_req_b-1u)&127u));
@@ -210,18 +209,10 @@ static void orch_ui_input(void)
         case B_HOME: sys.page=0u; ui_force=1u; break;
         case B_ENV: sys.page=sys.page==1u?0u:1u; ui_force=1u; break;
         case B_FX: sys.page=sys.page==2u?0u:2u; ui_force=1u; break;
-        case B_ARP:
-            if(sys.page==9u && orch_ui_tonnetz_focus) sys.page=0u;
-            else { sys.page=9u; orch_ui_tonnetz_focus=1u; }
-            ui_force=1u;
-            break;
-        case B_SEQ:
-            if(sys.page==9u && !orch_ui_tonnetz_focus) sys.page=0u;
-            else { sys.page=9u; orch_ui_tonnetz_focus=0u; }
-            ui_force=1u;
-            break;
+        case B_ARP: sys.page=sys.page==6u?0u:6u; ui_force=1u; break;
+        case B_SEQ: sys.page=sys.page==9u?0u:9u; ui_force=1u; break;
         case B_PLAY:
-            if(orch_ui_tonnetz_focus) {
+            if(sys.page==6u) {
                 sys.arp_on=(uint8_t)!sys.arp_on;
                 if(sys.arp_on) rt_auto=3u;
                 ui_say(sys.arp_on?"ARP ON":"ARP OFF");
@@ -525,7 +516,7 @@ static void orch_ui_tonnetz(void)
     char v[8];
     (void)orch_sequence_get_config(&cfg);
     orch_ui_plot_begin();
-    if(!orch_ui_tonnetz_focus) {
+    if(sys.page==9u) {
         orch_ui_header("TONNETZ / SEQ","05");
         /* Tonnetz as a connected harmonic map. Each selected step is
          * numbered in sequence order; colour marks the active path. */
@@ -582,7 +573,7 @@ static void orch_ui_tonnetz(void)
             uint8_t count=0u;
             uint8_t slots=cfg.pattern_rate>8u?8u:cfg.pattern_rate;
             for(i=0u;i<4u;i++) if(cfg.tonnetz.lane_mask&(1u<<i)) count++;
-            orch_ui_header("TONNETZ / ARP","05");
+            orch_ui_header("TONNETZ / ARP","06");
             cv_text_r(205,3,&AF_S,dn[cfg.pattern_direction%5u],T_ACCENT,T_BG);
             for(i=0;i<4u;i++) {
                 int32_t y=36+(int32_t)i*17;
@@ -655,7 +646,7 @@ static void orch_ui_draw(void)
     else if(sys.page==11u) orch_ui_part();
     else if(sys.page==1u) orch_ui_envelope();
     else if(sys.page==8u) orch_ui_performance();
-    else if(sys.page==9u) orch_ui_tonnetz();
+    else if(sys.page==6u || sys.page==9u) orch_ui_tonnetz();
     else if(sys.page==2u) orch_ui_space();
     else if(sys.page==7u) draw_midi();
     else { orch_ui_home(); }
@@ -663,7 +654,8 @@ static void orch_ui_draw(void)
               sys.page==11u?"PART / STAGE":
               sys.page==1u?"ENVELOPE / PLAYER":
               sys.page==8u?"PERFORMANCE / EXPRESSION":
-              sys.page==9u?"TONNETZ / SEQUENCE / ARP":
+              sys.page==6u?"TONNETZ / ARP":
+              sys.page==9u?"TONNETZ / SEQUENCE":
               sys.page==7u?"MIDI / TRANSPORT":"SPACE / SHARED ROOM");
 }
 #endif
