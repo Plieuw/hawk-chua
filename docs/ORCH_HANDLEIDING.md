@@ -90,8 +90,9 @@ scherm stuurt niets meer naar het LCD.
 | CC 120 / 123 | alles uit |
 | Clock, start, stop, continue | tempo en transport |
 
-Gespeelde toetsen gaan ook als noten naar USB-MIDI uit. Er zit geen limiter op de uitgang: elke stem zit 6 dB
-lager in de mix en de uitgang gebruikt de volle schaal van de DAC.
+Gespeelde toetsen gaan ook als noten naar USB-MIDI uit. Er zit geen limiter op de uitgang: elke stem zit ~9,5 dB
+lager in de mix (ruimte voor het hele orkest) en de uitgang gebruikt de volle schaal van de DAC; alleen op die grens stopt
+het signaal (anders zou het 24-bit-woord omklappen).
 
 ## Nog niet in deze beta
 
