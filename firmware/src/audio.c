@@ -102,5 +102,8 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
     uint32_t i;
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
+#if FELUCCA_ORCH
+    orch_init();
+#endif
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
 }
