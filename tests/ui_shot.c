@@ -573,10 +573,12 @@ int main(int argc, char **argv)
     ui_input();
     frames(2);
     if (sys.binaural != 64u) { printf("SOUND: ALGORITHM did not turn BINAURAL (%u)\n", sys.binaural); bad = 1; }
+#if BIN_ROOM_N
     enc_steps[panel.enc[EN_SELECT]] = 40;  /* and SELECT: ROOM 40 */
     ui_input();
     frames(2);
     if (sys.room != 40u) { printf("SOUND: SELECT did not turn ROOM (%u)\n", sys.room); bad = 1; }
+#endif
     bad |= shot(dir, "e_sound");
     sys.page = 14u;
     sys.multi = 1;
@@ -824,7 +826,7 @@ int main(int argc, char **argv)
         uint8_t sh = sys.shape;
         sys.octave = 0; sys.shape = 0; sys.release = 0; sys.binaural = 0; sys.room = 0;
         settings_boot();
-        if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u || sys.room != 40u) {
+        if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u || (BIN_ROOM_N && sys.room != 40u)) {
             printf("settings round trip FAIL\n");
             bad = 1;
         }
