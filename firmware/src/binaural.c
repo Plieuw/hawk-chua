@@ -24,7 +24,7 @@
  * The speakers' signal is kept 23 ms back (two lines of 1024 in the pool: 4 KB); BIN_ROOM_N 0 builds it out (FM1
  * Open: the SDK's RAM). */
 #ifndef BIN_ROOM_N
-#define BIN_ROOM_N 1024u
+#define BIN_ROOM_N 0u                    /* (DIAGNOSTIC: ROOM built out: its 4 KB of pool lines away) */
 #endif
 #ifndef BIN_SECTION
 #define BIN_SECTION ".pool"
