@@ -73,32 +73,6 @@
 /* ---------------------------------------------------------------- math --- */
 static inline int32_t px_m(int32_t a, int32_t b, int sh) { return (int32_t)(((int64_t)a * b) >> sh); }
 static inline int32_t px_clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
-/* polyBLEP (two-sided): an upward step of the full height (-32767 -> +32767) at phase 0, its residual against the
- * band-limited step, Q15: the sample after the edge -(1 - u)^2, the one before +(1 - v)^2 (u, v: the distance to the
- * edge in samples, Q15). Away from the edges (all but ~2 inc of the cycle): an add and a compare. inc: the increment that brought ph
- * here (the FM in it). noise.c's playable programs, the BAGPIPE (waveguide.c) */
-static inline uint32_t px_blep_u(uint32_t x, uint32_t inc)   /* x / inc, Q15 (x < inc < 2^31) */
-{
-    uint32_t k = (uint32_t)__builtin_clz(inc);  /* (x << k fits: x < inc; the divisor keeps 17 bits: within 2^-16) */
-    return k >= 15u ? (x << 15) / inc : (x << k) / (inc >> (15u - k));
-}
-static inline int32_t px_blep(uint32_t ph, uint32_t inc)
-{
-    uint32_t r;
-    if (ph + inc >= inc << 1)                    /* (ph not within inc of the edge, either side: one add, one
-                                                  * compare; inc over FS / 2 wraps inc << 1 small: below) */
-        return 0;
-    if (inc >= 0x80000000u)                      /* (over FS / 2: nothing to smooth) */
-        return 0;
-    if (ph < inc) {                              /* (just after it) */
-        r = px_blep_u(ph, inc);
-        r = r < 32768u ? 32768u - r : 0u;
-        return -(int32_t)((r * r) >> 15);
-    }
-    r = px_blep_u(0u - ph, inc);                 /* (just before it) */
-    r = r < 32768u ? 32768u - r : 0u;
-    return (int32_t)((r * r) >> 15);
-}
 
 static inline uint32_t px_rand(uint32_t *s)              /* xorshift32 */
 {

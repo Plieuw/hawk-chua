@@ -34,21 +34,15 @@ typedef struct {                                 /* a Hilbert pair's state (SHIF
     int32_t hx[8][2], hy[8][2], hd;
 } mf_hil_t;
 typedef struct {
-    union {                                      /* (a mode's own memory, the one place: VIBRATO's line or SHIFT's
-                                                  * filters, never both at once; a mode change clears it, mode below) */
-        int16_t vl[MF_VLEN];                     /* VIBRATO: the line */
-        struct {
-            mf_hil_t hs, hc;                     /* SHIFT: the sound's analytic pair, the carrier's */
-            int32_t sic1, sic2;                  /* (SHIFT: the side's gate, as the voice's: synth.c lpg_side) */
-            int32_t sd[CTL];                     /* (SHIFT: the side made this block: voice_mix L -, R +) */
-        };
-    };
-    uint8_t mode;                                /* the mode its memory is for (another: from silence) */
+    int16_t vl[MF_VLEN];
+    mf_hil_t hs, hc;                             /* SHIFT: the sound's analytic pair, the carrier's */
+    int32_t sic1, sic2;                          /* (SHIFT: the side's gate, as the voice's: synth.c lpg_side) */
+    int32_t sd[CTL];                             /* (SHIFT: the side made this block: voice_mix L -, R +) */
     uint32_t ph;                                 /* RING: its carrier's phase (Q32: a cycle of the part's table) */
     int32_t sl, dc;                              /* (its slew, its rectifier's DC) */
     uint8_t act;                                 /* blocks it goes on after its input stopped (its tail) */
 } mf_ch_t;
-typedef struct {                                 /* a part's MOD FX (MULTI: each part's) */
+typedef struct {                                 /* a part's MOD FX (MULTI: A's, B's) */
     chua_t s;                                    /* the modulating circuit */
     int32_t dcl, sl;                             /* the rectified modulator's DC, the slew's state (Q16) */
     int32_t m[CTL];                              /* this block's modulator */
@@ -66,9 +60,8 @@ typedef struct {                                 /* a part's MOD FX (MULTI: each
     int32_t mix, sk;
     uint8_t on;
 } mf_t;
-static mf_t mfp[4];                              /* (each part's: MULTI's four; the room from mf_ch_t's union) */
+static mf_t mfp[2];
 #define mf (mfp[0])                              /* (part A's: the MOD page, the tests) */
-#define MF_OF(p) (&mfp[(p) & 3u])                /* (a part's, as the voices read it) */
 static mf_ch_t mf_ch[MF_CH];                     /* (~8 KB: in RAM, the pool is full) */
 static struct {                                  /* (the MOD page's pictures) */
     int16_t m[64];                               /* the modulator, slowly: every 256th sample (~0.37 s) */
@@ -78,8 +71,8 @@ static struct {                                  /* (the MOD page's pictures) */
 } mf_view;
 
 /* the voices of part pp (MULTI: each its half; else all) */
-#define MF_LO(pp) (sys.multi ? (pp) * (NVOICE / part_n()) : 0u)
-#define MF_HI(pp) (sys.multi ? ((pp) + 1u) * (NVOICE / part_n()) : NVOICE)
+#define MF_LO(pp) (sys.multi ? (pp) * (NVOICE / 2u) : 0u)
+#define MF_HI(pp) (sys.multi ? ((pp) + 1u) * (NVOICE / 2u) : NVOICE)
 static void mf_reset(mf_t *M, uint32_t pp)
 {
     memset(M, 0, sizeof *M);
@@ -153,7 +146,7 @@ static inline int32_t mf_post(int32_t m, uint32_t rect, int32_t *dc, uint32_t k,
 /* part pp's modulator for the block (once a block a part, its sound in sys, before its voices): 1 if MOD FX is on */
 static int mf_gen(uint32_t n, uint32_t pp)
 {
-    mf_t *M = &mfp[pp & 3u];
+    mf_t *M = &mfp[pp & 1u];
     int view = !pp;                              /* (the MOD page shows A's) */
     uint32_t mode = sys.mfx_mode % MF_COUNT, rect = (sys.mfx_rect & 127u) >> 5, i;
     int32_t mix = (int32_t)(sys.mfx_mix & 127u) * 258;   /* Q15 (the depth is full: MIX sets how much) */
@@ -167,9 +160,9 @@ static int mf_gen(uint32_t n, uint32_t pp)
     }
     uint32_t slew = sys.mfx_slew & 127u, ns = 1;
     int32_t hs = 0, ahs = 0, bhs = 0;
-    static lvg_t gm[4];                          /* MIX glided (synth.c lv_glide: no step as it is turned, by a CC, the
+    static lvg_t gm[2];                          /* MIX glided (synth.c lv_glide: no step as it is turned, by a CC, the
                                                   * wheel); off once it is down */
-    lvg_t *G = &gm[pp & 3u];
+    lvg_t *G = &gm[pp & 1u];
     if (mode != MF_OFF && !M->on && !G->v)       /* (coming on: from nothing) */
         G->ok = 1, G->ep = ksm_epoch;
     mix = mode == MF_OFF ? 0 : lv_glide(G, mix);
@@ -281,18 +274,12 @@ static void mf_apply(const mf_t *M, uint32_t ch, int32_t *w, uint32_t n, uint32_
     n = n > M->n ? M->n : n;
     for (i = 0; i < n && !any; i++)
         any = w[i] != 0;
-    if (C->mode != mode) {                       /* (its memory another mode's (a voice gone to another part): from
-                                                  * silence) */
-        memset(C, 0, sizeof *C);
-        C->mode = (uint8_t)mode;
-    }
     if (any)
         C->act = 4;                              /* (4 blocks of tail: past the vibrato's longest delay) */
     else if (!C->act)
         return;                                  /* (silent and done: nothing to move) */
     else if (!--C->act) {
         memset(C, 0, sizeof *C);                 /* (its tail out: from silence next time) */
-        C->mode = (uint8_t)mode;
         return;
     }
     /* (a loop a mode: nothing decided per sample) */

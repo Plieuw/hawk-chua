@@ -107,7 +107,7 @@ static struct {
     uint8_t dmode;                               /* what the memory holds: 1 the reverb, 2 a delay */
     int32_t my[SH_NMODE][2];                     /* the modes' last two outputs */
     uint32_t ew;
-    uint32_t wp, a1, a2, pw;                     /* (wp: the four lines written in step, one place) */
+    uint32_t wp[SH_NLINE], a1, a2, pw;
     uint32_t len[SH_NLINE];                      /* the read lengths now (gliding to SIZE's) */
     int32_t lp[SH_NLINE];                        /* the damping filters */
     int32_t hp_x, hp_y;                          /* the shifter's high-pass */
@@ -515,7 +515,6 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
         sh_ramp(n);
         sh_dry0 = shm.d0;
     }
-    uint32_t wp = sh.wp;                         /* (the four lines written in step: one place for all) */
     for (i = 0; i < n; i++) {
         int32_t x = in[i] >> 1, o[SH_NLINE], s, ps, v, y, bm = 0, bs = 0;
         /* input diffusion: two allpasses (gain 0.6) */
@@ -580,12 +579,12 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
         }
         /* the tank's outputs, damped */
         for (k = 0; k < SH_NLINE; k++) {
-            uint32_t rd = wp + SH_MAXLEN - sh.len[k];
+            uint32_t rd = sh.wp[k] + SH_MAXLEN - sh.len[k];
             int32_t t;
             if (lmov[k] && i + 1u < n) {         /* (SIZE moving: the length between where it was and where it goes) */
                 int32_t lq = ((int32_t)sh.len[k] - lmov[k]) * 256 + lst[k] * (int32_t)(i + 1u), f = lq & 255;
                 uint32_t r0, r1;
-                rd = wp + SH_MAXLEN - (uint32_t)(lq >> 8);
+                rd = sh.wp[k] + SH_MAXLEN - (uint32_t)(lq >> 8);
                 r0 = rd >= SH_MAXLEN ? rd - SH_MAXLEN : rd;
                 r1 = r0 ? r0 - 1u : SH_MAXLEN - 1u;
                 t = sh.line[k][r0] + (((int32_t)sh.line[k][r1] - sh.line[k][r0]) * f >> 8);
@@ -627,9 +626,9 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
             int32_t h = o[k] - s, q = k & 2u ? -ps : ps;
             int32_t fb = (int32_t)(((int64_t)h * fa + (int64_t)q * fb_ + 16384) >> 15);
             int32_t f = (int32_t)(((int64_t)fb * g[k] + 16384) >> 15) + (k & 1u ? -x : x);
-            sh.line[k][wp] = sh_sat(f);
+            sh.line[k][sh.wp[k]] = sh_sat(f);
+            sh.wp[k] = sh.wp[k] + 1u == SH_MAXLEN ? 0u : sh.wp[k] + 1u;
         }
-        wp = wp + 1u == SH_MAXLEN ? 0u : wp + 1u;
         /* out: left and right from different lines */
         v = o[0] - o[2] + o[1] / 2;
         y = o[1] - o[3] + o[0] / 2;
@@ -672,6 +671,5 @@ static void fx_shimmer(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
             peak = a2 > peak ? a2 : peak;
         }
     }
-    sh.wp = wp;
     sh_view.env[sh_view.w++ & (SH_ENV - 1u)] = (uint16_t)(peak > 65535u ? 65535u : peak);
 }

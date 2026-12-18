@@ -16,7 +16,7 @@
  * Building blocks: phase accumulators (Q32 cycles), square / pulse / saw / triangle / sine (px_sin), xorshift noise,
  * random walkers in a box, a Chamberlin state-variable band-pass, a granular cell (a 1024-sample buffer read back
  * faster in grains), a flanger, a 16-bit LFSR, sample & hold, a bit crusher and a small "dirty" reverb (three allpasses
- * and a damped comb). Signals Q15. Each voice has 4096 samples of buffer in the pool (np_mem, the PIANO's state in the same place).
+ * and a damped comb). Signals Q15. Each voice has 4096 samples of buffer in the pool (np_buf).
  *
  * The FM oscillator (the MOD page): per voice a modulator at a ratio of the note, its wave morphing sine ->
  * triangle -> saw -> square, moves the pitch of every audio-rate oscillator of the program, linear FM (1 + m x depth;
@@ -73,6 +73,7 @@ static const uint16_t NP_GAIN[NP_COUNT] = {
 #define NL_COMB 1617u
 #define NL_GRAIN 1024u
 #define NL_FLANGE 256u
+static int16_t np_buf[NVOICE][NP_BUF] __attribute__((section(".pool")));
 
 typedef struct {
     uint32_t ph[16], mp[6];                      /* oscillators, modulators */
@@ -107,11 +108,7 @@ typedef struct {
     uint32_t age, n;                             /* the note it was struck for; partials sounding */
     int32_t thump, click, tl, tb;                /* the strike's knock and click (Q15), the knock's filter */
 } np_piano_t;
-/* each voice's buffer (the grain, delay and reverb programs') and the PIANO's partials in one place: a voice runs one
- * program at a time, and the PIANO uses no buffer (np_start clears it all): its 3 KB of state out of the RAM, into the
- * pool's buffers */
-static union { int16_t b[NP_BUF]; np_piano_t pn; } np_mem[NVOICE] __attribute__((section(".pool")));
-_Static_assert(sizeof(np_piano_t) <= sizeof(int16_t) * NP_BUF, "the PIANO's state in a voice's buffer");
+static np_piano_t np_pn[NVOICE];
 
 /* ---------------------------------------------------------------- helpers --- */
 static inline uint32_t np_rnd(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
@@ -119,15 +116,6 @@ static inline int32_t np_noise(uint32_t *s) { return (int32_t)(np_rnd(s) >> 16) 
 static inline int32_t np_sq(uint32_t ph) { return ph < 0x80000000u ? 32767 : -32767; }
 static inline int32_t np_pulse(uint32_t ph, uint32_t pw) { return ph < pw ? 32767 : -32767; }
 static inline int32_t np_saw(uint32_t ph) { return (int32_t)(ph >> 16) - 32768; }
-/* the band-limited edges (px_blep, phys_dsp.c): the playable programs take them (CLUSTER SAW, PW CLUSTER, PRIME
- * CLUSTER, FIBONACCI, PARTIAL CLUST, PHASING CLUST: strings, organs, pads, guitars; XMOD RING SQR, CROSS MOD RING:
- * the bells and toms, their edges at the previous sample's increment, the FM in it); the lo-fi programs keep their
- * raw edges, as the Noise Plethora's. inc: the increment that brought ph here */
-static inline int32_t np_saw_b(uint32_t ph, uint32_t inc) { return np_saw(ph) - px_blep(ph, inc); }
-static inline int32_t np_pulse_b(uint32_t ph, uint32_t pw, uint32_t inc)
-{
-    return np_pulse(ph, pw) + px_blep(ph, inc) - px_blep(ph - pw, inc);
-}
 static inline int32_t np_tri(uint32_t ph)
 {
     /* (0 .. 131071 = ph >> 15: below 65536 t - 32768, above 98303 - t = 32767 - (t & 65535): the low 16 bits turned
@@ -245,7 +233,8 @@ static void np_start(uint32_t k, uint32_t seed)   /* (seed: from note_on's rng()
     uint32_t i;
     seed ^= 0x9E3779B9u * (k + 1u);
     memset(S, 0, sizeof *S);
-    memset(&np_mem[k], 0, sizeof np_mem[k]);     /* (the buffer; PIANO: struck at the note) */
+    memset(np_buf[k], 0, sizeof np_buf[k]);
+    memset(&np_pn[k], 0, sizeof np_pn[k]);       /* (PIANO: struck at the note) */
     S->rng = seed | 1u;
     S->lfsr = 0xACE1u;
     S->bang = 32767;
@@ -330,7 +319,7 @@ static uint32_t np_udiv(uint64_t n, uint32_t d)
 }
 static void np_piano_strike(uint32_t k, np_t *S, uint32_t inc)
 {
-    np_piano_t *P = &np_mem[k].pn;
+    np_piano_t *P = &np_pn[k];
     const voice_t *v = &voice[k];
     uint32_t note = v->note & 127u, j, vel = (uint32_t)v->amp >> 8;   /* (Q15 -> 0 .. 127) */
     int32_t hard = (int32_t)(sys.np_x & 127u), str = (int32_t)(sys.np_y & 127u);
@@ -411,7 +400,7 @@ static void np_piano_strike(uint32_t k, np_t *S, uint32_t inc)
 }
 static void np_piano(uint32_t k, np_t *S, uint32_t inc, int32_t *out, uint32_t n, const uint32_t *fk, uint32_t fm)
 {
-    np_piano_t *P = &np_mem[k].pn;
+    np_piano_t *P = &np_pn[k];
     const voice_t *v = &voice[k];
     uint32_t i, j;
     int32_t g0[NP_PNK], gd[NP_PNK];
@@ -459,7 +448,7 @@ static uint32_t np_bb_r[NVOICE][16];
 static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint32_t n, const uint32_t *ext)
 {
     np_t *S = &np_state[k];
-    int16_t *b = np_mem[k].b;
+    int16_t *b = np_buf[k];
     int32_t x = (int32_t)(sys.np_x & 127u) * 258, y = (int32_t)(sys.np_y & 127u) * 258;   /* Q15 0 .. 32766 */
     int32_t g0, g1;                              /* the level: from, to (this block) */
     uint32_t i, j;
@@ -591,12 +580,10 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     case 3: {   /* XMOD RING SINE: the same with sines */
         uint32_t i1 = np_mul(inc, np_ratio(x, -2, 2));
         for (i = 0; i < n; i++) {
-            int32_t o0 = alg == 2u ? np_pulse_b(S->ph[0], 0x80000000u, S->mp[0]) : np_sin(S->ph[0]);   /* (mp: the */
-            int32_t o1 = alg == 2u ? np_pulse_b(S->ph[1], 0x80000000u, S->mp[1]) : np_sin(S->ph[1]);   /* last steps) */
-            S->mp[0] = NPF(np_fm(inc, o1, y));
-            S->mp[1] = NPF(np_fm(i1, o0, y));
-            S->ph[0] += S->mp[0];
-            S->ph[1] += S->mp[1];
+            int32_t o0 = alg == 2u ? np_sq(S->ph[0]) : np_sin(S->ph[0]);
+            int32_t o1 = alg == 2u ? np_sq(S->ph[1]) : np_sin(S->ph[1]);
+            S->ph[0] += NPF(np_fm(inc, o1, y));
+            S->ph[1] += NPF(np_fm(i1, o0, y));
             out[i] = (o0 * o1) >> 15;
         }
         break;
@@ -604,13 +591,10 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
     case 4: {   /* CROSS MOD RING: sine, saw, square, triangle FM each other in a chain (last to first); their product */
         uint32_t r = 65536u + (uint32_t)x * 4u, i1 = np_mul(inc, r), i2 = np_mul(i1, r), i3 = np_mul(i2, r);
         for (i = 0; i < n; i++) {
-            int32_t w0 = np_sin(S->ph[0]), w1 = np_saw_b(S->ph[1], S->mp[1]), w2 = np_pulse_b(S->ph[2], 0x80000000u, S->mp[2]);
-            int32_t w3 = np_tri(S->ph[3]), p;   /* (the saw and the square band-limited at the last steps, mp) */
+            int32_t w0 = np_sin(S->ph[0]), w1 = np_saw(S->ph[1]), w2 = np_sq(S->ph[2]), w3 = np_tri(S->ph[3]), p;
             S->ph[0] += NPF(np_fm(inc, w3, y));
-            S->mp[1] = NPF(np_fm(i1, w0, y));
-            S->mp[2] = NPF(np_fm(i2, w1, y));
-            S->ph[1] += S->mp[1];
-            S->ph[2] += S->mp[2];
+            S->ph[1] += NPF(np_fm(i1, w0, y));
+            S->ph[2] += NPF(np_fm(i2, w1, y));
             S->ph[3] += NPF(np_fm(i3, w2, y));
             p = (w0 * w1) >> 15;
             p = (p * w2) >> 15;
@@ -668,9 +652,8 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < nv; j++) {
-                uint32_t di = NPF(np_mul(inc, 65536u + sp * j));
-                S->ph[j] += di;
-                s += np_saw_b(S->ph[j], di);
+                S->ph[j] += NPF(np_mul(inc, 65536u + sp * j));
+                s += np_saw(S->ph[j]);
             }
             out[i] = s < 0 ? -(int32_t)(((uint64_t)(uint32_t)-s * rd) >> 32) : (int32_t)(((uint64_t)(uint32_t)s * rd) >> 32);
         }
@@ -683,9 +666,8 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < 6u; j++) {
-                uint32_t di = NPF(ci[j]);
-                S->ph[j] += di;
-                s += np_pulse_b(S->ph[j], pw, di);
+                S->ph[j] += NPF(ci[j]);
+                s += np_pulse(S->ph[j], pw);
             }
             out[i] = s / 4;
         }
@@ -738,9 +720,8 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
                 S->mp[0] += NPF(inc >> 1);
                 mi = np_sin(S->mp[0]) * (y >> 1);
                 for (j = 0; j < 16u; j++) {
-                    uint32_t di = NPF(NP_FMS(ci[j], mi));
-                    S->ph[j] += di;
-                    s += np_saw_b(S->ph[j], di);
+                    S->ph[j] += NPF(NP_FMS(ci[j], mi));
+                    s += np_saw(S->ph[j]);
                 }
                 out[i] = s / 6;
             }
@@ -774,9 +755,8 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         for (i = 0; i < n; i++) {
             int32_t s = 0;
             for (j = 0; j < 16u; j++) {
-                uint32_t di = NPF(ci[j]);
-                S->ph[j] += di;
-                s += np_saw_b(S->ph[j], di);
+                S->ph[j] += NPF(ci[j]);
+                s += np_saw(S->ph[j]);
             }
             S->lp += (int32_t)(((int64_t)(s / 6 - S->lp) * tone) >> 15);
             out[i] = S->lp;
@@ -792,9 +772,8 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
             int32_t ly = lfo * y;                    /* (< 2^30: exact in 32 bits) */
             for (j = 0; j < 16u; j++) {
                 int32_t dr = (int32_t)(((int64_t)ly * (int32_t)(j + 1u)) >> 30);   /* up to +-16 / 65536 x j */
-                uint32_t di = NPF(np_mul(inc, (uint32_t)(65536 + (int32_t)(sp * j) + dr * 4)));
-                S->ph[j] += di;
-                s += np_pulse_b(S->ph[j], 0x80000000u, di);   /* (a square: the pulse at half) */
+                S->ph[j] += NPF(np_mul(inc, (uint32_t)(65536 + (int32_t)(sp * j) + dr * 4)));
+                s += np_sq(S->ph[j]);
             }
             out[i] = s / 8;
         }
@@ -934,7 +913,7 @@ static void np_render(uint32_t k, uint32_t alg, uint32_t inc, int32_t *out, uint
         break;
     }
     case 30: {  /* BIG BANG: the standard waves from the harmonic series, entropy, the bang, the stretch */
-        int32_t w16[16], e, e2, st = ksm[voice[k].part & 3u].v[2] * 128 / 127, a;   /* (EXPAND smoothed: synth.c) */
+        int32_t w16[16], e, e2, st = ksm[voice[k].part & 1u].v[2] * 128 / 127, a;   /* (EXPAND smoothed: synth.c) */
         uint32_t ci[16], seg = (uint32_t)x * 3u, sg = seg >> 15, fr = seg & 32767u, chs = sys.chaos & 127u;
         if (sg > 2u) {
             sg = 2u;

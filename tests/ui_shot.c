@@ -81,7 +81,7 @@ static void midi_out_event(uint32_t pkt) { (void)pkt; }   /* (usb.c: not in this
 #include "../firmware/src/panel.c"
 #include "../firmware/src/synth.c"
 static volatile uint8_t keys_panic_req;   /* (keys.c: not in this test) */
-static volatile uint16_t keys_prog_req, keys_prog_req_p[NPART];
+static volatile uint16_t keys_prog_req, keys_prog_req_b;
 #include "../firmware/src/ui.c"
 /* remote.c over a fake USB: frames in from rm_in, messages out into rm_log */
 #define FELUCCA_OTA 1
@@ -583,45 +583,6 @@ int main(int argc, char **argv)
     part_b_load(256u + 16u);
     frames(2);
     bad |= shot(dir, "e_multi");
-    {   /* MULTI 4 PARTS: the MULTI page; SELECT to D, KNOB 4 its program; EDIT PART 3 (BANK's KNOB 3) and PRESETS
-         * then C's; A untouched */
-        uint16_t pa = part_preset(0);
-        sys.page = 15u;
-        enc_steps[panel.enc[EN_K1]] = 1;         /* (2 PARTS -> 4 PARTS) */
-        ui_input();
-        if (sys.multi != 2u) { printf("MULTI: KNOB 1 did not give 4 PARTS (%u)\n", sys.multi); bad = 1; }
-        enc_steps[panel.enc[EN_SELECT]] = 1;     /* (B -> C -> D: a step a turn) */
-        ui_input();
-        enc_steps[panel.enc[EN_SELECT]] = 1;
-        ui_input();
-        part_load(3, 256u + 16u);                /* (D: a preset, then KNOB 4 one on) */
-        enc_steps[panel.enc[EN_K4]] = 1;
-        ui_input();
-        if (multi_sel_p() != 3u || part_preset(3) != 256u + 17u || part_preset(0) != pa) {
-            printf("MULTI: SELECT / KNOB 4 on D: sel %u D %u A %u (was %u)\n", multi_sel_p(), part_preset(3), part_preset(0), pa);
-            bad = 1;
-        }
-        part_load(2, 128u + 40u);
-        frames(2);
-        bad |= shot(dir, "e_multi4");
-        sys.page = 14u;                          /* BANK: EDIT PART 1 -> 3, PRESETS: C's preset */
-        part_edit_set(0);
-        enc_steps[panel.enc[EN_K3]] = 1;         /* (a step a turn) */
-        ui_input();
-        enc_steps[panel.enc[EN_K3]] = 1;
-        ui_input();
-        if (part_edit != 2u) { printf("BANK: EDIT PART did not reach 3 (%u)\n", part_edit); bad = 1; }
-        preset_load(300u);                       /* (as PRESETS: into the part edited) */
-        if (part_preset(2) != 300u || part_preset(0) != pa || sys.preset != 300u) {
-            printf("EDIT PART 3: C %u, A %u (was %u)\n", part_preset(2), part_preset(0), pa);
-            bad = 1;
-        }
-        frames(2);
-        bad |= shot(dir, "e_multi4_edit3");
-        part_edit_set(0);
-        if (part_preset(0) != pa || part_preset(2) != 300u) { printf("EDIT PART back to 1: A %u C %u\n", part_preset(0), part_preset(2)); bad = 1; }
-        sys.page = 14u;
-    }
     sys.multi = 0;
     sys.page = 0;
     edges = btn_bit(B_EDIT);
@@ -861,14 +822,8 @@ int main(int argc, char **argv)
 
     {   /* settings: SAVE wrote them, a power-on reads them back */
         uint8_t sh = sys.shape;
-        uint16_t pc = part_preset(2), pd = part_preset(3);
         sys.octave = 0; sys.shape = 0; sys.release = 0; sys.binaural = 0; sys.room = 0;
-        part_load(2, 0); part_load(3, 0);
         settings_boot();
-        if (part_preset(2) != pc || part_preset(3) != pd) {
-            printf("settings round trip: MULTI's C %u D %u, saved %u %u\n", part_preset(2), part_preset(3), pc, pd);
-            bad = 1;
-        }
         if (sys.octave != 2 || sys.shape != sh || sys.release != 100 || sys.binaural != 64u || sys.room != 40u) {
             printf("settings round trip FAIL\n");
             bad = 1;

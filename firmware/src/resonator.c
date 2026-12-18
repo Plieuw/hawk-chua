@@ -50,14 +50,8 @@ static const int32_t RZ_SLOPE[RZ_COUNT] = {283771, 170394, 170394, 0, 0, 0, 0, 0
 static uint8_t at_poly[128];                     /* keys.c: polyphonic aftertouch, per note (0 when it ends) */
 
 #define RZ_POLY 4                                /* resonators (Rings: 1, 2 or 4) */
-static union {                                   /* each resonator's block kept (phys_dsp.c): MODAL's or STRING's, SYMP's
-                                                  * (a resonator runs one model: one place; rz_reset clears it, so one
-                                                  * model never takes the other's keys for its own) */
-    px_modal_cache_t m;
-    px_string_cache_t s;
-} rz_cache[RZ_POLY];
-#define rz_mc(r) (&rz_cache[r].m)
-#define rz_sc(r) (&rz_cache[r].s)
+static px_modal_cache_t rz_mc[RZ_POLY];          /* MODAL: each resonator's block kept (phys_dsp.c) */
+static px_string_cache_t rz_sc[RZ_POLY];         /* STRING, SYMP: its string's */
 #define RZ_QUIET 64                              /* blocks of no input and a quiet output (~46 ms): not run */
 #define RZ_QUIET_Q20 256                         /* "quiet": the model's output under this (Q20, ~ -72 dB) */
 typedef struct {
@@ -102,7 +96,6 @@ static struct {
 static void rz_reset(rz_t *R, uint32_t md)
 {
     memset(&R->u, 0, sizeof R->u);
-    memset(&rz_cache[R - rz], 0, sizeof rz_cache[0]);   /* (the kept block: the old model's no more) */
     if (md == RZ_MODAL)
         R->u.m.rng = 0x9E3779B9u;
     else if (md == RZ_FLUTE || md == RZ_SHAKU)
@@ -144,7 +137,7 @@ static void rz_reset(rz_t *R, uint32_t md)
 static uint32_t rz_assign(uint32_t note, uint32_t vel)
 {
     uint32_t r, k, best = RZ_POLY, used = 0, all;
-    uint32_t lo = sys.multi ? (uint32_t)syn_part * (RZ_POLY / part_n()) : 0u, hi = sys.multi ? lo + RZ_POLY / part_n() : RZ_POLY;
+    uint32_t lo = sys.multi ? (uint32_t)syn_part * (RZ_POLY / 2u) : 0u, hi = sys.multi ? lo + RZ_POLY / 2u : RZ_POLY;
     all = ((1u << hi) - 1u) & ~((1u << lo) - 1u);   /* (MULTI: the part's two) */
     for (r = lo; r < hi; r++)
         if (rz[r].stamp && rz[r].note == note)
@@ -191,7 +184,7 @@ static void rz_run(uint32_t r, uint32_t n)
     int32_t strc = (int32_t)(sys.fx_struct & 127u) * 516, brit = (int32_t)(sys.fx_bright & 127u) * 516;
     int32_t damp = (int32_t)(sys.fx_damp & 127u) * 516, pos = (int32_t)(sys.fx_pos & 127u);
     int32_t in[CTL], ax[CTL], *y = rz_out[r], pk_in = 0, pk = 0;
-    uint32_t f0 = (uint32_t)(((uint64_t)note_inc(note) * synth_bend[sys.multi ? r / (RZ_POLY / part_n()) : 0u]) >> 16);   /* (bent) */
+    uint32_t f0 = (uint32_t)(((uint64_t)note_inc(note) * synth_bend[sys.multi && r >= RZ_POLY / 2u]) >> 16);   /* (bent) */
     if (sys.analog) {                            /* (ANALOG: this resonator a little off: its tuning, its tone) */
         f0 = (uint32_t)(((uint64_t)f0 * (uint32_t)(65536 + an_of(AN_RZ[r & 3u][0]))) >> 16);
         brit = clamp(brit + an_of(AN_RZ[r & 3u][1]), 0, 65532);
@@ -216,7 +209,7 @@ static void rz_run(uint32_t r, uint32_t n)
     switch (md) {
     case RZ_MODAL: {
         px_modal_blk_t B;
-        px_modal_block_c(rz_mc(r), &B, &R->u.m, f0, strc, brit, damp, 0, pos * 129, 0);   /* position 0..1/4 */
+        px_modal_block_c(&rz_mc[r], &B, &R->u.m, f0, strc, brit, damp, 0, pos * 129, 0);   /* position 0..1/4 */
         px_modal_run(&B, &R->u.m, in, y, ax, n);
         if (view) {
             for (i = 0; i < B.n; i++) {
@@ -230,7 +223,7 @@ static void rz_run(uint32_t r, uint32_t n)
     }
     case RZ_STRING: {
         px_string_blk_t B;
-        px_string_block_c(rz_sc(r), &B, &R->u.s, f0, strc, brit, damp, 0, 0, 0);
+        px_string_block_c(&rz_sc[r], &B, &R->u.s, f0, strc, brit, damp, 0, 0, 0);
         px_string_run(&B, &R->u.s, in, y, n);
         if (view) {
             for (i = 0; i < 12u && (uint64_t)f0 * (i + 1u) < 0x7F000000u; i++) {   /* its partials (harmonic: */
@@ -393,7 +386,7 @@ static void rz_run(uint32_t r, uint32_t n)
             uint32_t fk = nn < 0 || nn > 127 ? 0u : note_inc((uint32_t)nn);
             f[k] = k == 0u ? fk + (fk >> 9) : k == 2u ? fk - (fk >> 9) : fk;   /* (+-3 cents: the strings beat) */
         }
-        px_string_block_c(rz_sc(r), &B, &R->u.y.s, f0, 16384, brit, damp, 0, 0, 0);   /* STRUCTURE 0.25: a plain string */
+        px_string_block_c(&rz_sc[r], &B, &R->u.y.s, f0, 16384, brit, damp, 0, 0, 0);   /* STRUCTURE 0.25: a plain string */
         px_string_run(&B, &R->u.y.s, in, y, n);
         px_symp_block(&R->u.y, f, brit, damp, pos * 516);
         px_symp_run(&R->u.y, y, y, n);
@@ -433,13 +426,12 @@ static void c1_resonators(uint32_t arg)          /* the second core: arg the res
 }
 
 static uint32_t rz_part_mask = (1u << RZ_POLY) - 1u;   /* the resonators this pass runs (MULTI: a part's) */
-static uint8_t rz_part;                          /* (and that part)'s number */
 static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
 {
     uint32_t md = sys.fx_model % RZ_COUNT, i, r, run = 0, mine = 0, busy = 0;
     int32_t pl[RZ_POLY], pr[RZ_POLY], basis = 0;
-    static lvg_t gmix[4];                        /* MIX glided (each part's; Q8 of 0 .. 128) */
-    lvg_t *G = &gmix[rz_part & 3u];
+    static lvg_t gmix[2];                        /* MIX glided (each part's; Q8 of 0 .. 128) */
+    lvg_t *G = &gmix[rz_part_mask & 1u ? 0 : 1];
     int32_t mix = sys.fx_mix > 127u ? 127 : (int32_t)sys.fx_mix, m0, m1, ms;
     mix += mix >> 6;                             /* 0..128 */
     m1 = lv_glide(G, mix << 8);
@@ -502,16 +494,14 @@ static void fx_resonator(int32_t *sum, int32_t *dl, int32_t *dr, uint32_t n)
         }
         int32_t g = (int32_t)(((int64_t)RZ_GAIN[md] * px_exp2(oct)) >> 16), drn[CTL];
         memset(drn, 0, sizeof drn);
-        if (md == RZ_BAGPIPE) {                  /* the drones: the whole instrument's (the part's: MULTI), while a
-                                                  * note of its holds the bag */
+        if (md == RZ_BAGPIPE) {                  /* the drones: the whole instrument's, while a note holds the bag */
             uint32_t k2;
             int held = 0;
             for (k2 = 0; k2 < NVOICE; k2++)
-                held |= (voice[k2].stage == ST_ATTACK || voice[k2].stage == ST_SUSTAIN) &&
-                        (!sys.multi || voice[k2].part == rz_part);
-            bag_drones(drn, n, held, (int32_t)(sys.fx_pos & 127u), (int32_t)(sys.fx_damp & 127u), rz_part);
+                held |= voice[k2].stage == ST_ATTACK || voice[k2].stage == ST_SUSTAIN;
+            bag_drones(drn, n, held, (int32_t)(sys.fx_pos & 127u), (int32_t)(sys.fx_damp & 127u));
         } else
-            bag_fills[rz_part & 3u] = 0;
+            bag_fill = 0;
         for (i = 0; i < n; i++) {
             int32_t y = drn[i], yl = 0, yr = 0, wet;
             for (r = 0; r < RZ_POLY; r++)

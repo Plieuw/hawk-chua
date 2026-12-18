@@ -167,7 +167,7 @@ int main(int argc, char **argv)
 {
     if (getenv("SIZES"))
         printf("   (sizes: rz_t %u, its union %u, np_t %u, np_buf %u, voice_t %u)\n", (unsigned)sizeof(rz_t),
-               (unsigned)sizeof rz[0].u, (unsigned)sizeof(np_t), (unsigned)sizeof np_mem[0].b, (unsigned)sizeof(voice_t));
+               (unsigned)sizeof rz[0].u, (unsigned)sizeof(np_t), (unsigned)sizeof np_buf[0], (unsigned)sizeof(voice_t));
     uint32_t k, w;
     keys_init();
     sys.master_q12 = 4096;
@@ -1450,16 +1450,16 @@ int main(int argc, char **argv)
         check("DIDGERIDOO drones, SHAKUHACHI speaks at the note", okk);
     }
     {   /* MULTI: channel 1 plays part A (voices 0, 1), channel 2 part B (2, 3) with B's sound; after the render sys
-         * holds A's sound again, part_snd[1] B's; A's notes steal only among A's voices */
+         * holds A's sound again, part_b B's; A's notes steal only among A's voices */
         uint32_t k, w, b2;
         int okk = 1;
         int32_t pk = 0;
         synth_kill(); keys_all_off(); sys.fx_mix = 0; sys.sh_mix = 0; run_ms(20);
         sys.osc = 0; sys.chaos = 85; sys.sustain = 120; sys.attack = 0; sys.midi_rx = 1;
         for (k = 0; k < PART_N_SYS; k++)
-            part_snd[1][k] = *PART_SYS[k];
-        part_snd[1][20] = 19;                         /* (B: a noise program) */
-        part_tr[1] = 0;
+            part_b[k] = *PART_SYS[k];
+        part_b[20] = 19;                         /* (B: a noise program) */
+        part_b_tr = 0;
         sys.multi = 1; sys.ch_b = 2;
         midi_in(0x90, 60, 100); midi_in(0x90, 64, 100); midi_in(0x90, 67, 100);   /* A: three notes, two voices */
         midi_in(0x91, 48, 100);                  /* B */
@@ -1469,7 +1469,7 @@ int main(int argc, char **argv)
         okk &= (voice[2].stage != ST_OFF && voice[2].part == 1u && voice[2].osc == 19u && voice[2].key == 48u) ||
                (voice[3].stage != ST_OFF && voice[3].part == 1u && voice[3].osc == 19u && voice[3].key == 48u);
         for (w = 0; w < 50u; w++) { block(); for (b2 = 0; b2 < 2u * CTL; b2++) pk = abs(buf[b2]) > pk ? abs(buf[b2]) : pk; }
-        okk &= pk > 1000 && sys.osc == 0u && part_snd[1][20] == 19u;
+        okk &= pk > 1000 && sys.osc == 0u && part_b[20] == 19u;
         midi_in(0x81, 48, 0);
         run_ms(10);
         okk &= !((voice[2].key == 48u && voice[2].stage == ST_SUSTAIN) || (voice[3].key == 48u && voice[3].stage == ST_SUSTAIN));
@@ -1496,105 +1496,6 @@ int main(int argc, char **argv)
         }
         keys_all_off(); synth_kill(); sys.multi = 0; sys.midi_rx = 0; run_ms(20);
         check("MULTI: two parts on two channels, each its voices and sound; B on OMNI layered on A", okk);
-    }
-    {   /* MULTI 4 PARTS: channels 1 .. 4 play A .. D (B on its channel, C, D the next two), each part one voice (its
-         * own: voice p) and its own sound; a second note on a part takes that part's voice, never another's; a part's
-         * pitch bend bends only its voice; B on OMNI: channels 2, 3, 4; back to 2 PARTS: B on voices 2, 3 again */
-        uint32_t k, p, w, b2;
-        int okk = 1;
-        int32_t pk = 0;
-        static const uint8_t OSC[4] = {0, 19, 11, 6};    /* (A the circuit; B, C, D noise programs) */
-        synth_kill(); keys_all_off(); sys.fx_mix = 0; sys.sh_mix = 0; run_ms(20);
-        sys.osc = 0; sys.chaos = 85; sys.sustain = 120; sys.attack = 0; sys.midi_rx = 1;
-        for (p = 1; p < NPART; p++) {
-            for (k = 0; k < PART_N_SYS; k++)
-                part_snd[p][k] = *PART_SYS[k];
-            part_snd[p][20] = OSC[p];
-            part_tr[p] = 0;
-        }
-        sys.multi = 2; sys.ch_b = 2;
-        for (p = 0; p < NPART; p++)
-            midi_in(0x90 | p, 48 + 7 * p, 100);
-        run_ms(30);
-        for (p = 0; p < NPART; p++)
-            okk &= voice[p].stage != ST_OFF && voice[p].part == p && voice[p].osc == OSC[p] && voice[p].key == 48u + 7u * p;
-        if (!okk) for (p = 0; p < NPART; p++) printf("   (4 parts: v%u stage %u part %u osc %u key %u)\n", p, voice[p].stage, voice[p].part, voice[p].osc, voice[p].key);
-        midi_in(0x92, 80, 100);                  /* C again: its own voice, the others untouched */
-        run_ms(20);
-        okk &= voice[2].key == 80u && voice[2].part == 2u && voice[2].stage != ST_OFF;
-        for (p = 0; p < NPART; p++)
-            if (p != 2u)
-                okk &= voice[p].key == 48u + 7u * p && voice[p].stage != ST_OFF;
-        {   /* D's pitch bend: D's voice only */
-            uint32_t i0[4];
-            for (p = 0; p < NPART; p++) i0[p] = voice[p].inc;
-            midi_in(0xE3, 0, 127);               /* (up all the way) */
-            run_ms(10);
-            okk &= voice[3].inc > i0[3] + i0[3] / 20u && voice[0].inc == i0[0] && voice[1].inc == i0[1];
-            midi_in(0xE3, 0, 64);
-            run_ms(10);
-        }
-        for (w = 0; w < 50u; w++) { block(); for (b2 = 0; b2 < 2u * CTL; b2++) pk = abs(buf[b2]) > pk ? abs(buf[b2]) : pk; }
-        okk &= pk > 1000 && sys.osc == 0u && part_snd[3][20] == 6u;   /* (A's sound in sys after the render) */
-        midi_in(0x83, 69, 0);                    /* D's note off: D's voice released, C's sounding */
-        run_ms(10);
-        okk &= voice[3].stage != ST_ATTACK && voice[3].stage != ST_SUSTAIN && (voice[2].stage == ST_SUSTAIN || voice[2].stage == ST_ATTACK);
-        {   /* B on OMNI (ch_b 0): channels 2, 3, 4 */
-            keys_all_off(); synth_kill(); run_ms(20);
-            sys.ch_b = 0;
-            midi_in(0x93, 62, 100);              /* channel 4: D */
-            run_ms(20);
-            okk &= voice[3].stage != ST_OFF && voice[3].part == 3u && voice[3].key == 62u;
-            for (p = 0; p < 3u; p++) okk &= voice[p].stage == ST_OFF;
-            sys.ch_b = 2;
-        }
-        {   /* 2 PARTS again: B on voices 2, 3; C's channel plays nothing (not A's either: RX 1) */
-            keys_all_off(); synth_kill(); run_ms(20);
-            sys.multi = 1;
-            midi_in(0x91, 50, 100); midi_in(0x91, 53, 100); midi_in(0x92, 57, 100);
-            run_ms(20);
-            okk &= voice[2].part == 1u && voice[3].part == 1u && voice[2].stage != ST_OFF && voice[3].stage != ST_OFF;
-            okk &= voice[0].stage == ST_OFF && voice[1].stage == ST_OFF;
-        }
-        keys_all_off(); synth_kill(); sys.multi = 0; sys.midi_rx = 0; run_ms(20);
-        check("MULTI 4 PARTS: channels 1 .. 4 play A .. D, a voice and a sound each; bend per part; OMNI: 2, 3, 4", okk);
-    }
-    {   /* MULTI: a part's sound depends on its own settings only. B alone plays a held chord; its output must be the
-         * same bit for bit whatever A is set to: A's CHAOS (the circuit's ghost, where a voice starts and restarts:
-         * each part's own) and A on BAGPIPE too (its drones and bag: each part's own) */
-        uint64_t hh[4];
-        uint32_t c, k, w, b2;
-        for (c = 0; c < 4u; c++) {
-            uint64_t h = 1469598103934665603ull;
-            synth_kill(); keys_all_off(); sys.sh_mix = 0;
-            memset(ghosts, 0, sizeof ghosts);
-            for (k = 0; k < 4u; k++) ghosts[k].x = C1 / 10;
-            memset(bag_phs, 0, sizeof bag_phs); memset(bag_fills, 0, sizeof bag_fills); memset(bag_lps, 0, sizeof bag_lps);
-            memset(rz, 0, sizeof rz);
-            rng_state = 0x1234567u; voice_clock = 0;
-            sys.osc = 0; sys.chaos = 85; sys.shape = 76; sys.sustain = 120; sys.attack = 0; sys.midi_rx = 1;
-            sys.fx_model = RZ_BAGPIPE; sys.fx_mix = 100; sys.fx_damp = 100; sys.fx_pos = 40;
-            for (k = 0; k < PART_N_SYS; k++)
-                part_snd[1][k] = *PART_SYS[k];   /* (B: the circuit inner (CHAOS 85), on BAGPIPE) */
-            part_tr[1] = 0;
-            sys.chaos = c & 1u ? 127 : 40;       /* A: OUTER or a lower CHAOS */
-            sys.fx_model = c & 2u ? RZ_BAGPIPE : RZ_MODAL;   /* A: BAGPIPE too, or another model */
-            sys.multi = 1; sys.ch_b = 2;
-            for (w = 0; w < 300u; w++)           /* (the ghosts run a while first: B's notes start where B's is) */
-                block();
-            midi_in(0x91, 57, 100); midi_in(0x91, 64, 100);
-            for (w = 0; w < 400u; w++) {         /* (~0.3 s) */
-                block();
-                for (b2 = 0; b2 < 2u * CTL; b2++) { h ^= (uint32_t)buf[b2]; h *= 1099511628211ull; }
-            }
-            hh[c] = h;
-        }
-        keys_all_off(); synth_kill(); sys.multi = 0; sys.midi_rx = 0; sys.fx_mix = 0; sys.fx_model = 0; run_ms(20);
-        if (hh[0] != hh[1] || hh[0] != hh[2] || hh[0] != hh[3])
-            printf("   (B alone: %016llx %016llx %016llx %016llx)\n", (unsigned long long)hh[0], (unsigned long long)hh[1],
-                   (unsigned long long)hh[2], (unsigned long long)hh[3]);
-        check("MULTI: a part on its own state: B the same whatever A's CHAOS and model (ghost, BAGPIPE per part)",
-              hh[0] == hh[1] && hh[0] == hh[2] && hh[0] == hh[3]);
     }
     {   /* LESLIE: a steady 2 kHz tone comes out louder and softer as the horn turns (SIZE 127: fast), the two
          * microphones apart; SIZE 0 turns slower */
@@ -3039,43 +2940,14 @@ int main(int argc, char **argv)
         mf_reset(&mfp[0], 0);
         check("MOD FX VIBRATO, TREMOLO: in step with the BPM (1/4, 1/16)", okk);
     }
-    {   /* MULTI 4 PARTS: C and D their own MOD FX too (A, B off; C VIBRATO, D RING: each only its own runs, its
-         * voice moved; a voice's channel memory follows its mode) */
-        uint8_t m0 = sys.multi, a0 = sys.mfx_mode, c0[5], d0[5], b1[5];
-        uint32_t k, w, b2;
-        int okk = 1;
-        double e[2] = {0, 0};
-        memcpy(b1, part_mfx[1], 5); memcpy(c0, part_mfx[2], 5); memcpy(d0, part_mfx[3], 5);
-        for (k = 0; k < 2u; k++) {             /* (D's note with RING off, then on: its output changes) */
-            synth_kill(); keys_all_off(); sys.fx_mix = 0; sys.sh_mix = 0; run_ms(20);
-            sys.multi = 2; sys.ch_b = 2; sys.midi_rx = 1; sys.mfx_mode = MF_OFF;
-            for (w = 1; w < NPART; w++) {
-                for (b2 = 0; b2 < PART_N_SYS; b2++) part_snd[w][b2] = *PART_SYS[b2];
-                part_tr[w] = 0;
-            }
-            part_mfx[1][0] = MF_OFF;
-            part_mfx[2][0] = MF_VIBRATO; part_mfx[2][1] = 40; part_mfx[2][4] = 100;
-            part_mfx[3][0] = k ? MF_RING : MF_OFF; part_mfx[3][1] = 40; part_mfx[3][4] = 127;
-            midi_in(0x92, 60, 100); midi_in(0x93, 64, 100);
-            for (w = 0; w < 200u; w++) { block(); if (w > 50u) for (b2 = 0; b2 < 2u * CTL; b2 += 2u) e[k] += (double)buf[b2] * buf[b2]; }
-            okk &= !mfp[0].on && !mfp[1].on && mfp[2].on && mfp[2].mode == MF_VIBRATO && (k ? mfp[3].on && mfp[3].mode == MF_RING : !mfp[3].on);
-            okk &= mf_ch[2].mode == MF_VIBRATO && (!k || mf_ch[3].mode == MF_RING);
-        }
-        printf("   (4 PARTS: D's note, RING off %.3g, on %.3g)\n", e[0], e[1]);
-        okk &= e[0] > 0 && e[1] > 0 && fabs(10 * log10(e[1] / e[0])) > 0.5;
-        keys_all_off(); synth_kill();
-        memcpy(part_mfx[1], b1, 5); memcpy(part_mfx[2], c0, 5); memcpy(part_mfx[3], d0, 5);
-        sys.multi = m0; sys.mfx_mode = a0; sys.midi_rx = 0; run_ms(20);
-        check("MULTI 4 PARTS: C, D their own MOD FX (VIBRATO, RING), each voice's memory its mode's", okk);
-    }
     {   /* MULTI: part B its own MOD FX (A's off, B's on: only B's modulator runs) */
         uint8_t m0 = sys.multi, a0 = sys.mfx_mode, b0[5];
-        memcpy(b0, part_mfx[1], 5);
+        memcpy(b0, part_b_mfx, 5);
         sys.multi = 1; sys.mfx_mode = MF_OFF;
-        part_mfx[1][0] = MF_TREMOLO; part_mfx[1][4] = 100;
+        part_b_mfx[0] = MF_TREMOLO; part_b_mfx[4] = 100;
         run_ms(20);
         check("MULTI: part B its own MOD FX", !mfp[0].on && mfp[1].on && mfp[1].mode == MF_TREMOLO && sys.mfx_mode == MF_OFF);
-        sys.multi = m0; sys.mfx_mode = a0; memcpy(part_mfx[1], b0, 5);
+        sys.multi = m0; sys.mfx_mode = a0; memcpy(part_b_mfx, b0, 5);
         run_ms(20);
     }
     {   /* MONO: one voice, the newest key; let go: back to the one under; POLY again after */
@@ -3102,16 +2974,16 @@ int main(int argc, char **argv)
         check("MONO: one voice, the newest key, back to the held one under; POLY: chords", okk);
     }
     {   /* MULTI: the knobs on part 2 (its sound in sys, A's out of the way; the audio as before), back on 1 */
-        uint8_t m0 = sys.multi, ca = sys.chaos, cb = part_snd[1][0];
+        uint8_t m0 = sys.multi, ca = sys.chaos, cb = part_b[0];
         int okk = 1;
-        sys.multi = 1; sys.chaos = 10; part_snd[1][0] = 100;
+        sys.multi = 1; sys.chaos = 10; part_b[0] = 100;
         part_edit_to(1);
-        okk &= sys.chaos == 100 && part_snd[1][0] == 10 && part_edit == 1;
+        okk &= sys.chaos == 100 && part_b[0] == 10 && part_edit == 1;
         run_ms(10);                                  /* (render: A swapped in and out again) */
-        okk &= sys.chaos == 100 && part_snd[1][0] == 10;
+        okk &= sys.chaos == 100 && part_b[0] == 10;
         part_edit_to(0);
-        okk &= sys.chaos == 10 && part_snd[1][0] == 100 && !part_edit;
-        sys.multi = m0; sys.chaos = ca; part_snd[1][0] = cb;
+        okk &= sys.chaos == 10 && part_b[0] == 100 && !part_edit;
+        sys.multi = m0; sys.chaos = ca; part_b[0] = cb;
         check("MULTI: the knobs edit part 2, then part 1 again", okk);
     }
     {   /* the tuning: A 440, or A 432 (every note x 432 / 440) */
