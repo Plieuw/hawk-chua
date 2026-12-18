@@ -1,4 +1,4 @@
 Vendored from https://github.com/Plieuw/orch (GPL-3.0-only), unchanged.
 commit: de35516fc3d10c5da3c3c56541422f49e5daf28d
-branch: work
+branch: integration/orch-full-catalogue
 Update: tools/vendor_orch.sh PATH_TO_ORCH_CHECKOUT
