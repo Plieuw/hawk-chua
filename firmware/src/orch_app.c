@@ -271,8 +271,9 @@ static void oa_boot(void)                            /* power-on, before the aud
     oa.live_id = 0x100000u;
     oa_scene_default();
     (void)oa_scene_load();
-    o_engine.mix_gain = 16384u;                     /* -6 dB per voice inside the engine, x 2 at the output: the same
-                                                     * level for a few notes, 6 dB of room for the full orchestra */
+    o_engine.mix_gain = 10923u;                     /* a third per voice inside the engine, x 3 at the output: the
+                                                     * same level for a few notes, 9.5 dB of room for the full
+                                                     * orchestra with ARP and kit (measured: ~3.5 dB used) */
     oa.page = (uint8_t)o_ui.page;
 }
 
@@ -628,10 +629,16 @@ static void oa_block(int32_t *out, uint32_t n)       /* n <= CTL stereo frames, 
     (void)orch_transport_advance(&o_transport, oa.frame, n, fpt);
     (void)orch_scheduler_dispatch_performance(&o_sched, &o_engine, &o_perf, oa.frame + n, 32u);
     orch_engine_render_reverb(&o_engine, &o_room, buf, (uint16_t)n);
+#ifdef OA_PEAK_PROBE
+    for (i = 0; i < 2u * n; i++) OA_PEAK_PROBE(buf[i]);
+#endif
     {
         int32_t g = (int32_t)(((uint32_t)oa.volume * oa.cc7) / 127u);
-        for (i = 0; i < 2u * n; i++)              /* (x 2: up to 2x Q15, the codec's full scale: audio.c OUT_SHIFT) */
-            out[i] = ((int32_t)buf[i] * g) >> 14;
+        for (i = 0; i < 2u * n; i++) {            /* (x 3; 2 x Q15 is the DAC's full scale, orch_audio.c OUT_SHIFT:
+                                                     * beyond it the 24-bit word would wrap, so it stops there) */
+            int32_t v = ((int32_t)buf[i] * g * 3) >> 15;
+            out[i] = v > 65534 ? 65534 : v < -65534 ? -65534 : v;
+        }
     }
     oa.frame += n;
 }
