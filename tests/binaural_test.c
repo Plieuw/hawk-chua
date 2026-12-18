@@ -117,6 +117,7 @@ int main(void)
         check("at 127 the far ear hears the tone", ar / (700 * CTL) > 3000);
         check("back to OFF: the glide ends at 0, nothing runs", bin.g == 0);
     }
+#if BIN_ROOM_N
     {   /* ROOM: a click hard left: the left ear's first reflection (the floor) 137 samples later, the right ear's 148;
          * the near wall's louder at the left ear; nothing left after the last (the corner, ~880) and the walls' filter */
         int32_t fl = -1, fr = -1, last = -1;
@@ -169,6 +170,7 @@ int main(void)
         check("ROOM back to OFF: the glide ends at 0", bin.rg == 0);
         sys.binaural = 0;
     }
+#endif
     {   /* the WAV: a tone (with overtones) that walks left -> right -> left, 4 s OFF then 4 s at 127 */
         FILE *f = fopen("build/host/binaural.wav", "wb");
         if (f) {
