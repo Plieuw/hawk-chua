@@ -958,8 +958,8 @@ static void wg_accord_run(wg_accord_t *A, const int32_t *in, int32_t *y, uint32_
  * bass and two tenors, cylinders with single reeds (odd harmonics, a square's), two octaves and an octave under the
  * key POSITION sets (A .. G#: 12 places), the tenors a little apart (they beat); they sound while the bag is full
  * (a note held, then ~0.7 s as it empties); DAMPING their level (0: none) */
-static uint32_t bag_ph[3];
-static int32_t bag_fill, bag_lp[3];
+static uint32_t bag_phs[2][3];                   /* the drones, the bag: each part's (MULTI: B on BAGPIPE too has its */
+static int32_t bag_fills[2], bag_lps[2][3];      /* own, not one set run twice a block) */
 static inline int32_t bag_blep(uint32_t ph, uint32_t inc)   /* a square's step smoothed (polyBLEP), Q15 */
 {
     int32_t s = ph < 0x80000000u ? 32767 : -32767;
@@ -974,12 +974,14 @@ static inline int32_t bag_blep(uint32_t ph, uint32_t inc)   /* a square's step s
     return s;
 }
 /* the drones this block into y (added, the model's units), the bag filled while held */
-static void bag_drones(int32_t *y, uint32_t n, int held, int32_t key, int32_t level)
+static void bag_drones(int32_t *y, uint32_t n, int held, int32_t key, int32_t level, uint32_t part)
 {
+    uint32_t *bag_ph = bag_phs[part & 1u];
+    int32_t *bag_lp = bag_lps[part & 1u], *bf = &bag_fills[part & 1u];   /* (the part's drones, its bag) */
     static const int16_t OFS[3] = {0, 4, -3};   /* the tenors' beating (cents x 4 ... a few cents) */
     uint32_t i, k, inc[3], note = 45u + (uint32_t)key * 12u / 128u;   /* A2 .. G#3 */
     int32_t tgt = held ? 32767 : 0;
-    if (!level && !bag_fill)
+    if (!level && !*bf)
         return;
     for (k = 0; k < 3u; k++) {
         uint32_t f = note_inc(k ? note : note - 12u);   /* the bass an octave under the tenors */
@@ -987,7 +989,7 @@ static void bag_drones(int32_t *y, uint32_t n, int held, int32_t key, int32_t le
     }
     for (i = 0; i < n; i++) {
         int32_t s = 0;
-        bag_fill += held ? (tgt - bag_fill) / 256 : -(bag_fill / 2048) - (bag_fill > 0);   /* (~6 ms up, ~0.7 s down) */
+        *bf += held ? (tgt - *bf) / 256 : -(*bf / 2048) - (*bf > 0);   /* (~6 ms up, ~0.7 s down) */
         for (k = 0; k < 3u; k++) {
             int32_t q;
             bag_ph[k] += inc[k];
@@ -995,7 +997,7 @@ static void bag_drones(int32_t *y, uint32_t n, int held, int32_t key, int32_t le
             bag_lp[k] += (q - bag_lp[k]) / 3;    /* (a reed's softness) */
             s += k ? bag_lp[k] / 2 : bag_lp[k];
         }
-        y[i] += (int32_t)(((int64_t)s * bag_fill >> 15) * level >> 7) * 8;   /* Q15 x 8: the model's units */
+        y[i] += (int32_t)(((int64_t)s * *bf >> 15) * level >> 7) * 8;   /* Q15 x 8: the model's units */
     }
 }
 

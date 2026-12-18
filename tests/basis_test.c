@@ -1497,6 +1497,43 @@ int main(int argc, char **argv)
         keys_all_off(); synth_kill(); sys.multi = 0; sys.midi_rx = 0; run_ms(20);
         check("MULTI: two parts on two channels, each its voices and sound; B on OMNI layered on A", okk);
     }
+    {   /* MULTI: a part's sound depends on its own settings only. B alone plays a held chord; its output must be the
+         * same bit for bit whatever A is set to: A's CHAOS (the circuit's ghost, where a voice starts and restarts:
+         * each part's own) and A on BAGPIPE too (its drones and bag: each part's own) */
+        uint64_t hh[4];
+        uint32_t c, k, w, b2;
+        for (c = 0; c < 4u; c++) {
+            uint64_t h = 1469598103934665603ull;
+            synth_kill(); keys_all_off(); sys.sh_mix = 0;
+            memset(ghosts, 0, sizeof ghosts);
+            for (k = 0; k < 2u; k++) ghosts[k].x = C1 / 10;
+            memset(bag_phs, 0, sizeof bag_phs); memset(bag_fills, 0, sizeof bag_fills); memset(bag_lps, 0, sizeof bag_lps);
+            memset(rz, 0, sizeof rz);
+            rng_state = 0x1234567u; voice_clock = 0;
+            sys.osc = 0; sys.chaos = 85; sys.shape = 76; sys.sustain = 120; sys.attack = 0; sys.midi_rx = 1;
+            sys.fx_model = RZ_BAGPIPE; sys.fx_mix = 100; sys.fx_damp = 100; sys.fx_pos = 40;
+            for (k = 0; k < PART_N_SYS; k++)
+                part_b[k] = *PART_SYS[k];        /* (B: the circuit inner (CHAOS 85), on BAGPIPE) */
+            part_b_tr = 0;
+            sys.chaos = c & 1u ? 127 : 40;       /* A: OUTER or a lower CHAOS */
+            sys.fx_model = c & 2u ? RZ_BAGPIPE : RZ_MODAL;   /* A: BAGPIPE too, or another model */
+            sys.multi = 1; sys.ch_b = 2;
+            for (w = 0; w < 300u; w++)           /* (the ghosts run a while first: B's notes start where B's is) */
+                block();
+            midi_in(0x91, 57, 100); midi_in(0x91, 64, 100);
+            for (w = 0; w < 400u; w++) {         /* (~0.3 s) */
+                block();
+                for (b2 = 0; b2 < 2u * CTL; b2++) { h ^= (uint32_t)buf[b2]; h *= 1099511628211ull; }
+            }
+            hh[c] = h;
+        }
+        keys_all_off(); synth_kill(); sys.multi = 0; sys.midi_rx = 0; sys.fx_mix = 0; sys.fx_model = 0; run_ms(20);
+        if (hh[0] != hh[1] || hh[0] != hh[2] || hh[0] != hh[3])
+            printf("   (B alone: %016llx %016llx %016llx %016llx)\n", (unsigned long long)hh[0], (unsigned long long)hh[1],
+                   (unsigned long long)hh[2], (unsigned long long)hh[3]);
+        check("MULTI: a part on its own state: B the same whatever A's CHAOS and model (ghost, BAGPIPE per part)",
+              hh[0] == hh[1] && hh[0] == hh[2] && hh[0] == hh[3]);
+    }
     {   /* LESLIE: a steady 2 kHz tone comes out louder and softer as the horn turns (SIZE 127: fast), the two
          * microphones apart; SIZE 0 turns slower */
         int okk = 1;

@@ -431,7 +431,19 @@ static uint16_t part_preset(uint32_t p) { return (p & 1u) == part_edit ? sys.pre
 static int16_t synth_pan_next;                  /* karma.c: the next note's place instead (synth_pan_set) */
 static uint8_t synth_pan_set;
 static uint32_t voice_clock;
-static chua_t ghost = {C1 / 10, 0, 0};          /* the circuit at the current settings, one substep per block */
+static chua_t ghosts[2] = {{C1 / 10, 0, 0}, {C1 / 10, 0, 0}};   /* the circuit at the current settings, one substep per
+                                                 * block: each part's own (MULTI: a part's voices start and restart on its
+                                                 * attractor, at its CHAOS, not A's) */
+#define ghost (ghosts[0])                        /* (A's: the screen's trace, the tests) */
+static void ghost_step(chua_t *g, int inner)     /* (once a block, with the part's circuit cc set) */
+{
+    int32_t hs = (int32_t)(CHUA_HMAX + CHUA_HMAX / 4u);
+    chua_step(g, hs, (int32_t)(((int64_t)cc.alpha * hs) >> 16), (int32_t)(((int64_t)cc.beta * hs) >> 16));
+    if (chua_out_of_range(g) || (inner && chua_on_outer(g))) {
+        g->x = C1 / 10;                          /* (near the origin: it spirals out onto the inner attractor) */
+        g->y = g->z = 0;
+    }
+}
 static uint32_t chua_restarts;                   /* voices restarted because the solver left the range (a diagnostic) */
 
 /* the knobs' envelope and ring, per block (read by both cores while they render: written before) */
@@ -561,7 +573,7 @@ steal:
         v->osc = (uint8_t)(sys.osc > NP_COUNT ? 0u : sys.osc);   /* little so that voices in a chord do not run in */
         if (v->osc)                                 /* lockstep; a noise program: its state anew */
             np_start((uint32_t)(v - voice), rng());
-        v->s = ghost;
+        v->s = ghosts[v->part & 1u];
         v->s.x += (int32_t)(rng() & 0x3FFFu) - 0x2000;
         v->s.y += (int32_t)(rng() & 0x0FFFu) - 0x0800;
         v->env = v->ctl = 0;
@@ -894,7 +906,7 @@ static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restart
         if (osc)
             np_start(k, 0x85EBCA6Bu * (v->note + 1u));
         else
-            v->s = ghost;
+            v->s = ghosts[v->part & 1u];
         v->fresh = 1;
     }
     if (osc)
@@ -927,7 +939,7 @@ static void render_voice(voice_t *v, uint32_t n, int32_t *sum, uint32_t *restart
                     chua_step(&v->s, hs, ahs, bhs);
             if (chua_out_of_range(&v->s)) {             /* (the solver lost it: start over on the attractor) */
                 (*restarts)++;
-                v->s = ghost;
+                v->s = ghosts[v->part & 1u];
                 v->fresh = 1;
             }
             s = (int32_t)(((int64_t)(v->s.x >> 8) * cc.gx + (int64_t)(v->s.y >> 8) * cc.gy +
@@ -1238,12 +1250,7 @@ static void synth_render_(int32_t *out, uint32_t n)
     sys.env_view = tv ? (uint8_t)(tv->ctl >> 22 > 255u ? 255u : tv->ctl >> 22) : 0u;   /* (ui.c: the ENV page's dot) */
     sys.env_stage = tv ? tv->stage : (uint8_t)ST_OFF;
     {   /* the ghost: one substep a block (~34 time units a second, ~20 rotations) */
-        int32_t hs = (int32_t)(CHUA_HMAX + CHUA_HMAX / 4u);
-        chua_step(&ghost, hs, (int32_t)(((int64_t)cc.alpha * hs) >> 16), (int32_t)(((int64_t)cc.beta * hs) >> 16));
-        if (chua_out_of_range(&ghost) || (inner && chua_on_outer(&ghost))) {
-            ghost.x = C1 / 10;                          /* (near the origin: it spirals out onto the inner attractor) */
-            ghost.y = ghost.z = 0;
-        }
+        ghost_step(&ghost, inner);                      /* (B's: below, with its knobs) */
         if (!tv)
             trace_put(&ghost);
         chua_trace.voice = tv ? (int8_t)(tv - voice) : -1;
@@ -1270,6 +1277,8 @@ static void synth_render_(int32_t *out, uint32_t n)
             env_params_r(ksm_glide(&ksm[pp].v[3], sys.ring, snap), ksm_glide(&ksm[pp].v[4], sys.sustain, snap));
         }
         inner = chua_regime(cc.chaos) != REG_OUTER;
+        if (pp)
+            ghost_step(&ghosts[1], inner);       /* (B's own ghost, at its CHAOS) */
     }
     mf_gen(n, pp);                                      /* MOD FX: the part's modulator (its sound in sys now; render_voice:
                                                          * before the gate) */
@@ -1286,7 +1295,7 @@ static void synth_render_(int32_t *out, uint32_t n)
             v->inc = (uint32_t)(((uint64_t)v->inc * px_exp2(v->gl)) >> 16);
         }
         if (inner && chua_on_outer(&v->s)) {            /* (CHAOS came down from OUTER: back to the inner attractor) */
-            v->s = ghost;
+            v->s = ghosts[pp & 1u];
             v->fresh = 1;
         }
         if (busy++ & 1u)                                /* every other sounding voice: the second core's */
