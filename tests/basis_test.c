@@ -1505,8 +1505,8 @@ int main(int argc, char **argv)
         for (c = 0; c < 4u; c++) {
             uint64_t h = 1469598103934665603ull;
             synth_kill(); keys_all_off(); sys.sh_mix = 0;
-            memset(ghosts, 0, sizeof ghosts);
-            for (k = 0; k < 2u; k++) ghosts[k].x = C1 / 10;
+            memset(&ghost, 0, sizeof ghost); memset(&ghost_b, 0, sizeof ghost_b);
+            ghost.x = ghost_b.x = C1 / 10;
             memset(bag_phs, 0, sizeof bag_phs); memset(bag_fills, 0, sizeof bag_fills); memset(bag_lps, 0, sizeof bag_lps);
             memset(rz, 0, sizeof rz);
             rng_state = 0x1234567u; voice_clock = 0;
