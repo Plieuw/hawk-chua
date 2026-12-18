@@ -125,4 +125,17 @@ else
     echo "== skip the update entry and loader tests (no build/hawk-chua.fwsc: run ./build.sh first)"
 fi
 
+
+# ORCH (FELUCCA_ORCH=1): the ORCH instrument (firmware/src/orch_app.c, the vendored engine in firmware/src/orch/)
+# on the host: every instrument, keys, SEQ, ARP, LATCH, kit, MIDI clock, CC, scene, pages; audio and screens in $OUT/orch
+mkdir -p "$OUT/orch"
+$CC -Ibuild/gen -Ifirmware/src -o "$OUT/orch_fw_test" tests/orch_fw_test.c -lm
+run "ORCH firmware: instruments, keys, SEQ, ARP, LATCH, kit, MIDI clock, CC, scene, pages (wav + PNGs in $OUT/orch)" \
+    "$OUT/orch_fw_test" "$OUT/orch"
+python3 tests/orch_fw_shots.py "$OUT/orch" || true
+${CC%% *} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ibuild/gen \
+    -Ifirmware/src -o "$OUT/orch_fw_test_san" tests/orch_fw_test.c -lm
+run "ORCH firmware under ASan / UBSan" san_try "$OUT/orch_fw_test_san" "$OUT/orch"
+
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
+

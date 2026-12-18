@@ -6,6 +6,9 @@
 
 /* ---------------------------------------------------- build options --- */
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_OTA_RAMONLY (ota.c). */
+#ifndef FELUCCA_ORCH
+#define FELUCCA_ORCH 0          /* 1: the ORCH instrument instead of HAWK CHUA (orch_app.c); the orch/ branches */
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c: the settings (ui.c) */
 #endif
@@ -75,6 +78,21 @@
 #endif
 #include "panel.c"
 
+#if FELUCCA_ORCH
+/* ----------------------------------------------------- ORCH, the instrument --- */
+/* Nothing of HAWK CHUA's instrument: ORCH's engine (orch/, vendored from Plieuw/orch), its instrument (orch_app.c),
+ * its audio block (orch_audio.c) and main loop (orch_main.c, the platform's boot and safety nets) */
+#include "fm1_flash.h"
+#include "orch_audio.c"                /* (the audio buffer first: a flash write silences it) */
+#include "storage_hw.c"
+#include "storage.c"
+#include "orch_app.c"
+#if FELUCCA_OTA
+#include "ota.c"
+#include "ota_hw.c"
+#endif
+#include "orch_main.c"
+#else
 /* ----------------------------------------------------------- sound --- */
 #include "synth.c"
 #include "keys.c"
@@ -93,3 +111,4 @@
 #include "ui.c"
 #include "remote.c"              /* the screen, the state and the panel over USB-MIDI SysEx (tools/fm1_remote.py) */
 #include "main.c"
+#endif
