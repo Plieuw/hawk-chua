@@ -14,9 +14,6 @@
  *
  *   keys_block()     audio ISR, before the block renders
  *   keys_panic_req   main loop: set to release everything at the next block */
-#if FELUCCA_ORCH
-#include "orch_sequence.h"
-#endif
 #define KB_SILENT 0xFFu
 #define KEY_VEL 100u                             /* the keys have no velocity: a fixed one */
 
@@ -47,7 +44,8 @@ static uint8_t sost_on;                          /* SOSTENUTO (CC 66) down */
 enum { OWN_SYNTH, OWN_ARP, OWN_KARMA, OWN_BOTH };   /* who the notes held go to (BOTH: LOGIC) */
 static uint8_t own_was, arp_was_hold, k_was_latch, k_was_on, arp_was_on;
 #if FELUCCA_ORCH
-static uint32_t owner(void) { return sys.k_on ? OWN_KARMA : OWN_SYNTH; }
+/* ORCH: SEQ (KARMA's clock) takes the held chord; else the ARP the held keys; else they play the selected part */
+static uint32_t owner(void) { return sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
 #else
 static uint32_t owner(void) { return logic_on() ? OWN_BOTH : sys.k_on ? OWN_KARMA : sys.arp_on ? OWN_ARP : OWN_SYNTH; }
 #endif
@@ -108,7 +106,8 @@ static void arp_follow(void)
         synth_all_off();
         for(k=0u;k<128u;k++) if(note_held[k]) {
             if(o==OWN_KARMA) karma_add(k,KEY_VEL);
-            else if(o==OWN_SYNTH) play_on(k,KEY_VEL);
+            else if(o==OWN_ARP) arp_add(k,KEY_VEL);
+            else play_on(k,KEY_VEL);
         }
     }
     if(sys.arp_hold!=arp_was_hold) {
@@ -262,6 +261,11 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
             orch_set_player_breath(1u, (uint16_t)((v * 32767u) / 127u));
 #endif
         break;
+#if FELUCCA_ORCH
+    case 74:                                      /* BRIGHTNESS (XG / GM2): the instrument's timbre scan */
+        orch_set_player_timbre((uint8_t)orch_part, (uint8_t)v);
+        break;
+#endif
     case 64:                                     /* HOLD 1: the notes sound on (and the PIANO's dampers stay up) */
         sys.pedal = v >= 64u;
         if (!sys.pedal)
@@ -301,13 +305,19 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t orch_part)
         else
             sys.output = (uint8_t)v;
         break;
+#if !FELUCCA_ORCH
     case 74:
         if (sys.osc > NP_BIGBANG)
             sys.output = (uint8_t)v;
         else
             sys.ring = (uint8_t)v;
         break;
-    case 91: sys.sh_mix = (uint8_t)v; break;     /* EFFECT 1 (reverb send): the SHIMMER's mix */
+#endif
+#if FELUCCA_ORCH
+    case 91: orch_set_room_wet((uint8_t)v); break;   /* EFFECT 1 (reverb send): the shared room's level */
+#else
+    case 91: sys.sh_mix = (uint8_t)v; break;
+#endif     /* EFFECT 1 (reverb send): the SHIMMER's mix */
     case 93: sys.fx_mix = (uint8_t)v; break;     /* EFFECT 3 (chorus send): the FX resonator's mix */
     case 94: sys.sh_shimmer = (uint8_t)v; break; /* EFFECT 4 (variation): the SHIMMER's shimmer */
     case 120:                                    /* ALL SOUND OFF, ALL NOTES OFF */
@@ -361,6 +371,13 @@ static void midi_in_block(void)
         mi_r++;
         if ((src == 2u && !sys.midi_trs) || (src == 1u && !(sys.midi_usb & 1u)))
             continue;                            /* (the GLO page: that input off) */
+#if FELUCCA_ORCH
+        if ((st == 0x90u || st == 0x80u) && ((pkt >> 8) & 0x0Fu) == 9u) {   /* channel 10: the orchestral kit
+                                                  * (part 8), whatever the receive channel */
+            orch_kit_note((uint8_t)d1, (uint8_t)(st == 0x90u ? d2 : 0u));
+            continue;
+        }
+#endif
         if (sys.multi && sys.ch_b && st < 0xF0u && ((pkt >> 8) & 0x0Fu) == (sys.ch_b + 15u) % 16u) {   /* MULTI: B's channel
                                                   * (OMNI: B layered on A, synth.c's play_on) */
             if (st == 0x90u && d2)

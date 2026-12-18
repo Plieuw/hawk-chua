@@ -1,3 +1,5 @@
+# ORCH (FELUCCA_ORCH=1) on the host: the firmware's ORCH path played through keys, SEQ, ARP, MIDI and every page.
+# The engine's own unit tests run in github.com/Plieuw/orch (firmware/src/orch/ is vendored from there).
 name: ORCH host tests
 on:
   push:
@@ -10,27 +12,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Strict C99 engine tests
+      - name: Fonts
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_reverb.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test
-          ./orch_engine_test
-      - name: Tonnetz and ARP articulation tests
+          pip3 install -q Pillow fonttools
+          mkdir -p build/gen
+          python3 tools/gen_aa_font.py build/gen/ui_fonts.h --preset inter-tight >/dev/null
+          python3 tools/gen_ui_palettes.py build/gen/ui_palettes.h >/dev/null
+      - name: ORCH firmware path (and ASan / UBSan)
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_tonnetz.c tests/orch_tonnetz_test.c -o orch_tonnetz_test
-          ./orch_tonnetz_test
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_arp.c tests/orch_arp_test.c -o orch_arp_test
-          ./orch_arp_test
-      - name: Integrated Tonnetz ARP sequence test
+          mkdir -p build/host/orch
+          cc -O1 -w -Ibuild/gen -o orch_fw_test tests/orch_fw_test.c -lm
+          ./orch_fw_test build/host/orch
+          cc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ibuild/gen \
+            -o orch_fw_test_san tests/orch_fw_test.c -lm
+          ./orch_fw_test_san build/host/orch
+          python3 tests/orch_fw_shots.py build/host/orch
+      - name: Freestanding WebAssembly build of the ORCH firmware path
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_reverb.c firmware/src/orch_engine.c tests/orch_sequence_test.c -o orch_sequence_test
-          ./orch_sequence_test
-      - name: Strict C99 event queue tests
-        run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test
-          ./orch_event_test
-      - name: Sanitizers
-        run: |
-          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_reverb.c firmware/src/orch_engine.c tests/orch_engine_test.c -o orch_engine_test_san
-          ./orch_engine_test_san
-          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ifirmware/src firmware/src/orch_event.c tests/orch_event_test.c -o orch_event_test_san
-          ./orch_event_test_san
+          sudo apt-get install -y -qq clang lld >/dev/null
+          clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Ibuild/gen -DFELUCCA_ORCH=1 \
+            -Wall -Wno-unused-function -Wno-unused-variable -c web/emu/emu.c -o emu_orch.o
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orch-host-audio-and-screens
+          path: |
+            build/host/orch/orch.wav
+            build/host/orch/*.png

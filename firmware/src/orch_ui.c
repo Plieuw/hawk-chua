@@ -1,434 +1,238 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
-/* ORCH native 240x124 renderer. Included by ui.c in the firmware amalgamation.
- * Main-loop only: control APIs and telemetry; no DSP work or engine-struct writes. */
-#include "orch_sequence.h"
-
-/* ui.c defines this later in the same firmware translation unit. */
-static int32_t ui_enc(uint32_t role);
+/* ORCH's pages on the FM-1: ORCH's own eight-page model and 240 x 124 renderer (orch/orch_ui.c), drawn into this
+ * firmware's canvas between the title and the four knobs. Included by ui.c (FELUCCA_ORCH=1); main loop only.
+ *
+ *   button   page                         knobs 1 2 3 4
+ *   HOME     HOME: the orchestra           part, instrument, pan, section
+ *   EDIT     PART                          part, section, lane low, lane high
+ *   ENV      ENVELOPE                      attack, decay, sustain, release
+ *   LFO      PERFORMANCE                   CC11 section, CC2, phrase depth, dynamics
+ *   SEQ      TONNETZ / SEQ                 root, P L R HOLD, velocity, gate
+ *   ARP      ARP                           pattern, rate, octaves, gate
+ *   FX       SPACE (the shared room)       room, decay, damping, wet  (SELECT: the section sends)
+ *   SCL      PERCUSSION (channel 10 kit)   pattern, subdivision, gate, swing
+ *
+ *   PRESET (the big knob)  the selected part's instrument, on every ORCH page
+ *   SELECT                 SEQ: the step; PERCUSSION: the step; SPACE: room / sends; else the part
+ *   ALGO                   SEQ: the lane (click right: the lane on this step on / off); PERCUSSION: hit 1 on / off;
+ *                          else the part
+ * Everything that changes the orchestra runs under irq_save: the audio interrupt sees it whole. */
 #if FELUCCA_ORCH
-static const uint16_t orch_ui_section[4] = {
-    RGB(173, 82, 70), RGB(185, 128, 62), RGB(74, 151, 145), RGB(191, 157, 105)
-};
-static const char *const orch_ui_part_name[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
-static uint8_t orch_ui_selected_part;
-static uint8_t orch_ui_tonnetz_step;
-static uint8_t orch_ui_tonnetz_lane_focus;
-static uint8_t orch_ui_selected_lane;
-static uint8_t orch_ui_space_send_focus;
-static const orch_instrument_t orch_ui_instruments[] = {
-    ORCH_VIOLIN, ORCH_VIOLA, ORCH_CELLO, ORCH_CONTRABASS,
-    ORCH_PICCOLO, ORCH_FLUTE, ORCH_ALTO_FLUTE, ORCH_OBOE, ORCH_ENGLISH_HORN,
-    ORCH_E_FLAT_CLARINET, ORCH_CLARINET, ORCH_BASS_CLARINET, ORCH_BASSOON, ORCH_CONTRABASSOON,
-    ORCH_TRUMPET, ORCH_CORNET, ORCH_FLUGELHORN, ORCH_FRENCH_HORN, ORCH_TROMBONE,
-    ORCH_BASS_TROMBONE, ORCH_EUPHONIUM, ORCH_TUBA, ORCH_HARP, ORCH_PIANO, ORCH_CELESTA,
-    ORCH_ORGAN, ORCH_TIMPANI, ORCH_GLOCKENSPIEL, ORCH_XYLOPHONE, ORCH_MARIMBA,
-    ORCH_VIBRAPHONE, ORCH_TUBULAR_BELLS, ORCH_TRIANGLE, ORCH_CYMBALS,
-    ORCH_SNARE_DRUM, ORCH_BASS_DRUM, ORCH_TAM_TAM, ORCH_WOODBLOCK
-};
-static uint8_t orch_ui_instrument_index[4] = {3u, 2u, 1u, 0u};
-static const char *const orch_ui_instrument_name[] = {
-    "VIOLIN","VIOLA","CELLO","CONTRABASS","PICCOLO","FLUTE","ALTO FLUTE","OBOE",
-    "ENGLISH HORN","E-FLAT CLAR.","CLARINET","BASS CLAR.","BASSOON","CONTRA BASSOON",
-    "TRUMPET","CORNET","FLUGELHORN","FRENCH HORN","TROMBONE","BASS TROMBONE",
-    "EUPHONIUM","TUBA","HARP","PIANO","CELESTA","ORGAN","TIMPANI","GLOCKENSPIEL",
-    "XYLOPHONE","MARIMBA","VIBRAPHONE","TUBULAR BELLS","TRIANGLE","CYMBALS",
-    "SNARE DRUM","BASS DRUM","TAM-TAM","WOODBLOCK"
-};
-#define ORCH_UI_INSTRUMENTS (sizeof orch_ui_instruments / sizeof orch_ui_instruments[0])
 
-static void orch_ui_hot(uint32_t cell)
+static int32_t ui_enc(uint32_t role);              /* (ui.c, further down the same unit) */
+
+static int orch_ui_is_page(uint32_t p)
 {
-    ui_hot=(uint8_t)cell;
-    ui_hot_ms=fm1_ms;
+    return p == 0u || p == 11u || p == 1u || p == 8u || p == 9u || p == 6u || p == 18u || p == 2u || p == 10u;
 }
-/* Called from the existing main-loop encoder dispatcher only. */
-static void orch_ui_get_range(uint8_t part,uint8_t *low,uint8_t *high)
+
+static orch_ui_page_t orch_ui_page_of(uint32_t p)
 {
-    orch_sequence_config_t cfg;
-    uint8_t lane;
-    *low=0u; *high=127u;
-    if(!orch_sequence_get_config(&cfg)) return;
-    for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
-        if(cfg.tonnetz.part[lane]==part) {
-            *low=cfg.tonnetz.low[lane];
-            *high=cfg.tonnetz.high[lane];
-            return;
-        }
+    switch (p) {
+    case 11u: return ORCH_UI_PART;
+    case 1u: return ORCH_UI_ENVELOPE;
+    case 8u: return ORCH_UI_PERFORMANCE;
+    case 9u: return ORCH_UI_SEQUENCE;
+    case 6u: case 18u: return ORCH_UI_ARP;
+    case 2u: return ORCH_UI_SPACE;
+    case 10u: return ORCH_UI_PERCUSSION;
+    default: return ORCH_UI_HOME;
     }
 }
-static uint8_t orch_ui_family(uint8_t part)
+
+static const char *orch_ui_title(uint32_t p)
 {
-    orch_sequence_config_t cfg;
-    uint8_t lane;
-    if(!orch_sequence_get_config(&cfg)) return ORCH_ARP_FAMILY_STRINGS;
-    for(lane=0u;lane<ORCH_TONNETZ_LANES;lane++) {
-        if(cfg.tonnetz.part[lane]==part) return cfg.family[lane];
+    switch (orch_ui_page_of(p)) {
+    case ORCH_UI_PART: return "PART";
+    case ORCH_UI_ENVELOPE: return "ENVELOPE";
+    case ORCH_UI_PERFORMANCE: return "PERFORMANCE";
+    case ORCH_UI_SEQUENCE: return "TONNETZ SEQ";
+    case ORCH_UI_ARP: return "ARP";
+    case ORCH_UI_SPACE: return "SPACE";
+    case ORCH_UI_PERCUSSION: return "PERCUSSION";
+    default: return "ORCH";
     }
-    return ORCH_ARP_FAMILY_STRINGS;
 }
-/* Main-loop only: every page edits a bounded public control API. */
-static int orch_ui_control_page(void)
+
+static void orch_ui_say_part(void)
 {
+    char t[40];
+    str_cpy(t, "PART ", sizeof t);
+    { char n[4]; fmt_int(n, (int32_t)o_ui.selected_part + 1); ui_cat(t, sizeof t, n); }
+    ui_cat(t, sizeof t, " ");
+    ui_cat(t, sizeof t, orch_preset_get((orch_preset_id_t)o_ui.preset[o_ui.selected_part])->name);
+    ui_say(t);
+}
+
+static void orch_ui_part_turn(int32_t d)
+{
+    o_ui.selected_part = (uint8_t)((o_ui.selected_part + ORCH_MAX_PARTS * 4u + (uint32_t)d) % ORCH_MAX_PARTS);
+    orch_ui_say_part();
+}
+
+static int orch_ui_control_page(void)               /* ui.c's ui_input: 1 = an ORCH page, its knobs taken here */
+{
+    static const uint8_t KN[4] = {EN_K1, EN_K2, EN_K3, EN_K4};
     int32_t d;
-    orch_envelope_t e;
-    orch_sequence_config_t cfg;
-    uint8_t low,high;
-    if(sys.page==0u) {
-        d=ui_enc(EN_K1);
-        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2);
-        if(d) {
-            uint32_t i=(uint32_t)orch_ui_instrument_index[orch_ui_selected_part];
-            i=(i+ORCH_UI_INSTRUMENTS+(d>0?1u:ORCH_UI_INSTRUMENTS-1u))%ORCH_UI_INSTRUMENTS;
-            orch_ui_instrument_index[orch_ui_selected_part]=(uint8_t)i;
-            orch_set_instrument(orch_ui_selected_part,orch_ui_instruments[i]);
-            orch_ui_hot(1u);
-        }
-        d=ui_enc(EN_K3);
-        if(d) {
-            orch_ui_get_range(orch_ui_selected_part,&low,&high);
-            if(d>0) { low=(uint8_t)(low>115u?127u:low+12u); high=(uint8_t)(high>115u?127u:high+12u); }
-            else { low=(uint8_t)(low<12u?0u:low-12u); high=(uint8_t)(high<12u?0u:high-12u); }
-            if(low>high) low=high;
-            orch_sequence_set_part_range(orch_ui_selected_part,low,high);
-            orch_ui_hot(2u);
-        }
-        d=ui_enc(EN_K4);
-        if(d) {
-            int32_t value=(int32_t)orch_get_player_expression(orch_ui_selected_part)+d*258;
-            orch_set_player_expression(orch_ui_selected_part,(uint16_t)clamp(value,0,32767));
-            orch_ui_hot(3u);
-        }
-        return 1;
-    }
-    if(sys.page==11u) {
-        if(!orch_sequence_get_config(&cfg)) return 1;
-        d=ui_enc(EN_K1);
-        if(d) { orch_ui_selected_part=(uint8_t)((orch_ui_selected_part+4+(d>0?1:-1))&3u); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2);
-        if(d) {
-            int32_t pan=(int32_t)orch_get_part_pan(orch_ui_selected_part)+d*512;
-            orch_set_part_pan(orch_ui_selected_part,(uint16_t)clamp(pan,0,32767));
-            orch_ui_hot(1u);
-        }
-        orch_ui_get_range(orch_ui_selected_part,&low,&high);
-        d=ui_enc(EN_K3);
-        if(d) { low=(uint8_t)clamp((int32_t)low+d,0,(int32_t)high); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4);
-        if(d) { high=(uint8_t)clamp((int32_t)high+d,(int32_t)low,127); orch_ui_hot(3u); }
-        orch_sequence_set_part_range(orch_ui_selected_part,low,high);
-        return 1;
-    }
-    if(sys.page==1u) {
-        if(!orch_get_part_envelope(orch_ui_selected_part,&e)) return 1;
-        d=ui_enc(EN_K1); if(d) { e.attack_ms=(uint16_t)clamp((int32_t)e.attack_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2); if(d) { e.decay_ms=(uint16_t)clamp((int32_t)e.decay_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(1u); }
-        d=ui_enc(EN_K3); if(d) { e.sustain_q15=(uint16_t)clamp((int32_t)e.sustain_q15+d*512,0,32767); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4); if(d) { e.release_ms=(uint16_t)clamp((int32_t)e.release_ms+d*10,0,ORCH_ENVELOPE_MAX_MS); orch_ui_hot(3u); }
-        (void)orch_set_part_envelope(orch_ui_selected_part,&e);
-        return 1;
-    }
-    if(sys.page==8u) {
-        d=ui_enc(EN_K1);
-        if(d) { int32_t v=(int32_t)orch_get_player_expression(orch_ui_selected_part)+d*258; orch_set_player_expression(orch_ui_selected_part,(uint16_t)clamp(v,0,32767)); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2);
-        if(d) { int32_t v=(int32_t)orch_get_player_breath(orch_ui_selected_part)+d*258; orch_set_player_breath(orch_ui_selected_part,(uint16_t)clamp(v,0,32767)); orch_ui_hot(1u); }
-        if(!orch_sequence_get_config(&cfg)) return 1;
-        d=ui_enc(EN_K3); if(d) { uint8_t p=(uint8_t)clamp((int32_t)cfg.arp.probability+d*3,0,127); orch_sequence_set_arp_performance(p,cfg.arp.ornament_density,cfg.arp.staccato_gate,cfg.arp.spiccato_gate); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4); if(d) { uint8_t den=(uint8_t)clamp((int32_t)cfg.arp.ornament_density+d*3,0,127); orch_sequence_set_arp_performance(cfg.arp.probability,den,cfg.arp.staccato_gate,cfg.arp.spiccato_gate); orch_ui_hot(3u); }
-        return 1;
-    }
-    if(sys.page==9u) {
-        uint8_t count,step,transform,velocity,gate;
-        d=ui_enc(EN_SELECT);
-        if(d) { orch_ui_tonnetz_lane_focus=(uint8_t)!orch_ui_tonnetz_lane_focus; orch_ui_hot(4u); }
-        if(!orch_sequence_get_config(&cfg)) return 1;
-        if(orch_ui_tonnetz_lane_focus) {
-            uint8_t lane=orch_ui_selected_lane,mask=cfg.tonnetz.lane_mask;
-            if(lane>=ORCH_TONNETZ_LANES) lane=0u;
-            d=ui_enc(EN_K1); if(d) { lane=(uint8_t)((lane+ORCH_TONNETZ_LANES+(d>0?1u:ORCH_TONNETZ_LANES-1u))%ORCH_TONNETZ_LANES); orch_ui_selected_lane=lane; orch_ui_hot(0u); }
-            d=ui_enc(EN_K2);
-            if(d) {
-                uint8_t bit=(uint8_t)(1u<<lane);
-                if(mask&bit) { if(mask!=(uint8_t)bit) mask=(uint8_t)(mask&~bit); }
-                else mask=(uint8_t)(mask|bit);
-                orch_sequence_set_lane_mask(mask); orch_ui_hot(1u);
+    uint32_t i, f;
+    if (!orch_ui_is_page(sys.page))
+        return 0;
+    f = irq_save();
+    o_ui.page = orch_ui_page_of(sys.page);
+    for (i = 0; i < 4u; i++)
+        if ((d = ui_enc(KN[i])) != 0) {
+            if (orch_ui_adjust_encoder(&o_ui, (uint8_t)i, (int16_t)d)) {
+                ui_hot = (uint8_t)i;
+                ui_hot_ms = fm1_ms;
             }
-            low=cfg.tonnetz.low[lane]; high=cfg.tonnetz.high[lane];
-            d=ui_enc(EN_K3); if(d) { low=(uint8_t)clamp((int32_t)low+d,0,(int32_t)high); orch_ui_hot(2u); }
-            d=ui_enc(EN_K4); if(d) { high=(uint8_t)clamp((int32_t)high+d,(int32_t)low,127); orch_ui_hot(3u); }
-            orch_sequence_set_lane_range(lane,low,high);
-            return 1;
+            ui_force = 1;
         }
-        count=cfg.tonnetz.step_count?cfg.tonnetz.step_count:1u;
-        if(orch_ui_tonnetz_step>=count) orch_ui_tonnetz_step=0u;
-        step=orch_ui_tonnetz_step;
-        transform=cfg.tonnetz.steps[step].transform;
-        velocity=cfg.tonnetz.steps[step].velocity;
-        gate=cfg.tonnetz.steps[step].gate;
-        d=ui_enc(EN_K1); if(d) { orch_ui_tonnetz_step=(uint8_t)((step+count+(d>0?1u:count-1u))%count); step=orch_ui_tonnetz_step; transform=cfg.tonnetz.steps[step].transform; velocity=cfg.tonnetz.steps[step].velocity; gate=cfg.tonnetz.steps[step].gate; orch_ui_hot(0u); }
-        d=ui_enc(EN_K2); if(d) { transform=(uint8_t)((transform+4u+(d>0?1u:3u))%4u); orch_ui_hot(1u); }
-        d=ui_enc(EN_K3); if(d) { velocity=(uint8_t)clamp((int32_t)velocity+d*3,1,127); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4); if(d) { gate=(uint8_t)clamp((int32_t)gate+d*5,5,100); orch_ui_hot(3u); }
-        (void)orch_sequence_set_step(step,transform,velocity,gate);
-        return 1;
-    }
-    if(sys.page==6u || sys.page==18u) {
-        uint8_t probability,density,staccato,spiccato;
-        if(!orch_sequence_get_config(&cfg)) return 1;
-        orch_sequence_set_arp_enabled(1u);
-        probability=cfg.arp.probability; density=cfg.arp.ornament_density;
-        staccato=cfg.arp.staccato_gate<5u?55u:cfg.arp.staccato_gate;
-        spiccato=cfg.arp.spiccato_gate<5u?35u:cfg.arp.spiccato_gate;
-        d=ui_enc(EN_K1); if(d) { probability=(uint8_t)clamp((int32_t)probability+d*3,0,127); orch_ui_hot(0u); }
-        d=ui_enc(EN_K2); if(d) { density=(uint8_t)clamp((int32_t)density+d*3,0,127); orch_ui_hot(1u); }
-        d=ui_enc(EN_K3); if(d) { staccato=(uint8_t)clamp((int32_t)staccato+d*5,5,100); orch_ui_hot(2u); }
-        d=ui_enc(EN_K4); if(d) { spiccato=(uint8_t)clamp((int32_t)spiccato+d*5,5,100); orch_ui_hot(3u); }
-        orch_sequence_set_arp_performance(probability,density,staccato,spiccato);
-        return 1;
-    }
-    if(sys.page==2u) {
-        static const orch_reverb_param_t room[4]={ORCH_REVERB_PARAM_ROOM,ORCH_REVERB_PARAM_DECAY,ORCH_REVERB_PARAM_DAMPING,ORCH_REVERB_PARAM_WET};
-        static const orch_reverb_param_t send[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
-        static const uint8_t enc[4]={EN_K1,EN_K2,EN_K3,EN_K4};
-        uint8_t i;
-        d=ui_enc(EN_SELECT);
-        if(d) { orch_ui_space_send_focus=(uint8_t)!orch_ui_space_send_focus; orch_ui_hot(4u); }
-        for(i=0u;i<4u;i++) {
-            orch_reverb_param_t parameter=orch_ui_space_send_focus?send[i]:room[i];
-            d=ui_enc(enc[i]);
-            if(d) { int32_t value=(int32_t)orch_reverb_get_control(parameter)+d; orch_reverb_set_control(parameter,(uint8_t)clamp(value,0,127)); orch_ui_hot(i); }
+    if ((d = ui_enc(EN_PRESET)) != 0) {             /* the instrument, from any ORCH page */
+        orch_ui_page_t pg = o_ui.page;
+        o_ui.page = ORCH_UI_HOME;
+        (void)orch_ui_adjust_encoder(&o_ui, 1u, (int16_t)d);
+        o_ui.page = pg;
+        irq_restore(f);
+        {
+            char t[40];
+            uint8_t part = o_ui.selected_part, pend = (uint8_t)((o_ui.pending_preset_mask >> part) & 1u);
+            str_cpy(t, pend ? "NEXT: " : "", sizeof t);
+            ui_cat(t, sizeof t, orch_preset_get((orch_preset_id_t)(pend ? o_ui.pending_preset[part] :
+                                                                   o_ui.preset[part]))->name);
+            ui_say(t);
         }
-        return 1;
+        f = irq_save();
+        ui_force = 1;
     }
-    return 0;
-}
-static void orch_ui_footer(const char *a, const char *b, const char *c, const char *d)
-{
-    static const char *const L[4] = {"1", "2", "3", "4"};
-    const char *const V[4] = {a,b,c,d};
-    uint32_t i;
-    for (i=0;i<4u;i++) {
-        cv_begin(60u, KN_W + 2u * AF_S.h, T_BG);
-        ui_knob(10, 0, 0, 0, 127, -1, T_THEME, 0);
-        cv_text(30 - text_w(&AF_S,L[i])/2, KN_W, &AF_S, L[i], T_DIM);
-        cv_text(30 - text_w(&AF_S,V[i])/2, KN_W + AF_S.h, &AF_S, V[i], T_TEXT);
-        cv_blit(i * 60u, 150u);
+    if ((d = ui_enc(EN_SELECT)) != 0) {
+        if (o_ui.page == ORCH_UI_SEQUENCE)
+            orch_ui_select_step(&o_ui, (uint8_t)((o_ui.selected_step + o_tonnetz.step_count * 4u + (uint32_t)d) %
+                                                 (o_tonnetz.step_count ? o_tonnetz.step_count : 1u)));
+        else if (o_ui.page == ORCH_UI_PERCUSSION)
+            orch_ui_select_percussion_step(&o_ui, (uint8_t)((o_ui.selected_percussion_step + 64u + (uint32_t)d) % 16u));
+        else if (o_ui.page == ORCH_UI_SPACE)
+            orch_ui_toggle_space_focus(&o_ui);
+        else
+            orch_ui_part_turn(d);
+        ui_force = 1;
     }
-    lcd_sync();
-}
-static void orch_ui_plot_begin(void)
-{
-    uint32_t x;
-    cv_begin(240u, PLOT_H, T_BG);
-    /* Fine score rules: restrained, low-contrast, and cheap to draw. */
-    for (x=0;x<5u;x++)
-        cv_rect(8, 24 + (int32_t)x * 12, 224, 1, T_LINE);
-}
-static void orch_ui_home(void)
-{
-    orch_stats_t st;
-    uint32_t i;
-    char n[12], total[24];
-    orch_get_stats(&st);
-    orch_ui_plot_begin();
-    cv_text(8, 3, &AF_S, "CONDUCTOR / ENSEMBLE", T_TEXT);
-    cv_text_r(232, 3, &AF_S, "ORCH SCENE", T_THEME, T_BG);
-    for (i=0;i<4u;i++) {
-        int32_t y=39+(int32_t)i*22;
-        uint32_t voices=st.part_active_voices[i];
-        cv_rect(7,y-5,226,18,i==orch_ui_selected_part?T_LINE:T_SURF);
-        cv_rect(7,y-5,2,18,orch_ui_section[i]);
-        cv_text(14,y,&AF_S,orch_ui_part_name[i],T_TEXT);
-        cv_text(75,y,&AF_S,orch_ui_instrument_name[orch_ui_instrument_index[i]],T_MID);
-        cv_rect(164,y-1,45,5,T_LINE);
-        if(voices) cv_rect(164,y-1,(int32_t)(45u*voices/ORCH_VOICES_PER_PART),5,orch_ui_section[i]);
-        fmt_int(n,(int32_t)voices);
-        cv_text_r(228,y,&AF_S,n,T_TEXT,T_BG);
+    if ((d = ui_enc(EN_ALGO)) != 0) {
+        if (o_ui.page == ORCH_UI_SEQUENCE) {
+            if (d > 0 && (fm1_in.buttons & btn_bit(B_SEQ)))   /* (SEQ held + ALGO right: the lane on / off here) */
+                (void)orch_ui_toggle_step_lane(&o_ui);
+            else
+                o_ui.selected_lane = (uint8_t)((o_ui.selected_lane + ORCH_TONNETZ_LANES * 4u + (uint32_t)d) %
+                                               ORCH_TONNETZ_LANES);
+        } else if (o_ui.page == ORCH_UI_PERCUSSION)
+            (void)orch_ui_toggle_percussion_hit(&o_ui, (uint8_t)(d > 0 ? 0u : 1u));
+        else
+            orch_ui_part_turn(d);
+        ui_force = 1;
     }
-    cv_rect(8,119,224,1,T_LINE);
-    fmt_int(n,(int32_t)st.active_voices);
-    str_cpy(total,"VOICES ",sizeof total); ui_cat(total,sizeof total,n);
-    cv_text(8,103,&AF_S,total,T_THEME);
-    fmt_int(n,(int32_t)(orch_get_player_expression(orch_ui_selected_part)*100u/32767u));
-    str_cpy(total,"LEVEL ",sizeof total); ui_cat(total,sizeof total,n);
-    cv_text(88,103,&AF_S,total,T_MID);
-    fmt_int(n,(int32_t)st.voice_steals);
-    str_cpy(total,"STEALS ",sizeof total); ui_cat(total,sizeof total,n);
-    cv_text_r(232,103,&AF_S,total,T_MID,T_BG);
-    cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","INSTR.","REGISTER","LEVEL");
+    irq_restore(f);
+    return 1;
 }
-static void orch_ui_part(void)
+
+/* the renderer's colours to the UI STYLE's */
+static uint16_t orch_ui_col(uint16_t c)
 {
-    uint8_t low=0u, high=127u;
-    int32_t x,w,pan;
-    char v[12];
-    orch_ui_get_range(orch_ui_selected_part,&low,&high);
-    x=8+(int32_t)low*224/127;
-    w=((int32_t)high-(int32_t)low)*224/127;
-    pan=(int32_t)orch_get_part_pan(orch_ui_selected_part)*100/32767;
-    orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PART / SEATING & REGISTER",T_TEXT);
-    cv_text_r(232,3,&AF_S,orch_ui_part_name[orch_ui_selected_part],T_THEME,T_BG);
-    cv_rect(20,29,200,65,T_SURF);
-    cv_line(120,34,120,88,T_LINE);
-    cv_line(43,57,197,57,T_LINE);
-    cv_line(62,40,178,40,T_LINE);
-    cv_line(62,76,178,76,T_LINE);
-    cv_line(62,40,120,57,T_LINE);
-    cv_line(178,40,120,57,T_LINE);
-    cv_line(62,76,120,57,T_LINE);
-    cv_line(178,76,120,57,T_LINE);
-    cv_rect(20+(int32_t)pan*200/100-5,50,10,14,orch_ui_section[orch_ui_selected_part]);
-    cv_text(8,98,&AF_S,"PLAYABLE REGISTER",T_MID);
-    cv_rect(8,109,224,7,T_LINE);
-    cv_rect(x,109,w>1?w:2,7,orch_ui_section[orch_ui_selected_part]);
-    fmt_int(v,(int32_t)low); cv_text(8,117,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)high); cv_text_r(232,117,&AF_S,v,T_TEXT,T_BG);
-    cv_blit(0,PLOT_Y);
-    orch_ui_footer("PART","SEAT","LOW","HIGH");
-}
-static void orch_ui_envelope(void)
-{
-    orch_envelope_t e;
-    char v[16];
-    orch_get_part_envelope(orch_ui_selected_part,&e);
-    orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PLAYER RESPONSE / ADSR",T_TEXT);
-    cv_line(12,104,228,104,T_LINE);
-    cv_line(12,28,12,104,T_LINE);
-    {
-        int32_t x0=12,y0=104;
-        int32_t x1=12+(int32_t)(e.attack_ms>4000u?4000u:e.attack_ms)*48/4000;
-        int32_t x2=x1+(int32_t)(e.decay_ms>4000u?4000u:e.decay_ms)*48/4000;
-        int32_t sy=104-(int32_t)e.sustain_q15*62/32767;
-        int32_t x3=210;
-        cv_line(x0,y0,x1,30,T_THEME);
-        cv_line(x1,30,x2,sy,T_THEME);
-        cv_line(x2,sy,x3,sy,T_THEME);
-        cv_line(x3,sy,228,104,T_THEME);
-        cv_rect(x1-2,28,4,4,T_ACCENT);
-        cv_rect(x2-2,sy-2,4,4,T_ACCENT);
-    }
-    fmt_int(v,(int32_t)e.attack_ms); cv_text(10,111,&AF_S,"A",T_MID); cv_text(20,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.decay_ms); cv_text(67,111,&AF_S,"D",T_MID); cv_text(77,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.sustain_q15*100/32767); cv_text(124,111,&AF_S,"S",T_MID); cv_text(134,111,&AF_S,v,T_TEXT);
-    fmt_int(v,(int32_t)e.release_ms); cv_text(178,111,&AF_S,"R",T_MID); cv_text(188,111,&AF_S,v,T_TEXT);
-    cv_blit(0,PLOT_Y);
-    orch_ui_footer("ATTACK","DECAY","SUSTAIN","RELEASE");
-}
-static void orch_ui_performance(void)
-{
-    static const char *const pressure_name[]={"BOW ENERGY","BREATH","BRASS PRESSURE","PLUCK ENERGY","STRIKE ENERGY"};
-    uint8_t family=orch_ui_family(orch_ui_selected_part);
-    uint8_t pressure=(uint8_t)(family<5u?family:4u);
-    uint16_t expr=orch_get_player_expression(orch_ui_selected_part);
-    uint16_t excite=orch_get_player_breath(orch_ui_selected_part);
-    orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,"PERFORMANCE / CONDUCTOR",T_TEXT);
-    cv_line(10,95,230,95,T_LINE);
-    cv_line(10,83,45,76,T_THEME); cv_line(45,76,83,53,T_THEME);
-    cv_line(83,53,128,39,T_THEME); cv_line(128,39,174,49,T_THEME);
-    cv_line(174,49,230,83,T_THEME);
-    cv_rect(10,105,104,5,T_LINE); cv_rect(10,105,(int32_t)(104u*expr/32767u),5,orch_ui_section[orch_ui_selected_part]);
-    cv_rect(126,105,104,5,T_LINE); cv_rect(126,105,(int32_t)(104u*excite/32767u),5,orch_ui_section[orch_ui_selected_part]);
-    cv_text(10,115,&AF_S,"CC11 EXPRESSION",T_MID);
-    cv_text_r(230,115,&AF_S,pressure_name[pressure],T_MID,T_BG);
-    cv_blit(0,PLOT_Y);
-    orch_ui_footer("CC11","CC2","ORN.PROB","DENSITY");
-}
-static void orch_ui_tonnetz(void)
-{
-    orch_sequence_config_t cfg;
-    uint32_t i;
-    char v[8];
-    static const char *const tr[] = {"H","P","L","R"};
-    static const char *const lanes[] = {"BASS","TENOR","ALTO","SOPR."};
-    orch_sequence_get_config(&cfg);
-    orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,(sys.page==6u || sys.page==18u)?"TONNETZ / ARTICULATION":
-            orch_ui_tonnetz_lane_focus?"TONNETZ / FOUR SCORE LANES":"TONNETZ / HARMONIC PATH",T_TEXT);
-    for(i=0;i<8u;i++) {
-        uint32_t step=i;
-        int32_t x=9+(int32_t)i*28;
-        uint8_t active=(uint8_t)(step<cfg.tonnetz.step_count);
-        uint8_t t=cfg.tonnetz.steps[step].transform;
-        if(step==orch_ui_tonnetz_step) cv_rect(x-2,28,24,76,T_SURF);
-        cv_rect(x,35,18,5,T_LINE);
-        if(active) cv_rect(x,35,(int32_t)cfg.tonnetz.steps[step].velocity*18/127,5,T_THEME);
-        cv_text(x+5,45,&AF_S,tr[t<4u?t:0u],step==orch_ui_tonnetz_step?T_ACCENT:T_TEXT);
-        fmt_int(v,(int32_t)cfg.tonnetz.steps[step].gate);
-        cv_text(x+2,59,&AF_S,v,T_MID);
-        cv_line(x+9,75,x+9,91,T_LINE);
-        cv_rect(x+5,88,8,4,(cfg.tonnetz.lane_mask&(1u<<(i%4u)))?orch_ui_section[i%4u]:T_DIM);
-    }
-    if(sys.page==6u || sys.page==18u) {
-        fmt_int(v,(int32_t)cfg.arp.probability); cv_text(8,105,&AF_S,"PROB",T_MID); cv_text(34,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.ornament_density); cv_text(78,105,&AF_S,"DENS",T_MID); cv_text(106,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.staccato_gate); cv_text(148,105,&AF_S,"STA",T_MID); cv_text(174,105,&AF_S,v,T_TEXT);
-        fmt_int(v,(int32_t)cfg.arp.spiccato_gate); cv_text(198,105,&AF_S,"SPI",T_MID); cv_text(222,105,&AF_S,v,T_TEXT);
-        cv_blit(0,PLOT_Y);
-        orch_ui_footer("PROB.","DENSITY","STACC.","SPICC.");
-    } else if(orch_ui_tonnetz_lane_focus) {
-        for(i=0u;i<ORCH_TONNETZ_LANES;i++) {
-            int32_t x=8+(int32_t)i*57;
-            uint8_t low=cfg.tonnetz.low[i],high=cfg.tonnetz.high[i];
-            uint8_t enabled=(uint8_t)((cfg.tonnetz.lane_mask&(1u<<i))!=0u);
-            cv_rect(x-2,99,52,24,i==orch_ui_selected_lane?T_SURF:T_BG);
-            cv_text(x,101,&AF_S,lanes[i],i==orch_ui_selected_lane?T_ACCENT:T_TEXT);
-            fmt_int(v,(int32_t)low); cv_text(x,113,&AF_S,v,T_MID);
-            cv_text(x+16,113,&AF_S,"-",T_MID);
-            fmt_int(v,(int32_t)high); cv_text(x+23,113,&AF_S,v,T_MID);
-            if(enabled) cv_rect(x+42,102,6,6,orch_ui_section[i]);
-        }
-        cv_blit(0,PLOT_Y);
-        orch_ui_footer("LANE","MASK","LOW","HIGH");
-    } else {
-        cv_text(8,105,&AF_S,"STEP / TRANSFORM / VELOCITY / GATE",T_MID);
-        cv_blit(0,PLOT_Y);
-        orch_ui_footer("STEP","P/L/R/H","VELOC.","GATE");
+    switch (c) {
+    case UI_BG: return T_BG;
+    case UI_PANEL: return T_SURF;
+    case UI_GOLD: return T_THEME;
+    case UI_IVORY: return T_TEXT;
+    case UI_DIM: return T_MID;
+    default: return c;
     }
 }
-static void orch_ui_space(void)
+static void orch_ui_fill_cb(void *c, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t col)
 {
-    static const orch_reverb_param_t sends[4]={ORCH_REVERB_PARAM_SEND_BASS,ORCH_REVERB_PARAM_SEND_CELLO,ORCH_REVERB_PARAM_SEND_VIOLA,ORCH_REVERB_PARAM_SEND_VIOLIN};
-    static const char *const names[4]={"BASS","CELLO","VIOLA","VIOLIN"};
-    uint8_t i;
-    orch_ui_plot_begin();
-    cv_text(8,3,&AF_S,orch_ui_space_send_focus?"SPACE / SECTION SENDS":"SPACE / ONE SHARED STEREO ROOM",T_TEXT);
-    cv_line(18,88,222,88,T_THEME);
-    cv_line(18,88,32,55,T_LINE); cv_line(32,55,120,34,T_LINE);
-    cv_line(120,34,208,55,T_LINE); cv_line(208,55,222,88,T_LINE);
-    cv_line(45,88,55,63,T_LINE); cv_line(55,63,120,48,T_LINE);
-    cv_line(120,48,185,63,T_LINE); cv_line(185,63,195,88,T_LINE);
-    cv_line(120,42,120,88,T_MID);
-    cv_text(8,96,&AF_S,orch_ui_space_send_focus?"SECTION SEND LEVELS":"SHARED ROOM",T_TEXT);
-    for(i=0u;i<4u;i++) {
-        uint8_t value=orch_reverb_get_control(sends[i]);
-        int32_t x=8+(int32_t)i*57;
-        cv_text(x,106,&AF_S,names[i],i==0u&&orch_ui_space_send_focus?T_ACCENT:T_MID);
-        cv_rect(x,117,48,4,T_LINE);
-        cv_rect(x,117,(int32_t)(48u*value/127u),4,orch_ui_section[i]);
-    }
-    cv_blit(0,PLOT_Y);
-    if(orch_ui_space_send_focus) orch_ui_footer("BASS","CELLO","VIOLA","VIOLIN");
-    else orch_ui_footer("ROOM","DECAY","DAMP","WET");
+    (void)c;
+    cv_rect(x, y, w, h, orch_ui_col(col));
 }
+static void orch_ui_line_cb(void *c, uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t col)
+{
+    (void)c;
+    cv_line(x1, y1, x2, y2, orch_ui_col(col));
+}
+static void orch_ui_text_cb(void *c, uint16_t x, uint16_t y, const char *s, uint16_t col)
+{
+    (void)c;
+    cv_text(x, (int32_t)y - 2, &AF_S, s, orch_ui_col(col));   /* (the font's line is 15 px: its cap from row 3) */
+}
+
+static void orch_ui_knobs(const orch_ui_snapshot_t *s)   /* the four knobs' names and values */
+{
+    static const char *const L[8][4] = {
+        {"PART", "INSTR", "PAN", "SECTION"}, {"PART", "SECTION", "LOW", "HIGH"},
+        {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"CC11", "CC2", "PHRASE", "DYNAMIC"},
+        {"ROOT", "MOVE", "VELO", "GATE"}, {"PATTERN", "RATE", "OCT", "GATE"},
+        {"ROOM", "DECAY", "DAMP", "WET"}, {"PATTERN", "DIV", "GATE", "SWING"},
+    };
+    static const char *const SEND[4] = {"BASS", "CELLO", "VIOLA", "VIOLIN"};
+    static const char *const PC[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char *const MV[4] = {"HOLD", "P", "L", "R"};
+    char v[4][12];
+    uint32_t i, pg = (uint32_t)s->page < 8u ? (uint32_t)s->page : 0u;
+    int32_t val[4] = {0, 0, 0, 0};
+    for (i = 0; i < 4u; i++)
+        v[i][0] = 0;
+    switch (s->page) {
+    case ORCH_UI_HOME:
+        val[0] = s->selected_part + 1; str_cpy(v[1], orch_preset_short_name((orch_preset_id_t)s->preset), 12);
+        val[2] = s->pan; val[3] = s->section + 1; break;
+    case ORCH_UI_PART: val[0] = s->selected_part + 1; val[1] = s->section + 1; val[2] = s->range_low; val[3] = s->range_high; break;
+    case ORCH_UI_ENVELOPE: val[0] = s->adsr.attack_ms; val[1] = s->adsr.decay_ms; val[2] = s->adsr.sustain; val[3] = s->adsr.release_ms; break;
+    case ORCH_UI_PERFORMANCE: val[0] = s->section_expression; val[1] = s->excitation; val[2] = s->phrase_depth; val[3] = s->base_dynamics; break;
+    case ORCH_UI_SEQUENCE:
+        str_cpy(v[0], PC[s->root_pc % 12u], 12); if (s->minor) ui_cat(v[0], 12, "m");
+        str_cpy(v[1], MV[s->step_transform & 3u], 12); val[2] = s->step_velocity; val[3] = s->step_gate; break;
+    case ORCH_UI_ARP: val[0] = s->arp_mode; val[1] = s->arp_step_ticks; val[2] = s->arp_octaves; val[3] = s->arp_gate; break;
+    case ORCH_UI_SPACE:
+        if (s->room_focus) for (i = 0; i < 4u; i++) val[i] = s->room_send[i];
+        else { val[0] = s->room; val[1] = s->decay; val[2] = s->damping; val[3] = s->wet; }
+        break;
+    case ORCH_UI_PERCUSSION: val[0] = s->percussion_preset + 1; val[1] = s->percussion_subdivisions; val[2] = s->percussion_gate; val[3] = s->percussion_swing; break;
+    default: break;
+    }
+    for (i = 0; i < 4u; i++) {
+        const char *name = s->page == ORCH_UI_SPACE && s->room_focus ? SEND[i] : L[pg][i];
+        int hot = ui_hot == i && fm1_ms - ui_hot_ms < 1000u;
+        if (!v[i][0])
+            fmt_int(v[i], val[i]);
+        cv_begin(60u, 2u * AF_S.h + 6u, T_BG);
+        cv_rect(6, 2, 48, 1, T_LINE);
+        cv_text(30 - text_w(&AF_S, name) / 2, 5, &AF_S, name, T_MID);
+        cv_text(30 - text_w(&AF_S, v[i]) / 2, 5 + AF_S.h, &AF_S, v[i], hot ? T_ACCENT : T_TEXT);
+        cv_blit(i * 60u, 152u);
+    }
+}
+
 static void orch_ui_draw(void)
 {
-    if(sys.page==0u) orch_ui_home();
-    else if(sys.page==11u) orch_ui_part();
-    else if(sys.page==1u) orch_ui_envelope();
-    else if(sys.page==8u) orch_ui_performance();
-    else if(sys.page==9u || sys.page==6u || sys.page==18u) orch_ui_tonnetz();
-    else if(sys.page==2u) orch_ui_space();
-    else { orch_ui_home(); }
-    ui_status(sys.page==0u?"ORCH  •  CONDUCTOR":
-              sys.page==11u?"PART  •  STAGE":
-              sys.page==1u?"ENVELOPE  •  PLAYER":
-              sys.page==8u?"PERFORMANCE  •  EXPRESSION":
-              sys.page==9u||sys.page==6u||sys.page==18u?"TONNETZ  •  SEQUENCE / ARP":
-              "SPACE  •  SHARED ROOM");
+    orch_ui_snapshot_t s;
+    orch_ui_display_t d;
+    uint32_t f;
+    int ok;
+    f = irq_save();
+    o_ui.page = orch_ui_page_of(sys.page);
+    (void)orch_ui_service_pending_presets(&o_ui);   /* (an instrument waiting for its part to fall silent) */
+    ok = orch_ui_read(&o_ui, &s);
+    irq_restore(f);
+    if (!ok)
+        return;
+    d.context = 0;
+    d.fill_rect = orch_ui_fill_cb;
+    d.line = orch_ui_line_cb;
+    d.text = orch_ui_text_cb;
+    cv_begin(240u, PLOT_H, T_BG);
+    orch_ui_render(&s, &d);
+    cv_blit(0, PLOT_Y);
+    orch_ui_knobs(&s);
+    lcd_sync();
+    ui_status(sys.k_on ? (sys.arp_on ? "SEQ + ARP  PLAYING" : "SEQ PLAYING") :
+              sys.arp_on ? "ARP ON  -  HOLD KEYS" :
+              s.page == ORCH_UI_SEQUENCE ? "HOLD A CHORD: THE ORCHESTRA PLAYS" :
+              "PRESET: INSTRUMENT  SELECT: PART");
 }
 #endif

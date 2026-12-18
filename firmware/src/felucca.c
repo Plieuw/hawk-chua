@@ -7,7 +7,7 @@
 /* ---------------------------------------------------- build options --- */
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_OTA_RAMONLY (ota.c). */
 #ifndef FELUCCA_ORCH
-#define FELUCCA_ORCH 0          /* first ORCH string engine; opt in for the orch/* firmware branch */
+#define FELUCCA_ORCH 0          /* ORCH, the orchestra (orch_fm1.c); the orch/* branches build with 1 */
 #endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c: the settings (ui.c) */
@@ -80,12 +80,7 @@
 
 /* ----------------------------------------------------------- sound --- */
 #if FELUCCA_ORCH
-#include "orch_event.c"
-#include "orch_tonnetz.c"
-#include "orch_arp.c"
-#include "orch_sequence.c"
-#include "orch_reverb.c"
-#include "orch_engine.c"
+#include "orch_fm1.c"            /* ORCH: the orchestra (orch/: Plieuw/orch, vendored) and its adapter */
 #endif
 #include "synth.c"
 #include "keys.c"

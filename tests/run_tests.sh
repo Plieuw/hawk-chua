@@ -126,25 +126,16 @@ else
 fi
 
 
-$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_engine_test" \
-    firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_reverb.c firmware/src/orch_engine.c tests/orch_engine_test.c
-run "ORCH string engine: bounded events, overlaps, release, allocator" "$OUT/orch_engine_test"
-
-$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_event_test" \
-    firmware/src/orch_event.c tests/orch_event_test.c
-run "ORCH canonical event queue: timing, wrap, identity, overflow" "$OUT/orch_event_test"
-
-$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_tonnetz_test" \
-    firmware/src/orch_tonnetz.c tests/orch_tonnetz_test.c
-run "ORCH Tonnetz: harmony, voice-leading, lane routing" "$OUT/orch_tonnetz_test"
-
-$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_arp_test" \
-    firmware/src/orch_arp.c tests/orch_arp_test.c
-run "ORCH ARP: articulation, ornaments, event ownership" "$OUT/orch_arp_test"
-
-$CC -std=c99 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/src -o "$OUT/orch_sequence_test" \
-    firmware/src/orch_event.c firmware/src/orch_tonnetz.c firmware/src/orch_arp.c firmware/src/orch_sequence.c firmware/src/orch_reverb.c firmware/src/orch_engine.c tests/orch_sequence_test.c
-run "ORCH sequence: Tonnetz lanes through ARP into shared event queue" "$OUT/orch_sequence_test"
+# ORCH (FELUCCA_ORCH=1): the whole firmware path on the host (web/emu's sources, the vendored engine in
+# firmware/src/orch/ and its adapter): every instrument, keys, SEQ, ARP, kit, CC; audio and screens in $OUT/orch
+mkdir -p "$OUT/orch"
+$CC -Ibuild/gen -o "$OUT/orch_fw_test" tests/orch_fw_test.c -lm
+run "ORCH firmware: instruments, keys, Tonnetz SEQ, ARP, channel-10 kit, CC, pages (wav + PNGs in $OUT/orch)" \
+    "$OUT/orch_fw_test" "$OUT/orch"
+python3 tests/orch_fw_shots.py "$OUT/orch" || true
+${CC%% *} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ibuild/gen \
+    -o "$OUT/orch_fw_test_san" tests/orch_fw_test.c -lm
+run "ORCH firmware under ASan / UBSan" san_try "$OUT/orch_fw_test_san" "$OUT/orch"
 
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
 

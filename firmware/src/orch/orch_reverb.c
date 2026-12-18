@@ -3,10 +3,10 @@
 #include <stddef.h>
 
 static const uint16_t s_comb_base[ORCH_REVERB_COMBS] = {
-    541u, 587u, 631u, 673u
+    1116u, 1188u, 1277u, 1356u
 };
 static const uint16_t s_allpass_base[ORCH_REVERB_ALLPASSES] = {
-    271u, 211u
+    556u, 441u
 };
 
 static void zero_bytes(void *memory, size_t count)
@@ -20,7 +20,7 @@ static int32_t clamp32(int32_t x, int32_t lo, int32_t hi)
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
-static int16_t sat16(int32_t x)
+static int16_t reverb_sat16(int32_t x)
 {
     return (int16_t)clamp32(x, -32768, 32767);
 }
@@ -72,7 +72,7 @@ void orch_reverb_set_config(orch_reverb_t *r, const orch_reverb_config_t *c)
     for (i = 0u; i < ORCH_REVERB_SECTIONS; ++i)
         r->send[i] = c->send[i] > 127u ? 127u : c->send[i];
 
-    /* 0.75..1.0 of compact fixed lines: bounded room-size control. */
+    /* 0.75..1.0 of each fixed line: bounded room-size control. */
     scale = (uint16_t)(24576u + ((uint32_t)r->room * 8192u) / 127u);
     for (ch = 0u; ch < 2u; ++ch) {
         for (i = 0u; i < ORCH_REVERB_COMBS; ++i) {
@@ -167,7 +167,7 @@ static int32_t process_channel(orch_reverb_t *r, uint8_t ch, int32_t input)
                            q15(delayed - r->comb_damp[ch][i], damp_keep);
         int32_t write = input + q15(filtered, feedback);
         r->comb_damp[ch][i] = filtered;
-        r->comb[ch][i][pos] = sat16(write);
+        r->comb[ch][i][pos] = reverb_sat16(write);
         r->comb_pos[ch][i] = (uint16_t)(pos + 1u == len ? 0u : pos + 1u);
         sum += delayed;
     }
@@ -178,7 +178,7 @@ static int32_t process_channel(orch_reverb_t *r, uint8_t ch, int32_t input)
         uint16_t len = r->allpass_len[ch][i];
         int32_t delayed = r->allpass[ch][i][pos];
         int32_t y = delayed - (sum >> 1);
-        r->allpass[ch][i][pos] = sat16(sum + (delayed >> 1));
+        r->allpass[ch][i][pos] = reverb_sat16(sum + (delayed >> 1));
         r->allpass_pos[ch][i] = (uint16_t)(pos + 1u == len ? 0u : pos + 1u);
         sum = y;
     }
@@ -209,6 +209,6 @@ void orch_reverb_process_frame(orch_reverb_t *r,
         wet_l = (old_l * 7 + old_r) >> 3;
         wet_r = (old_r * 7 + old_l) >> 3;
     }
-    *out_l = sat16(q15(wet_l, (int32_t)r->wet * 258));
-    *out_r = sat16(q15(wet_r, (int32_t)r->wet * 258));
+    *out_l = reverb_sat16(q15(wet_l, (int32_t)r->wet * 258));
+    *out_r = reverb_sat16(q15(wet_r, (int32_t)r->wet * 258));
 }

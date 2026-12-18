@@ -3172,12 +3172,7 @@ static void ui_draw(void)
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
 #if FELUCCA_ORCH
-    if (sys.page == 0u) str_cpy(a, "ORCH HOME", sizeof a);
-    else if (sys.page == 11u) str_cpy(a, "PART", sizeof a);
-    else if (sys.page == 1u) str_cpy(a, "ENVELOPE", sizeof a);
-    else if (sys.page == 8u) str_cpy(a, "PERFORMANCE", sizeof a);
-    else if (sys.page == 9u || sys.page == 6u || sys.page == 18u) str_cpy(a, "TONNETZ", sizeof a);
-    else if (sys.page == 2u) str_cpy(a, "SPACE", sizeof a);
+    if (orch_ui_is_page(sys.page)) str_cpy(a, orch_ui_title(sys.page), sizeof a);
 #endif
     if (note < 128u && sys.voices) {
         str_cpy(b, NOTE_NAME[note % 12u], sizeof b);
@@ -3187,9 +3182,7 @@ static void ui_draw(void)
         str_cpy(b, usb.config && !usb.suspended ? "USB" : "", sizeof b);
     ui_head(a, b);
 #if FELUCCA_ORCH
-    if (sys.page == 0u || sys.page == 11u || sys.page == 1u ||
-        sys.page == 8u || sys.page == 9u || sys.page == 6u ||
-        sys.page == 18u || sys.page == 2u) {
+    if (orch_ui_is_page(sys.page)) {
         orch_ui_draw();
         ui_force = 0;
         return;
@@ -3773,6 +3766,7 @@ static const struct { char ch; uint8_t row[7]; } PIX_FONT[] = {
     {'L', {0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7F}}, {'P', {0x7E, 0x63, 0x63, 0x7E, 0x60, 0x60, 0x60}},
     {'S', {0x3F, 0x60, 0x60, 0x3E, 0x03, 0x03, 0x7E}}, {'U', {0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x3E}},
     {'W', {0x63, 0x63, 0x6B, 0x6B, 0x7F, 0x77, 0x63}},
+    {'O', {0x3E, 0x63, 0x63, 0x63, 0x63, 0x63, 0x3E}}, {'R', {0x7E, 0x63, 0x63, 0x7E, 0x6C, 0x66, 0x63}},
 };
 
 /* s in those letters, cells of c px, centred at screen row y: an orange outline, no fill, a white glint inside each
@@ -3847,9 +3841,13 @@ static void splash_psy(uint32_t ms)
     us_splash = 0;
     ux.theme = us_hue(ms / 3u, 255u);            /* (the letters through the hues) */
     ux.text = us_hue(ms / 3u + 96u, 120u);
+#if FELUCCA_ORCH
+    pix_text("ORCH", 140, 5, 5);
+#else
     pix_text("HAWK", 128, 5, 5);
     ux.theme = us_hue(ms / 3u + 128u, 255u);
     pix_text("CHUA", 167, 3, 3);
+#endif
     ux.theme = th;
     ux.text = tx;
 }
@@ -3858,6 +3856,19 @@ static void splash_psy(uint32_t ms)
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
+#if FELUCCA_ORCH
+    if (sys.ui_style % US_COUNT == US_PSYCHE) {
+        draw_text_box(0, 190, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
+        draw_text_box(0, 210, 240, &AF_S, "plieuwski", T_THEME, 1);
+        splash_psy(0);
+        return;
+    }
+    pix_text("ORCH", 44, 7, 8);
+    draw_text_box(0, 120, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
+    draw_text_box(0, 160, 240, &AF_S, "plieuwski", T_THEME, 1);
+    draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
+    return;
+#endif
     if (sys.ui_style % US_COUNT == US_PSYCHE) {
         draw_text_box(0, 190, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
         pix_text("PLIEUWSKI", 210, 2, 2);
@@ -4462,7 +4473,11 @@ static void ui_input(void)
                 rt_auto = 3;
                 ui_say(sys.k_on ? "ARP + KARMA ON" : "ARP ON");
             }
+#if FELUCCA_ORCH
+            sys.page = sys.page == 6u || sys.page == 18u ? 0u : 6u;   /* ORCH: the ARP page and back */
+#else
             sys.page = sys.page == 6u ? 18u : sys.page == 18u ? 0u : 6u;   /* (the ARP, its GROOVE, back) */
+#endif
             play_last = 0;
             ui_force = 1;
             break;
@@ -4479,7 +4494,11 @@ static void ui_input(void)
                 rt_auto = 3;
                 ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
             }
+#if FELUCCA_ORCH
+            sys.page = sys.page == 9u || sys.page == 17u ? 0u : 9u;   /* ORCH: the Tonnetz SEQ page and back */
+#else
             sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, LOGIC, back) */
+#endif
             play_last = 1;
             ui_force = 1;
             break;
@@ -4515,7 +4534,7 @@ static void ui_input(void)
             break;
         case B_SCL:
 #if FELUCCA_ORCH
-            ui_say("USE PART PAGE FOR STAGE PAN");
+            sys.page = sys.page == 10u ? 0u : 10u;     /* ORCH: PERCUSSION, the channel-10 kit and its table */
 #else
             sys.page = sys.page == 10u ? 0u : 10u;
 #endif

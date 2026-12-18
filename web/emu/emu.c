@@ -102,6 +102,9 @@ static volatile uint8_t midi_in_overflow;
 static void midi_out_event(uint32_t pkt) { (void)pkt; }
 
 #include "../../firmware/src/panel.c"
+#if FELUCCA_ORCH
+#include "../../firmware/src/orch_fm1.c"
+#endif
 #include "../../firmware/src/synth.c"
 #include "../../firmware/src/keys.c"
 #include "../../firmware/src/ui.c"
@@ -130,7 +133,11 @@ EXPORT(emu_init) void emu_init(void)          /* main.c's fm1_main, up to the ma
     settings_boot();
     style_apply();                               /* (the UI STYLE: its palette and backdrop; INITIAL: AMBER) */
     keys_init();
+#if FELUCCA_ORCH
+    orch_init();                                 /* (audio.c's audio_init on the FM-1) */
+#else
     tape_init();
+#endif
     sys.master_q12 = 2048;
     ui_leds_init();
     ui_force = 1;

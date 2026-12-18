@@ -1198,6 +1198,9 @@ static void spk_bass(int32_t *l, int32_t *r, uint32_t n)
     }
 }
 static volatile uint32_t synth_out_lvl;          /* (ui.c: the ENV light) */
+#if FELUCCA_ORCH
+static uint32_t arp_bpm_now(void);                 /* (arp.c, at the end of this file) */
+#endif
 static void synth_render_(int32_t *out, uint32_t n);
 static void synth_render(int32_t *out, uint32_t n)   /* (A in sys while it renders: B edited swapped out and back) */
 {
@@ -1211,6 +1214,8 @@ static void synth_render_(int32_t *out, uint32_t n)
 {
 #if FELUCCA_ORCH
     orch_set_master_gain((uint16_t)clamp(sys.master_q12 * 8, 0, 32767));
+    orch_set_tempo(arp_bpm_now());                  /* (the MIDI clock's tempo when one runs, else the BPM) */
+    orch_set_seq_on(sys.k_on);
     orch_render_q15(out, n);
     {
         orch_stats_t os;
