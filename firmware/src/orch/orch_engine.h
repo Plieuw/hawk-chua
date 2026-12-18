@@ -100,6 +100,9 @@ typedef struct {
     uint8_t model_profile;
     const int16_t *wave_table; /* selected at NOTE_ON; shared read-only table */
     const int16_t *wave_table_secondary; /* optional string register morph table */
+    const int16_t *wave_table_soft; /* the primary's soft (pp) layer, measured; 0: one layer */
+    const int16_t *wave_table_secondary_soft;
+    uint8_t dyn_mix;        /* 0 soft .. 255 loud layer: velocity x breath / bow (+ CC74); control rate */
     uint8_t wave_table_mix; /* live 0..255 secondary weight; control-rate only */
     uint8_t wave_table_base_mix; /* pitch/register seam weight before CC74 */
     uint8_t articulation;

@@ -1,7 +1,7 @@
-# ORCH op de FM-1 — handleiding (beta 0.4.0)
+# ORCH op de FM-1 — handleiding (beta 0.5.0)
 
 ORCH is een eigen instrument: een virtueel orkest dat speelt wat jij dirigeert. Deze build
-(`FELUCCA_ORCH=1`, branch `orch/beta-0.4.0`) bevat alleen het Felucca-platform (opstarten, vangnetten, audio,
+(`FELUCCA_ORCH=1`, branch `orch/beta-0.5.0`) bevat alleen het Felucca-platform (opstarten, vangnetten, audio,
 toetsen, scherm, USB/TRS-MIDI, flash, update) en ORCH. Er zit niets van HAWK CHUA in: geen synth, geen KARMA,
 geen HAWK-ARP, geen HAWK-pagina's. De engine is de canonieke ORCH uit
 [Plieuw/orch](https://github.com/Plieuw/orch) (`firmware/src/orch/`, zie `VENDORED`); het instrument zelf staat in
@@ -38,9 +38,12 @@ buisklokken en de complete Orchestral Kit). Standaard: viool, cello, fluit, klar
 Een partij volgt de sectie van zijn instrument (strijkers, hout, koper, slagwerk) voor dirigent en zaal. Een noot
 blijft op de partij waar je hem speelt; andere partijen nemen alleen over als die partij vol is.
 
-Klank: strijkers, hout en koper komen uit nieuwe golftabellen (bron × formanten per instrument, per register
-band-begrensd), met een vertraagd vibrato per familie (geen vibrato op klarinet, pizzicato en slagwerk; CC 1 geeft
-er meer bij).
+Klank: gemeten aan opnames van echte instrumenten (de samples van het Philharmonia Orchestra; alleen de metingen
+zitten in de firmware, geen audio). Per instrument en register zijn er twee golftabellen, een zachte (pp) en een
+luide (ff) laag; hoe harder je speelt (velocity × adem/streek, CC 2; CC 74 helderder), hoe meer de luide laag
+meedoet, zodat koper en riet opengaan zoals echt. Vibrato (diepte en snelheid), ademruis, aanzet en uitklank en de
+uitklinktijden van het slagwerk komen uit dezelfde metingen. Cello, contrabas en piccolo lenen de metingen van
+altviool en fluit; fagot is nog gemodelleerd. Zie Plieuw/orch `docs/SOUND_FROM_SAMPLES.md`.
 
 ## Knoppen
 

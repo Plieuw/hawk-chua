@@ -240,9 +240,9 @@ static uint8_t timbre_sensitivity_for(uint8_t profile)
 static uint8_t vibrato_cents_for(uint8_t profile)
 {
     static const uint8_t cents[ORCH_MODEL_PROFILE_COUNT] = {
-        16u, 14u, 13u, 8u,        /* violin, viola, cello, contrabass */
-        12u, 10u, 10u, 0u, 7u,    /* flute, piccolo, oboe, clarinet, bassoon */
-        4u, 6u, 5u, 3u            /* horn, trumpet, trombone, tuba; percussion: 0 */
+        21u, 26u, 20u, 12u,       /* violin, viola (measured), cello, contrabass */
+        12u, 10u, 12u, 0u, 8u,    /* flute, piccolo, oboe, clarinet (measured: none), bassoon */
+        0u, 3u, 1u, 0u            /* horn, trumpet, trombone, tuba (measured); percussion: 0 */
     };
     return profile < ORCH_MODEL_PROFILE_COUNT ? cents[profile] : 0u;
 }
@@ -269,6 +269,25 @@ static void voice_vibrato(const orch_engine_t *e, orch_voice_t *v, uint16_t fram
     k = cents * 38u;                                       /* 1 cent ~ 37.9 / 65536 of the frequency */
     dev = (int32_t)((((v->base_inc >> 16) * k) >> 8)) * (tri >> 4) >> 3;
     v->phase_inc = (uint32_t)((int32_t)v->base_inc + dev);
+}
+
+/* The soft (pp) layer of a loud table (orch_wavetables.h pairs them); 0: none. Event rate only. */
+static const int16_t *soft_layer_of(const int16_t *loud)
+{
+    uint8_t i;
+    if (!loud) return 0;
+    for (i = 0u; i < (uint8_t)(sizeof(s_wt_soft_of) / sizeof(s_wt_soft_of[0])); ++i)
+        if (s_wt_soft_of[i][0] == loud) return s_wt_soft_of[i][1];
+    return 0;
+}
+
+/* How loud the player plays, as the layer blend: velocity x breath / bow / lip pressure, CC74 brightening. Notes
+ * at pp use the soft layer, ff the loud one (measured: brass and reeds gain upper harmonics as they get louder). */
+static uint8_t dyn_mix_for(uint8_t velocity, uint8_t breath, uint8_t timbre)
+{
+    int32_t l = ((int32_t)velocity * (int32_t)breath) / 127;   /* 0..127 */
+    int32_t m = ((l - 24) * 255) / (112 - 24) + ((int32_t)timbre - 64);
+    return (uint8_t)(m < 0 ? 0 : m > 255 ? 255 : m);
 }
 
 static uint8_t timbre_mix_for(uint8_t base, uint8_t profile, uint8_t value)
@@ -595,12 +614,15 @@ static uint8_t percussion_noise_mix_for(uint8_t profile)
 static uint16_t percussion_decay_for(uint8_t profile)
 {
     switch ((orch_model_profile_t)profile) {
-    case ORCH_PERCUSSION_PROFILE_SNARE: return 32620u;
-    case ORCH_PERCUSSION_PROFILE_BASS_DRUM: return 32680u;
-    case ORCH_PERCUSSION_PROFILE_CYMBAL: return 32744u;
-    case ORCH_PERCUSSION_PROFILE_TRIANGLE: return 32732u;
-    case ORCH_PERCUSSION_PROFILE_TAMBOURINE: return 32700u;
-    case ORCH_PERCUSSION_PROFILE_WOODBLOCK: return 32560u;
+    /* measured T60 (tools/sample_measurements.json): snare 0.28 s, bass drum ~1 s, tambourine 0.45 s,
+     * woodblock 0.07 s; k = 32768 exp(-6.9 / (T60 * 44100)). Cymbal, triangle (4.5 / 6.5 s) ring on: their
+     * presets' ADSR decay shapes them. */
+    case ORCH_PERCUSSION_PROFILE_SNARE: return 32750u;
+    case ORCH_PERCUSSION_PROFILE_BASS_DRUM: return 32763u;
+    case ORCH_PERCUSSION_PROFILE_CYMBAL: return ORCH_EXCITATION_SUSTAIN;
+    case ORCH_PERCUSSION_PROFILE_TRIANGLE: return ORCH_EXCITATION_SUSTAIN;
+    case ORCH_PERCUSSION_PROFILE_TAMBOURINE: return 32757u;
+    case ORCH_PERCUSSION_PROFILE_WOODBLOCK: return 32695u;
     case ORCH_PERCUSSION_PROFILE_XYLOPHONE: return 32730u;
     /* Long-ringing bodies: no extra excitation decay; the preset's ADSR
      * decay alone shapes the tail (see percussion render). */
@@ -657,10 +679,11 @@ static uint32_t articulation_attack_samples(uint32_t samples,
 static uint8_t wind_noise_mix_for(uint8_t profile)
 {
     switch ((orch_model_profile_t)profile) {
-    case ORCH_WIND_PROFILE_FLUTE: return 7u;
-    case ORCH_WIND_PROFILE_PICCOLO: return 9u;
+    /* breath noise, measured (energy between the harmonics): flute ~3.6 %, oboe ~1 %, clarinet < 0.1 % */
+    case ORCH_WIND_PROFILE_FLUTE: return 4u;
+    case ORCH_WIND_PROFILE_PICCOLO: return 5u;
     case ORCH_WIND_PROFILE_OBOE: return 2u;
-    case ORCH_WIND_PROFILE_CLARINET: return 3u;
+    case ORCH_WIND_PROFILE_CLARINET: return 1u;
     case ORCH_WIND_PROFILE_BASSOON: return 2u;
     default: return 0u;
     }
@@ -725,6 +748,21 @@ static int16_t voice_sample(orch_voice_t *v)
             int32_t second_y = c + (((d - c) * fraction) >> 8);
             uint16_t mix = v->wave_table_mix;
             y = (y * (255 - mix) + second_y * mix) >> 8;
+        }
+        /* The soft layer (measured pp spectrum), blended by how hard the note is played. A note at full
+         * strength reads only the loud layer. Same phase: a change of colour, not a second voice. */
+        if (v->wave_table_soft && v->dyn_mix < 255u) {
+            const int16_t *soft = v->wave_table_soft;
+            int32_t c = soft[index], d = soft[next];
+            int32_t soft_y = c + (((d - c) * fraction) >> 8);
+            if (v->wave_table_secondary_soft && v->wave_table_secondary) {
+                const int16_t *s2 = v->wave_table_secondary_soft;
+                int32_t c2 = s2[index], d2 = s2[next];
+                int32_t s2_y = c2 + (((d2 - c2) * fraction) >> 8);
+                uint16_t mix = v->wave_table_mix;
+                soft_y = (soft_y * (255 - mix) + s2_y * mix) >> 8;
+            }
+            y = soft_y + (((y - soft_y) * (int32_t)v->dyn_mix) >> 8);
         }
         if (v->family == ORCH_FAMILY_WOODWINDS) {
             int32_t breath = (int32_t)v->breath;
@@ -1102,6 +1140,9 @@ int orch_engine_note_on_articulated(orch_engine_t *e, uint32_t note_id,
     }
     else if (family == ORCH_FAMILY_PERCUSSION)
         v->wave_table = percussion_table_for(v->model_profile, pitch);
+    v->wave_table_soft = soft_layer_of(v->wave_table);
+    v->wave_table_secondary_soft = soft_layer_of(v->wave_table_secondary);
+    v->dyn_mix = dyn_mix_for(velocity, e->part_breath[part], e->part_timbre[part]);
     v->wave_table_base_mix = v->wave_table_mix;
     v->wave_table_mix = timbre_mix_for(v->wave_table_base_mix,
                                         v->model_profile,
@@ -1115,7 +1156,8 @@ int orch_engine_note_on_articulated(orch_engine_t *e, uint32_t note_id,
                     articulation == ORCH_ARTICULATION_PIZZICATO ||
                     articulation == ORCH_ARTICULATION_STACCATO) ? 0u :
                    vibrato_cents_for(v->model_profile);
-    v->vib_rate = (uint8_t)(7u + (note_id % 3u));        /* ~4.7 .. 6 Hz: players are not in step */
+    /* measured: strings ~6 Hz, winds ~5..5.7 Hz; each player a little off the others */
+    v->vib_rate = (uint8_t)((family == ORCH_FAMILY_STRINGS ? 8u : 7u) + (note_id % 3u));
     v->vib_phase = (uint16_t)(note_id * 40503u);
     v->noise = 0x9e3779b9u ^ note_id ^ ((uint32_t)pitch << 16);
     v->age = ++e->age_counter;
@@ -1186,10 +1228,13 @@ void orch_engine_control_change(orch_engine_t *e, uint8_t part,
         orch_voice_t *v = &e->voices[i];
         if (v->active && v->part == part) {
             if (controller == 11u) v->expression = value;
-            else if (controller == 2u) v->breath = value;
-            else {
+            else if (controller == 2u) {
+                v->breath = value;
+                v->dyn_mix = dyn_mix_for(v->velocity, value, e->part_timbre[part]);
+            } else if (controller == 74u) {
                 v->wave_table_mix = timbre_mix_for(v->wave_table_base_mix,
                                                     v->model_profile, value);
+                v->dyn_mix = dyn_mix_for(v->velocity, v->breath, value);
             }
         }
     }
