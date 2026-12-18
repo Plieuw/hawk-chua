@@ -1,90 +1,107 @@
-# ORCH op de FM-1 — handleiding (beta 0.3.0)
+# ORCH op de FM-1 — handleiding (beta 0.4.0)
 
-ORCH is een virtueel orkest voor de M-VAVE FM-1. Deze build (`FELUCCA_ORCH=1`, branch `orch/beta-0.3.0`)
-draait de canonieke ORCH-engine uit [Plieuw/orch](https://github.com/Plieuw/orch) (ongewijzigd meegenomen in
-`firmware/src/orch/`, zie `VENDORED`) op het Felucca-platform van deze repository.
+ORCH is een eigen instrument: een virtueel orkest dat speelt wat jij dirigeert. Deze build
+(`FELUCCA_ORCH=1`, branch `orch/beta-0.4.0`) bevat alleen het Felucca-platform (opstarten, vangnetten, audio,
+toetsen, scherm, USB/TRS-MIDI, flash, update) en ORCH. Er zit niets van HAWK CHUA in: geen synth, geen KARMA,
+geen HAWK-ARP, geen HAWK-pagina's. De engine is de canonieke ORCH uit
+[Plieuw/orch](https://github.com/Plieuw/orch) (`firmware/src/orch/`, zie `VENDORED`); het instrument zelf staat in
+`firmware/src/orch_app.c`. De doelstelling en afbakening staan in Plieuw/orch `docs/SCOPE.md`.
 
-> **Nog niet op hardware getest.** De build is in CI gecompileerd en op de host volledig doorgespeeld (alle
-> instrumenten, toetsen, SEQ, ARP, kanaal-10-kit, MIDI CC, alle pagina's, ook onder ASan/UBSan), maar CPU-belasting,
-> RAM en timing op een echte FM-1 zijn niet gemeten. Probeer hem op één FM-1, met een FM-1 Transporter bij de hand.
+> **Niet op hardware getest.** De build compileert in CI en het hele instrument is op de host doorgespeeld
+> (alle instrumenten, toetsen, SEQ, ARP, LATCH, kit, MIDI-clock, CC, scène opslaan/laden, alle pagina's, ook
+> onder ASan/UBSan). Opstarten, RAM, CPU en klank op een echte FM-1 zijn niet gemeten. Probeer hem op één
+> FM-1, met een FM-1 Transporter bij de hand: een mislukte start kost een Transporter en wat tijd.
+
+## Het idee: SEQ = harmonie, ARP = figuratie, één klok
+
+- **SEQ** speelt de harmonie: een Tonnetz-pad (8 stappen, P/L/R/HOLD) als akkoorden, standaard één per halve
+  noot. Elk akkoord wordt over vier lanes verdeeld en door hun partijen **aangehouden** (bas: cello, tenor:
+  hoorn, alt: klarinet, sopraan: viool).
+- **Dirigeren**: met SEQ aan zijn de **onderste 12 toetsen** (MIDI: onder C4) je dirigeerstok. Het akkoord dat
+  je vasthoudt is vanaf het volgende akkoord de harmonie; laat je los, dan loopt het pad vanaf daar verder. De
+  **toetsen erboven** spelen de geselecteerde partij als solo over het orkest.
+- **ARP** is geen vervanging van de harmonie maar één extra speler op zijn eigen partij (standaard 7, harp): hij
+  loopt door het akkoord dat nu klinkt (het SEQ-akkoord, of zonder SEQ het akkoord dat je vasthoudt), in zijn
+  eigen tempo (1/64 … 1/4), binnen het register van zijn instrument.
+- **Slagwerk** is een raster van 16 zestienden (één maat) op partij 8, onafhankelijk van de akkoordlengte.
+- **LATCH** (REC): het akkoord blijft staan als je loslaat.
+- Tempo: de MIDI-clock leidt als die loopt (START/STOP/CONTINUE starten en stoppen de SEQ), anders de BPM op de
+  SETUP-pagina.
+
+Zonder SEQ en ARP spelen alle toetsen de geselecteerde partij.
 
 ## Het orkest
 
-Acht partijen, standaard bezet als:
+8 partijen, 34 instrumenten (strijkers, pizzicato, 8 houtblazers, 5 koper, harp, klavecimbel, pauken, snare,
+bass drum, bekken, triangel, tamtam, tamboerijn, woodblock, glockenspiel, xylofoon, marimba, vibrafoon,
+buisklokken en de complete Orchestral Kit). Standaard: viool, cello, fluit, klarinet, hoorn, trombone, harp, kit.
+Een partij volgt de sectie van zijn instrument (strijkers, hout, koper, slagwerk) voor dirigent en zaal. Een noot
+blijft op de partij waar je hem speelt; andere partijen nemen alleen over als die partij vol is.
 
-| Partij | Instrument | Sectie |
-|---:|---|---|
-| 1 | Violin | strijkers |
-| 2 | Cello | strijkers |
-| 3 | Flute | houtblazers |
-| 4 | Clarinet | houtblazers |
-| 5 | French Horn | koper |
-| 6 | Trombone | koper |
-| 7 | Harp | slagwerk/tokkel |
-| 8 | Orchestral Kit | slagwerk (MIDI-kanaal 10) |
+Klank: strijkers, hout en koper komen uit nieuwe golftabellen (bron × formanten per instrument, per register
+band-begrensd), met een vertraagd vibrato per familie (geen vibrato op klarinet, pizzicato en slagwerk; CC 1 geeft
+er meer bij).
 
-Elke partij kan elk van de 34 instrumenten krijgen (strijkers, pizzicato, 8 houtblazers, 5 koper, harp,
-klavecimbel, pauken, snare, bass drum, bekken, triangel, tamtam, tamboerijn, woodblock, glockenspiel, xylofoon,
-marimba, vibrafoon, buisklokken en de complete Orchestral Kit).
+## Knoppen
 
-## Spelen
+| Knop | Werking |
+|---|---|
+| HOME, EDIT, ENV, LFO, FX, SCL, GLO | pagina's: Orkest, Partij, Envelope, Performance, Zaal, Slagwerk, Setup (nog eens: terug naar HOME) |
+| SEQ | naar de SEQ-pagina; op die pagina: SEQ aan/uit |
+| ARP | naar de ARP-pagina; op die pagina: ARP aan/uit |
+| PLAY | SEQ starten/stoppen (stoppen zet ook de ARP uit) |
+| REC | LATCH aan/uit |
+| SAVE | de hele scène opslaan in flash (wordt bij het opstarten geladen) |
+| OCT− / OCT+ | octaaf van de toetsen; samen 5 s: update-modus |
+| PRESET (grote knop) | instrument van de geselecteerde partij, op elke pagina |
+| SELECT | partij; SEQ-pagina: stap; slagwerk: stap; zaal: zaal ↔ sectie-sends |
+| ALGO | partij; SEQ: lane (SEQ ingedrukt: lane aan/uit op deze stap); slagwerk: hit aan/uit; ARP: ARP-partij |
+| Knoppen 1–4 | de vier waarden onderaan het scherm |
 
-- **De toetsen** spelen de geselecteerde partij (HOME, knop 1, of SELECT draaien). Een noot buiten het register
-  van het instrument wordt per octaaf in het register gevouwen, zodat elke toets klinkt.
-- **PRESET** (de grote knop) kiest op elke ORCH-pagina het instrument van de geselecteerde partij. Klinkt de
-  partij nog, dan wacht de wissel tot de noten uit zijn ("NEXT: …").
-- **SEQ**: houd een akkoord vast (of LATCH): het orkest speelt een Tonnetz-akkoordenreeks (8 stappen, P/L/R) in
-  de toonsoort van jouw akkoord. Bas → cello, tenor → hoorn, alt → klarinet, sopraan → viool; het slagwerkpatroon
-  speelt mee op partij 8. SEQ start bij het openen van de pagina.
-- **ARP** tijdens SEQ: het akkoord wordt gearpeggieerd (Tonnetz-akkoord-ARP). **ARP alleen**: je vastgehouden
-  toetsen worden gearpeggieerd op de geselecteerde partij.
-- **PLAY** buiten de SEQ/ARP-pagina's stopt wat loopt.
-- Tempo: de MIDI-clock heeft altijd voorrang; anders de BPM van de ARP.
+| Pagina | Knop 1 | Knop 2 | Knop 3 | Knop 4 |
+|---|---|---|---|---|
+| Orkest | partij | instrument | pan | sectie |
+| Partij | partij | sectie | laagste noot lane | hoogste noot lane |
+| Envelope | attack | decay | sustain | release |
+| Performance | CC11 sectie | CC2 | frasering | dynamiek |
+| SEQ | grondtoon | beweging | velocity | gate |
+| ARP | patroon | snelheid | octaven | gate |
+| Zaal | room | decay | damping | wet |
+| Slagwerk | patroon | onderverdeling | gate | swing |
+| Setup | tempo | MIDI-kanaal | akkoordlengte | ARP-partij |
 
-## Pagina's en knoppen
+LEDs: de knop van de pagina brandt; PLAY knippert op de tel; ARP, SEQ en LATCH branden als ze aan zijn. Met SEQ
+aan gloeien de dirigeertoetsen zacht en lichten de toetsen van het klinkende akkoord op.
 
-| Knop | Pagina | Knop 1 | Knop 2 | Knop 3 | Knop 4 |
-|---|---|---|---|---|---|
-| HOME | Het orkest | partij | instrument | pan | sectie |
-| EDIT | Partij | partij | sectie | laagste noot (lane) | hoogste noot (lane) |
-| ENV | Envelope | attack | decay | sustain | release |
-| LFO | Performance | CC11 sectie | CC2 adem/streek | frasering | dynamiek |
-| SEQ | Tonnetz SEQ | grondtoon | beweging (HOLD/P/L/R) | velocity | gate |
-| ARP | ARP | patroon | snelheid | octaven | gate |
-| FX | Space (zaal) | room | decay | damping | wet |
-| SCL | Percussie | patroon | onderverdeling | gate | swing |
-
-- **SELECT** draaien: SEQ → stap, Percussie → stap, Space → wisselt zaal/sectie-sends, elders → partij.
-- **ALGO** draaien: SEQ → lane (SEQ ingedrukt + rechtsom: lane aan/uit op deze stap), Percussie → hit aan/uit,
-  elders → partij.
-- REC, MOD ENV, MOD FX, tape en de oude CHUA-pagina's zijn in ORCH niet beschikbaar.
+Het scherm tekent alleen wat verandert, in vaste vlakken (transport, pagina, knoppen, partij); een stilstaand
+scherm stuurt niets meer naar het LCD.
 
 ## MIDI
 
 | Bericht | Werking |
 |---|---|
-| Noot (ontvangstkanaal) | de geselecteerde partij (MULTI B: de partij erna) |
-| Noot kanaal 10 | Orchestral Kit op partij 8 (GM-indeling: 36 bass drum, 38/40 snare, 41–50 pauken, 49/51/57/59 bekken, 52/55 tamtam, 54 tamboerijn, 76/77 woodblock, 80/81 triangel, 82–86 glockenspiel, xylofoon, marimba, vibrafoon, buisklokken) |
-| Program change 0–33 | instrument van de partij |
-| CC 11 | expressie (sectieniveau via de dirigent) |
-| CC 2 | adem / strijkdruk / lipdruk |
-| CC 74 | helderheid (timbre-scan) |
-| CC 91 | galm (wet van de zaal) |
+| Noot (ontvangstkanaal, Setup: OMNI of 1–16) | als de toetsen (onder C4 dirigeert met SEQ aan) |
+| Noot kanaal 10 | Orchestral Kit op partij 8 (36 bass drum, 38/40 snare, 41–50 pauken, 42/44/46 tamboerijn, 49/51/57/59 bekken, 52/55 tamtam, 76/77 woodblock, 80/81 triangel, 82–86 glockenspiel, xylofoon, marimba, vibrafoon, buisklokken) |
+| Program change 0–33 | instrument van de geselecteerde partij |
+| CC 1 / 2 / 74 | vibrato / adem-strijkdruk / helderheid |
+| CC 7 / 10 / 11 | volume / pan / expressie (sectieniveau via de dirigent) |
+| CC 64 | sustainpedaal |
+| CC 91 | galm |
 | CC 120 / 123 | alles uit |
+| Clock, start, stop, continue | tempo en transport |
 
-Er zit geen limiter op de uitgang.
+Gespeelde toetsen gaan ook als noten naar USB-MIDI uit. Er zit geen limiter op de uitgang: elke stem zit 6 dB
+lager in de mix en de uitgang gebruikt de volle schaal van de DAC.
 
-## Bekend / nog te doen
+## Nog niet in deze beta
 
-- Hardware: CPU, RAM, DMA-timing en het aantal stemmen (16) op een echte FM-1 meten en beluisteren.
-- ORCH-scènes worden nog niet opgeslagen (SAVE bewaart alleen de platforminstellingen).
-- BLE-MIDI zit niet in deze build (die zit op `feature/ble-midi-felucca`).
-- Harp en klavecimbel zijn one-shots: loslaten dempt ze niet.
+- BLE-MIDI.
+- Meerdere scènes.
 
 ## Bouwen en testen
 
 ```
-FELUCCA_ORCH=1 ./build.sh            # build/hawk-chua.fwsc (de ORCH-build; de packagenaam blijft)
-tests/run_tests.sh                   # o.a. tests/orch_fw_test.c: het hele ORCH-pad, wav + schermen in build/host/orch
+FELUCCA_ORCH=1 ./build.sh            # build/hawk-chua.fwsc is dan de ORCH-firmware (de packagenaam blijft)
+tests/run_tests.sh                   # o.a. tests/orch_fw_test.c: wav + schermen in build/host/orch
 tools/vendor_orch.sh ../orch         # de engine bijwerken vanuit een Plieuw/orch-checkout
 ```

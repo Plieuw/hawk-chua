@@ -223,9 +223,7 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     keys_init();
-#if !FELUCCA_ORCH
-    tape_init();                         /* legacy synth tape FX; not part of ORCH */
-#endif
+    tape_init();
     master_boot();
     kb_boot_hold = 1;                               /* no notes from the keys under the splash */
 #if FELUCCA_CPU2

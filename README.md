@@ -12,7 +12,7 @@ time with your gear.
 
 | | |
 | --- | --- |
-| **Install** (Chrome or Edge, USB cable) | **https://plieuw.github.io/hawk-chua/** |\n| **ORCH test-build install guide** | [ORCH installation](https://plieuw.github.io/hawk-chua/orch/) |
+| **Install** (Chrome or Edge, USB cable) | **https://plieuw.github.io/hawk-chua/** |
 | **Play it in the browser**, no FM-1 needed | https://plieuw.github.io/hawk-chua/webapp/try/ |
 | **Download** the `.fwsc` | [latest release](https://github.com/Plieuw/hawk-chua/releases/latest) |
 | **Manual** (Dutch) | [docs/HANDLEIDING.md](docs/HANDLEIDING.md) · [PDF](docs/HAWK-CHUA-handleiding.pdf) |
@@ -51,7 +51,7 @@ time with your gear.
     STOP stops them.
   - **INTERNAL**: the FM-1 sends its BPM out as MIDI clock over USB.
 - **MIDI CC**: 71–74 are the four oscillator knobs, so the chaos can be automated. 1 is the mod wheel (any parameter, the MOD FX's vibrato and ring mod too),
-  91/93/94 are the space and FX mix. In ORCH mode, **CC11 is Expression** (overall musical level) and **CC2 is Breath** (instrument excitation pressure); both are per part in MULTI. CC7/10 retain their existing HAWK CHUA assignments (ORCH audio integration is pending); CC64 remains sustain in the MIDI input layer. HAWK CHUA's custom CC71–74 oscillator-knob mapping is retained; CC74 is therefore not repurposed as GM Brightness. Channel pressure/aftertouch remains available to the original HAWK CHUA engine.
+  91/93/94 are the space and FX mix, 7/10/11/64 work as usual, and aftertouch is breath.
 - **Notes and sounds**: program change and bank select pick from **512 presets** in four banks. **MULTI** puts a
   second sound on its own channel. What ARP and SEQ play goes out over USB-MIDI.
 
@@ -117,7 +117,3 @@ CRASH screen's addresses has its own workflow ([debug.yml](.github/workflows/deb
 GPL-3.0-only, like [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita / Hügelton Instruments, which this is
 built on (hardware layer, USB, update path). If you share a build, share its source. See [LICENSE](LICENSE),
 [LICENSING.md](LICENSING.md) and [CREDITS.md](CREDITS.md).
-
-See [ORCH parameter migration](docs/ORCH_PARAMETER_MIGRATION.md) for the complete HAWK CHUA-to-ORCH control mapping and DSP ownership rules.
-
-- [ORCH instrument envelopes](docs/ORCH_ENVELOPES.md): profile-aware A-H-D-S-R and one-shot AD behavior, per-part overrides and normalized controls.

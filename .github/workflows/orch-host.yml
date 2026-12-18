@@ -1,5 +1,6 @@
-# ORCH (FELUCCA_ORCH=1) on the host: the firmware's ORCH path played through keys, SEQ, ARP, MIDI and every page.
-# The engine's own unit tests run in github.com/Plieuw/orch (firmware/src/orch/ is vendored from there).
+# ORCH (FELUCCA_ORCH=1) on the host: the instrument played through keys, SEQ, ARP, MIDI and every page, and the
+# ORCH firmware profile checked as one freestanding unit. The engine's own unit tests run in github.com/Plieuw/orch
+# (firmware/src/orch/ is vendored from there).
 name: ORCH host tests
 on:
   push:
@@ -18,20 +19,21 @@ jobs:
           mkdir -p build/gen
           python3 tools/gen_aa_font.py build/gen/ui_fonts.h --preset inter-tight >/dev/null
           python3 tools/gen_ui_palettes.py build/gen/ui_palettes.h >/dev/null
-      - name: ORCH firmware path (and ASan / UBSan)
+      - name: ORCH instrument (and ASan / UBSan)
         run: |
           mkdir -p build/host/orch
-          cc -O1 -w -Ibuild/gen -o orch_fw_test tests/orch_fw_test.c -lm
+          cc -O1 -w -Ibuild/gen -Ifirmware/src -o orch_fw_test tests/orch_fw_test.c -lm
           ./orch_fw_test build/host/orch
           cc -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ibuild/gen \
-            -o orch_fw_test_san tests/orch_fw_test.c -lm
+            -Ifirmware/src -o orch_fw_test_san tests/orch_fw_test.c -lm
           ./orch_fw_test_san build/host/orch
           python3 tests/orch_fw_shots.py build/host/orch
-      - name: Freestanding WebAssembly build of the ORCH firmware path
+      - name: The ORCH firmware profile as one freestanding unit (warnings are errors)
         run: |
-          sudo apt-get install -y -qq clang lld >/dev/null
-          clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Ibuild/gen -DFELUCCA_ORCH=1 \
-            -Wall -Wno-unused-function -Wno-unused-variable -c web/emu/emu.c -o emu_orch.o
+          sudo apt-get install -y -qq clang >/dev/null
+          clang --target=i386-linux-gnu -ffreestanding -nostdinc -isystem "$(clang -print-resource-dir)/include" \
+            -fno-builtin -Os -Wall -Werror -Wno-unused-function -fsyntax-only -Ifirmware/hal -Ifirmware/src -Ibuild/gen \
+            -DFELUCCA_ID='"FM-1_007"' -DFELUCCA_ORCH=1 firmware/src/felucca.c
       - uses: actions/upload-artifact@v4
         with:
           name: orch-host-audio-and-screens

@@ -33,6 +33,10 @@ typedef struct {
     uint8_t last_expression[ORCH_CONDUCTOR_SECTIONS];
     uint8_t last_timbre[ORCH_CONDUCTOR_SECTIONS];
     uint8_t expression_initialized;
+    /* 0 (default): a note stays on the part the musician gave it while that part
+     * has a free player; other parts only take the overflow (divisi). 1: the
+     * conductor may also move notes to a part with a better phrase role. */
+    uint8_t conductor_divisi;
 } orch_performance_t;
 
 /* Default map: parts 0-1 strings, 2-3 winds, 4-5 brass, 6-7 percussion. */

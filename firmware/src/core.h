@@ -27,4 +27,6 @@ struct { uint32_t magic, failed, pending; } bootguard __attribute__((section(".n
 static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 
+#if !FELUCCA_ORCH
 #include "sys.h"                 /* the shared state (HAWK CHUA's own) */
+#endif

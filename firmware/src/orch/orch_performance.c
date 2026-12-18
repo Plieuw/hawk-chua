@@ -228,7 +228,13 @@ int orch_performance_assign_player_event(orch_performance_t *p,
                 if (!p->player_active[slot]) { free_player = slot; break; }
             }
             if (free_player == ORCH_PERFORMANCE_PLAYERS) continue;
-            if (part == source_part) source_candidate_available = 1u;
+            if (part == source_part) {
+                source_candidate_available = 1u;
+                if (!p->conductor_divisi) {      /* the musician's orchestration first */
+                    chosen = part; player = free_player; best_score = 0u;
+                    break;
+                }
+            }
             distance = (uint16_t)((event->pitch > p->part_range_center[part]) ?
                 (event->pitch - p->part_range_center[part]) :
                 (p->part_range_center[part] - event->pitch));

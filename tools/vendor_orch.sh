@@ -8,6 +8,7 @@ dst="$(dirname "$0")/../firmware/src/orch"
 mkdir -p "$dst"
 rm -f "$dst"/*.c "$dst"/*.h
 cp "$src"/firmware/include/*.h "$src"/firmware/src/*.c "$dst"/
+cp "$src"/firmware/src/*.h "$dst"/ 2>/dev/null || true
 {
     echo "Vendored from https://github.com/Plieuw/orch (GPL-3.0-only), unchanged."
     echo "commit: $(git -C "$src" rev-parse HEAD)"

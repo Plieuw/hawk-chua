@@ -78,6 +78,7 @@ typedef struct {
     uint32_t note_id;
     uint32_t phase;
     uint32_t phase_inc;
+    uint32_t base_inc;  /* the note's own increment; phase_inc = base_inc + vibrato */
     uint32_t noise;
     uint32_t age;
     uint32_t env_level;
@@ -88,6 +89,10 @@ typedef struct {
     uint16_t excitation;
     uint16_t excitation_decay;
     uint16_t pitch;
+    uint16_t vib_phase; /* delayed vibrato LFO (control rate: once per render call) */
+    uint16_t vib_age;   /* samples since NOTE_ON, saturating */
+    uint8_t vib_cents;  /* profile vibrato depth, cents (0: none) */
+    uint8_t vib_rate;   /* LFO phase step per sample (8 ~ 5.4 Hz) */
     uint8_t velocity;
     uint8_t part;
     uint8_t player; /* virtual orchestra player; 0xff = unassigned */
@@ -119,9 +124,11 @@ typedef struct {
     uint8_t part_expression[ORCH_MAX_PARTS];
     uint8_t part_breath[ORCH_MAX_PARTS];
     uint8_t part_timbre[ORCH_MAX_PARTS]; /* CC74, neutral at 64 */
+    uint8_t part_mod[ORCH_MAX_PARTS];    /* CC1: added vibrato depth */
     uint8_t part_pan[ORCH_MAX_PARTS];
     uint8_t part_section[ORCH_MAX_PARTS];
     uint8_t part_kit[ORCH_MAX_PARTS]; /* 1: percussion part plays the channel-10 kit by key */
+    uint16_t mix_gain; /* Q15 per-voice mix level (headroom for the ensemble; no limiter) */
     uint32_t age_counter;
     uint32_t voice_steals;
     uint32_t rejected_notes;

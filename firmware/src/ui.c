@@ -3132,22 +3132,10 @@ static void osc_code(char *d, uint32_t n, uint32_t osc)
     str_cpy(d, osc ? c : "CHUA", n);
 }
 
-#if FELUCCA_ORCH
-#include "orch_ui.c"
-#endif
-
 static void ui_draw(void)
 {
     char a[40], b[24], v[12];
     uint32_t note = sys.last_note, reg = chua_regime(sys.chaos);
-#if FELUCCA_ORCH
-    /* Old modulation and tape pages are not valid in the orchestra build. */
-    if (sys.page == 3u || sys.page == 5u || sys.page == 12u ||
-        sys.page == 13u || sys.page == 20u) {
-        sys.page = 0u;
-        ui_force = 1u;
-    }
-#endif
     style_frame();                               /* (the UI STYLE's moving colours) */
     {   /* the GLO pages (MIDI, MULTI, SOUND, UI STYLE) keep the plain ground; the others the style's, all over */
         uint8_t off = sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u;
@@ -3171,9 +3159,6 @@ static void ui_draw(void)
                                               "MULTI", "SOUND", "SEQ LOGIC", "ARP GROOVE", "UI STYLE", "MOD FX"};
         str_cpy(a, sys.page == 3u && SS_IS_DELAY(sys.sh_space % SS_COUNT) ? "DELAY" : TITLE[sys.page], sizeof a);
     }
-#if FELUCCA_ORCH
-    if (orch_ui_is_page(sys.page)) str_cpy(a, orch_ui_title(sys.page), sizeof a);
-#endif
     if (note < 128u && sys.voices) {
         str_cpy(b, NOTE_NAME[note % 12u], sizeof b);
         fmt_int(v, (int32_t)note / 12 - 1);
@@ -3181,13 +3166,6 @@ static void ui_draw(void)
     } else
         str_cpy(b, usb.config && !usb.suspended ? "USB" : "", sizeof b);
     ui_head(a, b);
-#if FELUCCA_ORCH
-    if (orch_ui_is_page(sys.page)) {
-        orch_ui_draw();
-        ui_force = 0;
-        return;
-    }
-#endif
 
     ui_val_c = sys.page == 5u ? T_FM : 0;   /* (the MOD ENV: its values green) */
     if (sys.page == 14u) {                       /* BANK: which, the program, how */
@@ -3766,7 +3744,6 @@ static const struct { char ch; uint8_t row[7]; } PIX_FONT[] = {
     {'L', {0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7F}}, {'P', {0x7E, 0x63, 0x63, 0x7E, 0x60, 0x60, 0x60}},
     {'S', {0x3F, 0x60, 0x60, 0x3E, 0x03, 0x03, 0x7E}}, {'U', {0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x3E}},
     {'W', {0x63, 0x63, 0x6B, 0x6B, 0x7F, 0x77, 0x63}},
-    {'O', {0x3E, 0x63, 0x63, 0x63, 0x63, 0x63, 0x3E}}, {'R', {0x7E, 0x63, 0x63, 0x7E, 0x6C, 0x66, 0x63}},
 };
 
 /* s in those letters, cells of c px, centred at screen row y: an orange outline, no fill, a white glint inside each
@@ -3841,13 +3818,9 @@ static void splash_psy(uint32_t ms)
     us_splash = 0;
     ux.theme = us_hue(ms / 3u, 255u);            /* (the letters through the hues) */
     ux.text = us_hue(ms / 3u + 96u, 120u);
-#if FELUCCA_ORCH
-    pix_text("ORCH", 140, 5, 5);
-#else
     pix_text("HAWK", 128, 5, 5);
     ux.theme = us_hue(ms / 3u + 128u, 255u);
     pix_text("CHUA", 167, 3, 3);
-#endif
     ux.theme = th;
     ux.text = tx;
 }
@@ -3856,19 +3829,6 @@ static void splash_psy(uint32_t ms)
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
-#if FELUCCA_ORCH
-    if (sys.ui_style % US_COUNT == US_PSYCHE) {
-        draw_text_box(0, 190, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
-        draw_text_box(0, 210, 240, &AF_S, "plieuwski", T_THEME, 1);
-        splash_psy(0);
-        return;
-    }
-    pix_text("ORCH", 44, 7, 8);
-    draw_text_box(0, 120, 240, &AF_S, "VIRTUAL ORCHESTRA", T_MID, 1);
-    draw_text_box(0, 160, 240, &AF_S, "plieuwski", T_THEME, 1);
-    draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
-    return;
-#endif
     if (sys.ui_style % US_COUNT == US_PSYCHE) {
         draw_text_box(0, 190, 240, &AF_S, "MODELING SYNTHESIZER", T_MID, 1);
         pix_text("PLIEUWSKI", 210, 2, 2);
@@ -3980,11 +3940,8 @@ static void ui_leds(void)
     }
     if (sys.page == 7u || sys.page == 15u || sys.page == 16u || sys.page == 19u || sys.multi)   /* (lit: MULTI on too) */
         led_on(nl, panel.btn[B_GLO]);
-#if FELUCCA_ORCH
-    if (sys.page == 8u)
-        led_on(nl, panel.btn[B_LFO]);            /* PERFORMANCE page */
-#else
-    {   /* legacy synth SCL and FREE EG indicators */
+    {   /* SCL (BASIS, ORBIT) while in use: a blink at each note (on its page: lit, dark a moment at each note); LFO
+         * follows FREE EG: lit while its curve is over the middle, as the ENV light follows the envelope */
         static uint32_t ons_seen, on_ms;
         uint8_t fp = feg.pos;
         int scl = (sys.basis & 127u) || sys.orbit, blink;
@@ -3996,38 +3953,30 @@ static void ui_leds(void)
         blink = fm1_ms - on_ms < 90u;
         if (sys.page == 10u ? !(scl && blink) : scl && blink)
             led_on(nl, panel.btn[B_SCL]);
-        if (lfo || (sys.page == 8u && !(sys.feg_on && sys.feg_has)))
+        if (lfo || (sys.page == 8u && !(sys.feg_on && sys.feg_has)))   /* (its page, FREE EG not playing: lit) */
             led_on(nl, panel.btn[B_LFO]);
     }
-#endif
     if (sys.page == 11u)
         led_on(nl, panel.btn[B_EDIT]);
     {   /* the blinking, all in the tempo (the BPM, or the MIDI clock's): on for the first half of each beat; REC
          * recording: twice as fast */
         uint32_t bpm = arp_bpm_now(), beat = 60000u / (bpm < 20u ? 20u : bpm), ph = fm1_ms % beat;
-        int on = ph < beat / 2u;
-#if !FELUCCA_ORCH
-        int on2 = ph % (beat / 2u) < beat / 4u;
-#endif
+        int on = ph < beat / 2u, on2 = ph % (beat / 2u) < beat / 4u;
         if ((sys.arp_on || sys.k_on) && on) {    /* PLAY (and its green): the ARP or KARMA on */
             led_on(nl, panel.btn[B_PLAY]);
             nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
         } else if (!sys.arp_on && !sys.k_on && on &&   /* (stopped, on the ARP's or KARMA's pages: red, ready) */
                    (sys.page == 6u || sys.page == 18u || sys.page == 9u || sys.page == 17u))
             led_on(nl, panel.btn[B_PLAY]);
-#if !FELUCCA_ORCH
         if (sys.page == 12u || sys.page == 13u || ((tape.rec || feg.rec) && on2) || (sys.page == 8u && !feg.rec && on) ||
-            (tape.playing && !tape.rec && on))
+            (tape.playing && !tape.rec && on))   /* REC: the TAPE's pages; blinking: recording, the tape running, FREE EG's page (REC records there) */
             led_on(nl, panel.btn[B_REC]);
-#endif
         if (fm1_ms % (4u * beat) < beat / 2u)    /* SAVE: always, once a bar (4/4: on its first beat) */
             led_on(nl, panel.btn[B_SAVE]);
-#if !FELUCCA_ORCH
-        if ((sys.page == 12u || sys.page == 13u) && on) {
+        if ((sys.page == 12u || sys.page == 13u) && on) {   /* TAPE: both OCTs (press both: BOUNCE) */
             led_on(nl, panel.btn[B_OCTDN]);
             led_on(nl, panel.btn[B_OCTUP]);
         }
-#endif
     }
     if ((sys.page >= 2u && sys.page <= 3u) || sys.page == 20u || sys.fx_mix || sys.sh_mix)   /* (FX lit: its pages, or FX on) */
         led_on(nl, panel.btn[B_FX]);
@@ -4422,27 +4371,16 @@ static void ui_input(void)
             sys.page = sys.page == 0u ? 14u : 0u;
             ui_force = 1;
             break;
-        case B_ENV:
-#if FELUCCA_ORCH
-            sys.page = sys.page == 1u ? 0u : 1u;       /* ORCH: player envelope only */
-#else
+        case B_ENV:                                     /* the ENV page, the MOD ENV page, back HOME */
             sys.page = sys.page == 1u ? 5u : sys.page == 5u ? 0u : 1u;
-#endif
             ui_force = 1;
             break;
-        case B_FX:
-#if FELUCCA_ORCH
-            sys.page = sys.page == 2u ? 0u : 2u;       /* ORCH: one shared reverb/SPACE page */
-#else
-            sys.page = sys.page == 20u ? 2u : sys.page == 2u ? 3u : sys.page == 3u ? 0u : 20u;
-#endif
+        case B_FX:                                      /* MOD FX, the resonator, the shimmer, back HOME */
+            sys.page = sys.page == 20u ? 2u : sys.page == 2u ? 3u : sys.page == 3u ? 0u : 20u;   /* (MOD FX, FX, SHIMMER: the
+                                                                                   * signal's order) */
             ui_force = 1;
             break;
-        case B_REC:
-#if FELUCCA_ORCH
-            ui_say("REC DISABLED IN ORCH");
-            break;
-#else
+        case B_REC:                                     /* the TAPE page; there (and on FREE EG's): record */
             if (sys.page == 12u || sys.page == 13u) {   /* TAPE: record the armed track (PLAY held: erase it) */
                 int er = (fm1_in.buttons & btn_bit(B_PLAY)) != 0u;
                 tape.req = er ? 3u : 2u;
@@ -4458,7 +4396,6 @@ static void ui_input(void)
                 ui_force = 1;
             }
             break;
-#endif
         case B_ARP:                                     /* the ARP page, the GROOVE page, back HOME; PLAY starts it */
             if (sys.k_on && !sys.arp_on && sys.page != 6u && sys.page != 18u) {   /* (KARMA playing: the ARP joins it
                                                          * at once, no PLAY needed, as LOGIC's PLAY does) */
@@ -4473,11 +4410,7 @@ static void ui_input(void)
                 rt_auto = 3;
                 ui_say(sys.k_on ? "ARP + KARMA ON" : "ARP ON");
             }
-#if FELUCCA_ORCH
-            sys.page = sys.page == 6u || sys.page == 18u ? 0u : 6u;   /* ORCH: the ARP page and back */
-#else
             sys.page = sys.page == 6u ? 18u : sys.page == 18u ? 0u : 6u;   /* (the ARP, its GROOVE, back) */
-#endif
             play_last = 0;
             ui_force = 1;
             break;
@@ -4494,11 +4427,7 @@ static void ui_input(void)
                 rt_auto = 3;
                 ui_say(sys.arp_on ? "ARP + KARMA ON" : "KARMA ON");
             }
-#if FELUCCA_ORCH
-            sys.page = sys.page == 9u || sys.page == 17u ? 0u : 9u;   /* ORCH: the Tonnetz SEQ page and back */
-#else
             sys.page = sys.page == 9u ? 17u : sys.page == 17u ? 0u : 9u;   /* (KARMA, LOGIC, back) */
-#endif
             play_last = 1;
             ui_force = 1;
             break;
@@ -4524,20 +4453,16 @@ static void ui_input(void)
                 ui_say("STOP");
             }
             break;
-        case B_LFO:
-            sys.page = sys.page == 8u ? 0u : 8u;       /* ORCH: PERFORMANCE, not an LFO */
+        case B_LFO:                                     /* the FREE EG page and back (REC records there) */
+            sys.page = sys.page == 8u ? 0u : 8u;
             ui_force = 1;
             break;
         case B_EDIT:                                    /* the EDIT page (mod wheel, velocity) and back */
             sys.page = sys.page == 11u ? 0u : 11u;
             ui_force = 1;
             break;
-        case B_SCL:
-#if FELUCCA_ORCH
-            sys.page = sys.page == 10u ? 0u : 10u;     /* ORCH: PERCUSSION, the channel-10 kit and its table */
-#else
+        case B_SCL:                                     /* the PAN page (BASIS, ORBIT) and back */
             sys.page = sys.page == 10u ? 0u : 10u;
-#endif
             ui_force = 1;
             break;
         case B_GLO:                                     /* the MIDI page, the SOUND page, UI STYLE, back */
@@ -4590,11 +4515,7 @@ static void ui_input(void)
                 ui_say(t);
             }
         }
-    }
-#if FELUCCA_ORCH
-    else if (orch_ui_control_page()) { /* ORCH owns its page encoders; legacy pages remain unchanged. */ }
-#endif
-    else if (sys.page == 11u) {
+    } else if (sys.page == 11u) {
         if ((s = ui_enc(EN_K1)) != 0) {
             sys.mw_target = (uint8_t)clamp((int32_t)sys.mw_target + s, 0, FEG_NT - 1);
             ui_hot = 0; ui_hot_ms = fm1_ms;
