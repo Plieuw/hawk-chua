@@ -4,7 +4,7 @@
  *   every instrument by program change, the keys, SEQ (lower keys conduct, upper play), the ARP with the SEQ and alone,
  *   LATCH, the channel-10 kit, MIDI clock and start / stop, CC, scene save and load, every page
  * Checks sound where there should be, silence after, no stuck voice, the harmony following the chord held, the ARP on
- * its own part, a still screen sending nothing (no flicker), nothing off the screen. Writes OUT/orch.wav, OUT/*.raw
+ * its own part, a still screen sending nothing (no flicker), nothing off the screen. Writes OUT/orch.wav and a .raw per screen
  * (tests/orch_fw_shots.py: PNGs and a sheet). Usage: tests/orch_fw_test OUT_DIR */
 #include <stdint.h>
 #include <stdio.h>

@@ -7,7 +7,7 @@
 /* ---------------------------------------------------- build options --- */
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_OTA_RAMONLY (ota.c). */
 #ifndef FELUCCA_ORCH
-#define FELUCCA_ORCH 0          /* 1: the ORCH instrument instead of HAWK CHUA (orch_app.c); orch/* branches */
+#define FELUCCA_ORCH 0          /* 1: the ORCH instrument instead of HAWK CHUA (orch_app.c); the orch/ branches */
 #endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c: the settings (ui.c) */
